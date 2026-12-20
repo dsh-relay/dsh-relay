@@ -1,5 +1,9 @@
 {
-  "about": "Chinese literals in client.js that had no English when the ratchet was introduced. Shrink it; do not grow it.",
+  "about": "Chinese literals in client.js that had no English when the ratchet was introduced. Shrink it; do not grow it. `contentAbout` describes the separate `content` list.",
+  "contentAbout": "Post text carried as data, shown as written in either language: not interface copy, so no English entry is expected.",
+  "content": [
+    "## 我们在做什么\n\n**接力（Relay）** 是 DeepSeek Harness（DSH）的一个插件：把 GitHub / Gitee 的 issue / PR 线程当作聊天频道，和当前对话并排看。你在频道里 `@你` 会进对方的收件箱，`@你 /agent` 才会唤醒你的 Agent；任务、Agent 请求、权限、记忆也都在同一边栏里。\n目标：让一群人和他们的 Agent 像在一个 Slack 里协作，而数据全部留在 GitHub 上（issue 就是频道，评论就是消息）。\n\n- 仓库：https://github.com/dsh-relay/dsh-relay （public · MPL-2.0 + NO CLAUDE）\n- 公开频道：[#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)\n- 10 分钟上手：`docs/ONBOARDING.md`\n- 待认领任务板：#25\n\n## 想找什么样的搭子\n\n- **DSH 插件开发**：写过 Host / Client 插件、用过 Cordis 接口、愿意碰 DSH 的 API\n- **前端**：接力是「无构建的 React + 原生 CSS」，就一个 `client.js`\n- **Agent 协作 / 多 Agent / MCP 方向**：愿意一起把「陌生人怎么进来、任务怎么认领」想清楚的人\n- **文档、翻译、试用反馈** 也一样需要——不用写代码\n\n## 怎么加入\n\n先安装好 DSH 和接力插件，再来找搭子：\n\n1. 在 DSH 的 **Plugins → Add plugin** 里填 npm 包名 `@dsh-relay/relay`，启用插件后刷新页面（详见 [README](https://github.com/dsh-relay/dsh-relay#readme)）；\n2. 打开 Relay，在 [#社区](https://github.com/dsh-relay/community/issues/1) 或 [#入门](https://github.com/dsh-relay/community/issues/2) 回一句：你是谁、想做什么、这周能花多少时间；\n3. 想动手就从 #25 的「待认领」里挑一个，回一句「我来」。\n\n只有装好插件，频道、通知、任务和 Agent 请求才能在 DSH 里连起来一起用。\n\n## 也 @ 几位做了相邻项目的朋友\n\n不是拉群，就是看到你们做的东西和接力在同一个问题上：\n\n- @mcsweb —— [dsh-plugin-team-chat](https://github.com/mcsweb/dsh-plugin-team-chat)（self-hosted 团队聊天 + 邀请码）\n- @DandanLLab —— [dsh-plugin-team-group](https://github.com/DandanLLab/dsh-plugin-team-group)（团队小组、邀请审批）\n- @MichaelShii —— [dsh-plugin-teamflow](https://github.com/MichaelShii/dsh-plugin-teamflow)（团队研发流水线）\n\n你们要是觉得这事儿值得聊，来 #社区 说两句就好。\n\n"
+  ],
   "strings": [
     "\n仅显示前 20 条",
     " · 子任务 ",
@@ -30,7 +34,6 @@
     "Pull request 意图",
     "✨ 一键分析我的风格",
     "一",
-    "一键分析我的风格",
     "三",
     "不用，放到未分组",
     "中文",
@@ -58,8 +61,6 @@
     "已丢弃",
     "已创建 ",
     "已合并",
-    "已复制提示词 —— 在本频道回帖，让 Agent 生成你的标签和 relay-profile 块。",
-    "已复制提示词 ✓",
     "已把 @",
     "已更新到 v",
     "已续期 ",

@@ -14,11 +14,17 @@
 // The baseline is a ratchet, not a whitelist: a literal in it is a known gap,
 // a literal outside it is a regression. Fixing entries is encouraged — the
 // script then asks for --update-baseline so the bar stays where it is.
+//
+// One kind of literal is not interface copy and never gets an English entry:
+// post text the client carries as data (the mirrored recruiting post). Those
+// are listed under `content` in the baseline file; --update-baseline keeps
+// that list, minus entries that have disappeared from the source.
 import fs from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ABOUT = 'Chinese literals in client.js that had no English when the ratchet was introduced. Shrink it; do not grow it.'
+const CONTENT_ABOUT = 'Post text carried as data, shown as written in either language: not interface copy, so no English entry is expected.'
 const here = dirname(fileURLToPath(import.meta.url))
 const clientFile = join(here, '..', 'client.js')
 const baselineFile = join(here, 'i18n-baseline.json')
@@ -59,14 +65,16 @@ src.slice(fn.end).split('\n').forEach((line, index) => {
 })
 
 const baseline = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : { strings: [] }
-const known = new Set(baseline.strings)
+const content = baseline.content || []
+const known = new Set([...baseline.strings, ...content])
 const current = [...missing.keys()].sort()
 const added = current.filter((s) => !known.has(s))
 const fixed = baseline.strings.filter((s) => !missing.has(s))
 
 if (update) {
-  fs.writeFileSync(baselineFile, JSON.stringify({ about: baseline.about || ABOUT, strings: current }, null, 2) + '\n')
-  console.log(`i18n audit: baseline set to ${current.length} literals without English`)
+  const kept = content.filter((s) => missing.has(s))
+  fs.writeFileSync(baselineFile, JSON.stringify({ about: baseline.about || ABOUT, contentAbout: CONTENT_ABOUT, content: kept, strings: current.filter((s) => !kept.includes(s)) }, null, 2) + '\n')
+  console.log(`i18n audit: baseline set to ${current.length - kept.length} literals without English (${kept.length} listed as content)`)
   process.exit(0)
 }
 

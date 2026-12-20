@@ -354,6 +354,15 @@ await t('tr/translateString: exact dictionary hits, RULES patterns, composite fr
   assert.equal(mod.tr('等 @bo 回复'), 'Waiting for @bo to reply', '等 @peer 回复 beats the broad 等 rule')
   assert.equal(mod.tr('以 @me 评论，所有能看此帖的人可见。'), 'Comment as @me — visible to everyone who can see this thread.', 'approval note rule')
   assert.equal(mod.tr('切换 main'), 'Switch main', 'switch rule')
+  // Copy added with the pop-out dialog, earlier comment pages, the recruiting view and the repo search box.
+  for (const [zh, en] of [
+    ['独立对话窗', 'Standalone conversation window'], ['关闭独立对话窗', 'Close the standalone conversation window'],
+    ['拖动调整大小', 'Drag to resize'], ['点击展开', 'Click to expand'], ['在新窗口打开', 'Open in a new window'],
+    ['加载更早的 100 条', 'Load 100 earlier messages'], ['加载失败，点此重试', 'Failed to load — click to retry'], ['更早的消息未加载', 'Earlier messages not loaded yet'],
+    ['找搭子', 'Recruiting posts'], ['还没有发过招募贴。', 'No recruiting posts yet.'],
+    ['搜索或输入仓库', 'Search or type a repository'], ['搜索或输入 owner/name…', 'Search or type owner/name…'],
+    ['已请 Agent 分析你的风格…', 'Asked your Agent to analyze your style…'], ['复制风格分析提示词', 'Copy the style-analysis prompt'],
+  ]) assert.equal(mod.tr(zh), en, `English for ${zh}`)
   // Composite fragments: translate the UI glue around user values.
   assert.equal(
     mod.tr('acme/api #1 · 负责人 @bo · 等 acme/ui#2 · 请求 @cy 接手'),

@@ -85,6 +85,22 @@ window.__ModuleLoader__.load({
       "复制失败": "Copy failed",
       "删除这条评论？": "Delete this comment?",
       "该帖子已删除": "This post was deleted",
+      "更早的消息未加载": "Earlier messages not loaded yet",
+      "加载中…": "Loading…",
+      "加载失败，点此重试": "Failed to load — click to retry",
+      "加载更早的 100 条": "Load 100 earlier messages",
+      "在新窗口打开": "Open in a new window",
+      "独立对话窗": "Standalone conversation window",
+      "关闭独立对话窗": "Close the standalone conversation window",
+      "拖动调整大小": "Drag to resize",
+      "点击展开": "Click to expand",
+      "一键分析我的风格": "Analyze my style",
+      "已请 Agent 分析你的风格…": "Asked your Agent to analyze your style…",
+      "复制风格分析提示词": "Copy the style-analysis prompt",
+      "已复制提示词 ✓": "Prompt copied ✓",
+      "找搭子": "Recruiting posts",
+      "还没有发过招募贴。": "No recruiting posts yet.",
+      "招搭子：一起把「接力」做成 DSH 里的开源协作层": "Looking for collaborators: build Relay into the open-source collaboration layer of DSH",
       "文本": "text",
       "选择一个频道": "Select a channel",
       "Agent 起草": "Agent drafted",
@@ -457,7 +473,8 @@ window.__ModuleLoader__.load({
       "本地": "Local",
       "没有匹配的仓库": "No matching repositories",
       "全部": "All",
-      "搜索账号仓库": "Search account repositories",
+      "搜索或输入仓库": "Search or type a repository",
+      "搜索或输入 owner/name…": "Search or type owner/name…",
       "搜索仓库…": "Search repositories…",
       "另有 {n} 个本地仓库未找到可访问的在线仓库": "{n} other local repositories have no accessible online match",
       "当前工作区没有发现带 GitHub / Gitee remote 的本地 Git 仓库": "No local Git repositories with a GitHub / Gitee remote found in the current workspace.",
@@ -5407,7 +5424,8 @@ a.rl-btn-mini { text-decoration: none; }
         const d = document.createElement('div')
         d.className = 'rl-popout-dialog'
         d.setAttribute('role', 'dialog')
-        d.setAttribute('aria-label', '独立对话窗')
+        // Built with the DOM API, not h(): every label goes through tr() itself.
+        d.setAttribute('aria-label', tr('独立对话窗'))
         const vw = window.innerWidth || 1280
         const vh = window.innerHeight || 800
         // The comfortable two-column layout starts around 760–820px; the
@@ -5423,8 +5441,8 @@ a.rl-btn-mini { text-decoration: none; }
         span.style.cssText = 'flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600;color:#1a1a1a'
         const btn = document.createElement('button')
         btn.type = 'button'
-        btn.setAttribute('aria-label', '关闭独立对话窗')
-        btn.title = '关闭'
+        btn.setAttribute('aria-label', tr('关闭独立对话窗'))
+        btn.title = tr('关闭')
         btn.textContent = '×'
         btn.style.cssText = 'appearance:none;border:0;background:transparent;cursor:pointer;font-size:18px;line-height:1;padding:2px 8px;border-radius:6px;color:#555'
         btn.addEventListener('click', close)
@@ -5437,7 +5455,7 @@ a.rl-btn-mini { text-decoration: none; }
         fr.style.cssText = 'flex:1 1 auto;width:100%;border:0;background:#fff'
         // Drag the bottom-right corner to resize; double-click the title bar to toggle near-fullscreen.
         const grip = document.createElement('div')
-        grip.title = '拖动调整大小'
+        grip.title = tr('拖动调整大小')
         grip.style.cssText = 'position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:2;background:linear-gradient(135deg,transparent 0 55%,rgba(0,0,0,.22) 55% 60%,transparent 60% 70%,rgba(0,0,0,.22) 70% 75%,transparent 75%)'
         grip.addEventListener('pointerdown', (ev) => {
           ev.preventDefault()
@@ -5475,7 +5493,7 @@ a.rl-btn-mini { text-decoration: none; }
           grip.style.display = 'none'
           bar.style.borderBottom = '0'
           bar.style.cursor = 'pointer'
-          bar.title = '点击展开'
+          bar.title = tr('点击展开')
         }
         const expand = () => {
           if (!collapsed) return
