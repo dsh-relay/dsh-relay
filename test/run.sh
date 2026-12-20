@@ -83,6 +83,8 @@ TESTS=(
   test/coverage-host-ops.test.mjs
   test/coverage-lib-edges.test.mjs
   test/coverage-lib-branches.test.mjs
+  test/coverage-popout-recruit.test.mjs
+  test/coverage-host-commands.test.mjs
   test/render.test.mjs
   test/pr-card.test.mjs
   test/verify-message-row.mjs

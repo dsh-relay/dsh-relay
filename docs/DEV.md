@@ -32,7 +32,7 @@ bash test/run.sh
   ```sh
   node --import ./test/register-stub-hook.mjs test/collaboration.test.mjs
   ```
-- **行覆盖率不能低于 90%**：`bash test/coverage.sh` 把整套测试在 V8 覆盖率下跑一遍，统计 `lib/`、`index.js`、`client.js` 的行覆盖率，不到 90% 就失败；加 `COVERAGE_MISSED=1` 会列出每个文件还没覆盖到的行号。新代码要连测试一起加。
+- **行覆盖率不能低于 90%**：`bash test/coverage.sh` 把整套测试在 V8 覆盖率下跑一遍，统计 `lib/`、`index.js`、`client.js` 的行覆盖率，不到 90% 就失败；加 `COVERAGE_MISSED=1` 会列出低于门槛的文件还漏的行号，`COVERAGE_MISSED=95` 列出低于 95% 的文件。新代码要连测试一起加。
 - 另外两道检查，CI 每次都跑：`node test/i18n-audit.mjs`（英文界面不能新增没翻译的文案）和 `node test/pack-check.mjs`（npm 包里该有的文件都在）。
 - **提交前要求：`bash test/run.sh` 全绿、覆盖率不低于 90%；发版前还要求在 DSH 里那一遍全绿。**
 
@@ -47,6 +47,7 @@ bash test/run.sh
 | 记忆 / 跟进 / 用法 / 项目匹配 | `memory`、`followups`、`usage`、`project`、`workspace-match` |
 | `client.js` 里的组件（表单、列表、视图） | `client.test`、`components`、`chat-panel`、`tabs`、`render`、`pr-card` |
 | 设置向导 | `wizard` |
+| 某块代码还漏着没测到 | 按范围找 `coverage-*`（视图、聊天线程、项目与邀请、独立对话窗与找搭子、Host 工具 / 运维 / 命令、lib 边界与分支） |
 
 ## 3. 把插件跑起来
 
