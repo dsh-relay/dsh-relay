@@ -363,6 +363,7 @@ await t('tr/translateString: exact dictionary hits, RULES patterns, composite fr
     ['搜索或输入仓库', 'Search or type a repository'], ['搜索或输入 owner/name…', 'Search or type owner/name…'],
     ['已请 Agent 分析你的风格…', 'Asked your Agent to analyze your style…'], ['复制风格分析提示词', 'Copy the style-analysis prompt'],
     ['已过期', 'Expired'], ['mira · 3 小时前 · 已过期', 'mira · 3 小时前 · Expired'],
+    ['未选择项目', 'No project selected'], ['· 当前项目', '· Current project'], ['接力视图', 'Relay views'], ['3 件待处理', '3 to handle'],
   ]) assert.equal(mod.tr(zh), en, `English for ${zh}`)
   // Composite fragments: translate the UI glue around user values.
   assert.equal(
@@ -1624,7 +1625,7 @@ await t('InboxPanel: accept, dismiss, project-create and update are busy-guarded
   const acceptBtn = () => findAll(tree, (n) => n.type === 'button' && /rl-inbox-accept/.test(String(n.props?.className ?? '')))[0]
   clickNode(acceptBtn())
   tree = renderNow(mod.InboxPanel, props)
-  assert(/代回中…/.test(show(tree)), 'the accept reads 代回中 while busy')
+  assert(/发送中…/.test(show(tree)), 'the accept reads 发送中 while busy')
   clickNode(acceptBtn())
   await tick(20)
   assert(calls.filter((c) => c.method === 'POST' && c.u.includes('/inbox/accept')).length === 1, 'one accept per intent')
