@@ -665,6 +665,8 @@ window.__ModuleLoader__.load({
       [/^@(.+) 的 Agent$/, '@$1’s Agent'],
       [/^已接手 (.+)$/, 'Accepted $1'],
       [/^已认领 (.+)$/, 'Claimed $1'],
+      // The memory slot meta joins "who · when" with a trailing "已过期".
+      [/^(.* · )?已过期$/, '$1Expired'],
     ]
     function translateString(str) {
       if (activeLang() !== 'en' || typeof str !== 'string' || !/[\u4e00-\u9fff]/.test(str)) return str

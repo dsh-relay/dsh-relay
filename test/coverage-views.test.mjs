@@ -362,6 +362,7 @@ await t('tr/translateString: exact dictionary hits, RULES patterns, composite fr
     ['找搭子', 'Recruiting posts'], ['还没有发过招募贴。', 'No recruiting posts yet.'],
     ['搜索或输入仓库', 'Search or type a repository'], ['搜索或输入 owner/name…', 'Search or type owner/name…'],
     ['已请 Agent 分析你的风格…', 'Asked your Agent to analyze your style…'], ['复制风格分析提示词', 'Copy the style-analysis prompt'],
+    ['已过期', 'Expired'], ['mira · 3 小时前 · 已过期', 'mira · 3 小时前 · Expired'],
   ]) assert.equal(mod.tr(zh), en, `English for ${zh}`)
   // Composite fragments: translate the UI glue around user values.
   assert.equal(
