@@ -4,6 +4,7 @@
 #
 #   bash test/coverage.sh [threshold]          default threshold 90
 #   COVERAGE_MISSED=1 bash test/coverage.sh    also list the missed line numbers
+#   COVERAGE_MISSED=95 bash test/coverage.sh   … of every file below 95%, say
 #
 # The suites are the ones test/run.sh runs, each in its own child process; V8
 # writes one JSON per process into a temp dir and coverage-report.mjs merges
