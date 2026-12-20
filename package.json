@@ -30,6 +30,7 @@
   ],
   "scripts": {
     "test": "bash test/run.sh",
+    "test:coverage": "bash test/coverage.sh",
     "test:i18n": "node test/i18n-audit.mjs",
     "check:pack": "node test/pack-check.mjs"
   },

@@ -32,8 +32,9 @@ bash test/run.sh
   ```sh
   node --import ./test/register-stub-hook.mjs test/collaboration.test.mjs
   ```
+- **行覆盖率不能低于 90%**：`bash test/coverage.sh` 把整套测试在 V8 覆盖率下跑一遍，统计 `lib/`、`index.js`、`client.js` 的行覆盖率，不到 90% 就失败；加 `COVERAGE_MISSED=1` 会列出每个文件还没覆盖到的行号。新代码要连测试一起加。
 - 另外两道检查，CI 每次都跑：`node test/i18n-audit.mjs`（英文界面不能新增没翻译的文案）和 `node test/pack-check.mjs`（npm 包里该有的文件都在）。
-- **提交前要求：`bash test/run.sh` 全绿；发版前还要求在 DSH 里那一遍全绿。**
+- **提交前要求：`bash test/run.sh` 全绿、覆盖率不低于 90%；发版前还要求在 DSH 里那一遍全绿。**
 
 ### 测试地图（改哪儿 → 跑哪个）
 

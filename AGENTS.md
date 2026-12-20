@@ -26,7 +26,7 @@ How it runs is picked by the environment:
 - **Inside DSH** (`DSH_NODE_EXECUTABLE` set): DSH's Electron is Node and the real `@deepseek-ai/*` packages resolve as they do in the Host. **A release must pass this run.**
 - **Anywhere else** (CI, a plain checkout): plain `node`, with the four `@deepseek-ai/*` packages the Host imports stood in by `test/dsh-stubs`.
 
-The tests use local mock GitHub / Gitee servers; no real token. Tests are plain Node scripts in `test/*.test.mjs`; **every test file must be in the `TESTS` list in `test/run.sh`** — the script fails when one is missing. CI (`.github/workflows/ci.yml`) runs the same script plus two ratchets: `node test/i18n-audit.mjs` (no new UI string without an English translation) and `node test/pack-check.mjs` (the npm tarball carries what the plugin needs).
+The tests use local mock GitHub / Gitee servers; no real token. Tests are plain Node scripts in `test/*.test.mjs`; **every test file must be in the `TESTS` list in `test/run.sh`** — the script fails when one is missing. CI (`.github/workflows/ci.yml`) runs the same script under V8 coverage (`bash test/coverage.sh`: **line coverage of `lib/` + `index.js` + `client.js` must stay at or above 90%**) plus two ratchets: `node test/i18n-audit.mjs` (no new UI string without an English translation) and `node test/pack-check.mjs` (the npm tarball carries what the plugin needs). When you add code, add the test that covers it; `COVERAGE_MISSED=1 bash test/coverage.sh` lists the lines still missed.
 
 ## Conventions
 
