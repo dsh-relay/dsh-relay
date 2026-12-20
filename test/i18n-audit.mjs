@@ -15,16 +15,17 @@
 // a literal outside it is a regression. Fixing entries is encouraged — the
 // script then asks for --update-baseline so the bar stays where it is.
 //
-// One kind of literal is not interface copy and never gets an English entry:
-// post text the client carries as data (the mirrored recruiting post). Those
-// are listed under `content` in the baseline file; --update-baseline keeps
-// that list, minus entries that have disappeared from the source.
+// Some literals are not interface copy and never get an English entry: text
+// the client carries as data (a mirrored recruiting post) and pieces of a
+// prompt it assembles for the Agent at run time. Those are listed under
+// `content` in the baseline file; --update-baseline keeps that list, minus
+// entries that have disappeared from the source.
 import fs from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ABOUT = 'Chinese literals in client.js that had no English when the ratchet was introduced. Shrink it; do not grow it.'
-const CONTENT_ABOUT = 'Post text carried as data, shown as written in either language: not interface copy, so no English entry is expected.'
+const CONTENT_ABOUT = 'Text carried as data rather than interface copy — a mirrored post, a prompt assembled at run time — shown as written in either language, so no English entry is expected.'
 const here = dirname(fileURLToPath(import.meta.url))
 const clientFile = join(here, '..', 'client.js')
 const baselineFile = join(here, 'i18n-baseline.json')
