@@ -26,10 +26,11 @@ await t('digest: no open tasks, an answered request, and which follow-ups count 
       { id: 'r3', kind: 'ask', repo: 'acme/api', number: 5, to: 'bo', status: 'dismissed' },
     ],
     followups: [
-      { id: 'f1', attention: true, status: 'waiting' },
-      { id: 'f2', status: 'ready' },
-      { id: 'f3', status: 'ready', snooze: now + 60_000 },
-      { id: 'f4', status: 'approval' },
+      { id: 'f1', attention: true, status: 'waiting', title: '核对发布', repo: 'acme/api', number: 8, peer: 'bo' },
+      { id: 'f2', status: 'ready', kind: 'merge', reason: 'merged', title: '', repo: 'acme/api', number: 9 },
+      { id: 'f3', status: 'ready', snooze: now + 60_000, title: '还不到时候' },
+      { id: 'f4', status: 'approval', title: '发布 v2', repo: 'acme/api' },
+      { id: 'f5', status: 'waiting', kind: 'merge', title: '等合并', repo: 'acme/api', number: 10 },
     ],
     now,
   })
@@ -39,14 +40,20 @@ await t('digest: no open tasks, an answered request, and which follow-ups count 
     '- r2 ask acme/api#4 → @bo',
     '已收到答复的 Agent 请求 1 条：',
     `- r1 ← @bo：${'a'.repeat(120)}`,
-    '待你批准的发布 1 条（收件箱 → 我的跟进）。',
-    '到期的个人跟进 2 条。',
+    '待你批准的发布 1 条：',
+    '- 发布 v2 · acme/api · 在收件箱核对并决定是否发布',
+    '需要你处理的个人跟进 2 条：',
+    '- 核对发布 · acme/api#8 · @bo · 在收件箱查看进展',
+    '- 跟进 · acme/api#9 · PR 已合并，检查影响',
+    '等待中的个人跟进 1 条：',
+    '- 等合并 · acme/api#10 · 等待 PR 合并',
   ])
   assert.deepEqual(d.tasks, { total: 1, open: 0, done: 1, blocked: [] })
   assert.deepEqual(d.requests.waiting.map((r) => r.id), ['r2'])
   assert.deepEqual(d.requests.answered.map((r) => r.id), ['r1'])
   assert.deepEqual(d.followups.due.map((f) => f.id), ['f1', 'f2'], 'an unsnoozed "ready" and anything flagged is due; a future snooze is not')
   assert.deepEqual(d.followups.approvals.map((f) => f.id), ['f4'])
+  assert.deepEqual(d.followups.waiting.map((f) => f.id), ['f5'])
   assert.equal(d.generatedAt, now)
 })
 

@@ -337,7 +337,9 @@ await t('onEvent: an Agent Request the policy allows is delivered straight to th
   mock.state.comments12.push({ id: 601, user: { login: 'alice' }, body, created_at: '2026-12-19T11:00:00Z', html_url: 'c601' })
   await gc.onEvent({ reason: 'mention', repo: 'acme/pair-mesh', number: 12, title: threadIssue.title, url: threadIssue.html_url })
   assert.ok(agent.got.at(-1).content.map((c) => c.text).join('\n').match(/Agent Request/), 'the request text reached the Session')
-  const read = await tool('relay_read').execute({ number: '12' }, { agent: { id: agent.id } })
+  // While answering external content the Agent must name the repository; nothing is inferred for it.
+  await assert.rejects(() => tool('relay_read').execute({ number: '12' }, { agent: { id: agent.id } }), /repo is required for an external event/)
+  const read = await tool('relay_read').execute({ repo: 'acme/pair-mesh', number: '12' }, { agent: { id: agent.id } })
   assert.equal(read.memory, '', 'a remote-request turn reads without the local memory digest')
 })
 
@@ -956,14 +958,20 @@ await t('onEvent: a routing read failure parks nothing and only warns', async ()
   } finally { gc.state.service = orig }
 })
 
-await t('onEvent: an answer to a request without a remembered Session returns to the default Session', async () => {
+await t('onEvent: an answer to a request without a remembered Session stays in the inbox, never another conversation', async () => {
   const rid = newRequestId()
-  await gc.requestBook.add({ id: rid, repo: 'acme/pair-mesh', number: '12', kind: 'ask', from: 'tester', to: 'alice', sessionId: '' })
+  // A reply is matched by the comment the request was published as, never by an id copied into a comment.
+  await gc.requestBook.add({ id: rid, repo: 'acme/pair-mesh', number: '12', kind: 'ask', from: 'tester', to: 'alice', sessionId: '', commentId: 620 })
   mock.state.comments12.push({ id: 620, user: { login: 'tester' }, body: buildRequestBody('无主请求', { id: rid, kind: 'ask', from: 'tester', to: 'alice', at: Date.now() }), created_at: '2026-12-19T14:00:00Z', html_url: 'c620' })
   mock.state.comments12.push({ id: 621, user: { login: 'alice' }, body: `答复\n\n<!-- dsh-reply-to:620 -->`, created_at: '2026-12-19T14:05:00Z', html_url: 'c621' })
   const steerCount = agent.got.length
+  const before = gc.inbox.size
   await gc.onEvent({ reason: 'mention', repo: 'acme/pair-mesh', number: 12, title: threadIssue.title, url: threadIssue.html_url })
-  assert.ok(agent.got.length > steerCount, 'the answer falls back to the default Session')
+  assert.equal(agent.got.length, steerCount, 'the answer is not steered into a conversation that did not ask')
+  assert.equal(gc.inbox.size, before + 1, 'it is parked for the human instead')
+  const parked = gc.inbox.list().at(-1)
+  assert.equal(parked.reason, 'answered')
+  assert.equal(parked.requestId, rid)
   const row = await gc.requestBook.get(rid)
   assert.equal(row.status, 'answered')
 })
@@ -1035,16 +1043,24 @@ await t('/relay-accept: the thread conversation can take the delivery; a throwin
   world.handlers.get('agent/disposed').forEach((h) => h({ agent: { id: badAgent.id } }))
 })
 
-await t('agent/created inherits a remote-request gate from the initiating Session', () => {
+await t('agent/created inherits the remote-request gate from the initiating Session', async () => {
+  // The gate follows a remote-request turn: a request wake delivered to the parent.
+  const delivered = await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'request', requestId: 'r-inherit', requestKind: 'ask', from: 'alice', title: 'x', url: 'u' }, agent.id)
+  assert.ok(delivered.messageId, 'the request wake reaches the parent Session')
   world.ctx.agents.currentInitiator = () => ({ id: agent.id })
   const child = steerRecorder('sess-child', checkout)
   world.handlers.get('agent/created').forEach((h) => h({ agent: child }))
   const guard = world.handlers.get('tools/pre-execute').at(-1)
-  return guard({ name: 'bash', arguments: {}, agent: { id: child.id } }, async () => 'ran').then((v) => {
-    assert.equal(v.kind, 'ask', 'the child inherits the open request window')
-    world.handlers.get('agent/disposed').forEach((h) => h({ agent: { id: child.id } }))
-    delete world.ctx.agents.currentInitiator
-  })
+  const verdict = await guard({ name: 'bash', arguments: {}, agent: { id: child.id } }, async () => 'ran')
+  assert.equal(verdict.kind, 'ask', 'the child inherits the remote-request gate')
+  // Once the parent's turn is over, a later child starts clean.
+  world.handlers.get('agent/disposed').forEach((h) => h({ agent: { id: child.id } }))
+  for (const fn of world.handlers.get('agent/turn-stopping') ?? []) await fn({ agent })
+  const later = steerRecorder('sess-later', checkout)
+  world.handlers.get('agent/created').forEach((h) => h({ agent: later }))
+  assert.equal(await guard({ name: 'bash', arguments: {}, agent: { id: later.id } }, async () => 'ran'), 'ran', 'a child of a finished turn inherits nothing')
+  world.handlers.get('agent/disposed').forEach((h) => h({ agent: { id: later.id } }))
+  delete world.ctx.agents.currentInitiator
 })
 
 await t('the archived-owner cleanup warns when DSH cannot archive a thread conversation', async () => {
@@ -1094,7 +1110,10 @@ await t('scanLocalProjects: a provider without repoInfo answers online:null; pro
   const noCwd = steerRecorder('sess-nocwd', undefined)
   world.agents.set(noCwd.id, noCwd)
   const p = await drive(handler, '/project?sessionId=' + encodeURIComponent(noCwd.id))
-  assert.deepEqual(p.__body, { sessionId: noCwd.id, cwd: null, repo: null })
+  assert.equal(p.__body.sessionId, noCwd.id)
+  assert.equal(p.__body.cwd, null, 'a Session without a working directory has no checkout')
+  assert.equal(p.__body.repo, null)
+  assert.deepEqual(p.__body.repos, [])
   const empty = await drive(handler, '/project?sessionId=')
   assert.equal(empty.status, 400)
 })
@@ -1188,7 +1207,12 @@ await t('deliverEvent: reply without author, channel memory note, title-less wak
   const r2 = await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'comment', title: threadIssue.title, isChannel: true }, agent.id)
   assert.ok(r2.messageId)
   text = agent.got.at(-1).content.map((c) => c.text).join('\n')
-  assert.match(text, /channel message, not a task\/issue thread/, 'a channel wake carries the channel memory note')
+  assert.doesNotMatch(text, /update memory with relay_memory_write/, 'a plain comment wake carries no memory note')
+  // Memory rides only with a manual wake; on a channel the note says so.
+  const r2b = await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'manual', title: threadIssue.title, isChannel: true }, agent.id)
+  assert.ok(r2b.messageId)
+  text = agent.got.at(-1).content.map((c) => c.text).join('\n')
+  assert.match(text, /channel message, not a task\/issue thread/, 'a manual channel wake carries the channel memory note')
   // a wake without a title records the activity without one (list is newest-first)
   await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'comment' }, agent.id)
   assert.ok(gc.activity.list().at(0).title === '', 'the title-less wake recorded no title')
@@ -1298,20 +1322,27 @@ await t('createProjectForRepo: registry failures are reported, not swallowed', a
   delete services.workspaceRegistry
 })
 
-await t('acceptInto: an unregistered thread conversation falls back to this Session', async () => {
+await t('/relay-accept: a thread whose own conversation is not live does not pour the entry into this Session', async () => {
   const cmd = world.commands.get('relay-accept')
   services.sessionController = { create: async () => ({ sessionId: 'sess-ghost' }) }
   services.sessionTitle = { get: () => ({ title: '' }), rename: () => {} }
-  // a thread with no known conversation: acme/other#77 was never opened here
+  // acme/other#77 was never opened here; the conversation created for it is not live,
+  // so the entry stays parked instead of landing in whichever Session ran the command
   const parked = gc.inbox.push({ reason: 'mention', repo: 'acme/other', number: 77, title: 'ghost thread', url: 'u' })
+  const steerCount = agent.got.length
   const res = await cmd.handler({ agent, rawInput: String(parked.seq) })
-  assert.match(res.text, /sess-ghost was|falls back|\(sess-main\)/)
-  assert.doesNotMatch(res.text, /\(sess-ghost\)/, 'the ghost conversation cannot take the delivery')
-  const throwing = { create: async () => { throw new Error('create down') } }
-  services.sessionController = throwing
+  assert.equal(res.kind, 'error')
+  assert.match(res.text, /Could not deliver #\d+: Session unavailable/)
+  assert.equal(agent.got.length, steerCount, 'the current Session does not take the entry')
+  assert.ok(gc.inbox.list().some((e) => e.repo === 'acme/other' && e.number === 77), 'the entry is put back for a retry')
+  // When no conversation can be created at all, the entry goes to the Session that ran the command
+  services.sessionController = { create: async () => { throw new Error('create down') } }
   const again = gc.inbox.push({ reason: 'mention', repo: 'acme/other', number: 78, title: 't', url: 'u' })
   const res2 = await cmd.handler({ agent, rawInput: String(again.seq) })
-  assert.match(res2.text, /\(sess-main\)/, 'a failing conversation create also falls back')
+  assert.equal(res2.kind, 'success')
+  assert.match(res2.text, new RegExp('\\(' + agent.id + '\\)'))
+  assert.equal(agent.got.length, steerCount + 1, 'delivered here')
+  assert.equal(gc.inbox.list().some((e) => e.repo === 'acme/other' && e.number === 78), false, 'and no longer parked')
   delete services.sessionController
   delete services.sessionTitle
 })

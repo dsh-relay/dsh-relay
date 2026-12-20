@@ -467,12 +467,11 @@ assert.match(badGc.state.error, /invalid repository/)
 
 const badTool = (n) => badWorld.tools.find((x) => x.name === n)
 
-await t('a failed startup gates every connected tool with a readable error', async () => {
+await t('a failed startup gates every connected tool with a readable error; the digest says it is offline', async () => {
   for (const [name, args] of [
     ['relay_list', {}], ['relay_read', { number: '1' }], ['relay_reply', { number: '1', body: 'x' }],
     ['relay_explore', { q: 'x' }], ['relay_profiles', { repo: 'a/b' }], ['relay_task', { action: 'list' }],
     ['relay_request', { action: 'list' }], ['relay_conventions', { action: 'read', repo: 'a/b' }],
-    ['relay_summary', {}],
   ]) {
     await assert.rejects(() => badTool(name).execute(args, {}), (e) => {
       assert.match(e.message, /Chat is not connected/)
@@ -480,6 +479,9 @@ await t('a failed startup gates every connected tool with a readable error', asy
       return true
     }, name)
   }
+  // The digest is built from what this machine knows; it reports the missing connection in its first line.
+  const digest = await badTool('relay_summary').execute({}, {})
+  assert.match(digest.lines[0], /未连接到代码托管平台/)
 })
 
 await t('local memory tools keep working when the provider startup failed', async () => {

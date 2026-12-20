@@ -1366,7 +1366,11 @@ await t('personal-agent: configuration and conversation guards', async () => {
     act: async () => ({}),
   }
   const warns = []
-  const mk = (config) => personalAgent({ config, followups, warn: (...a) => warns.push(a.join(' ')) })
+  const mk = (config) => personalAgent({
+    config, followups, warn: (...a) => warns.push(a.join(' ')),
+    // The Host maps a Session to its DSH workspace; this harness has no registry, so rows carry only the Session.
+    originFor: (a) => ({ sessionId: a?.id || '' }), scopeFor: async () => ({ repos: undefined, matches: () => true }),
+  })
   assert.throws(() => mk({ followupProjects: [{ name: '', repos: ['a/b'] }] }), /name and repositories/)
   assert.throws(() => mk({ followupProjects: [{ name: 'p', repos: [] }] }), /name and repositories/)
   assert.throws(() => mk({ followupProjects: [{ name: 'p', repos: ['a/b', 'A/B'] }] }), /duplicate/)
@@ -1377,6 +1381,14 @@ await t('personal-agent: configuration and conversation guards', async () => {
   assert.deepEqual(listed.items, [])
   const rem = await agent.execute({ action: 'add', kind: 'remind', repo: 'acme/pair-mesh', title: '记得', at: '2026-12-30T09:00:00+08:00' }, agentDouble)
   assert.equal(rem.items[0].repo, 'github:acme/pair-mesh')
+  // A Session bound to a DSH workspace lists that workspace's follow-ups, not the machine's
+  const scoped = personalAgent({
+    config: { provider: 'github' }, followups, warn: () => {},
+    originFor: (a) => ({ sessionId: a?.id || '', workspaceId: 'ws-1' }),
+    scopeFor: async () => ({ repos: ['github:acme/pair-mesh'], matches: (row) => row.repo === 'github:acme/pair-mesh' }),
+  })
+  const scopedRows = await scoped.execute({ action: 'list' }, agentDouble)
+  assert.deepEqual(scopedRows.items.map((r) => r.id), [rem.items[0].id], 'scoped to the workspace the Session belongs to')
   const projectRows = await agent.list('github:acme/ui')
   assert.equal(projectRows[0].project, '登录', 'sibling repos of one project list together')
   // preStep: commitments
