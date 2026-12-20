@@ -100,10 +100,6 @@ window.__ModuleLoader__.load({
       "已复制提示词 ✓": "Prompt copied ✓",
       "找搭子": "Recruiting posts",
       "还没有发过招募贴。": "No recruiting posts yet.",
-      "和当前 DSH 对话并排工作的协作插件": "A collaboration plugin that works beside your DSH conversation",
-      "接力视图": "Relay views",
-      "未选择项目": "No project selected",
-      "· 当前项目": "· Current project",
       "招搭子：一起把「接力」做成 DSH 里的开源协作层": "Looking for collaborators: build Relay into the open-source collaboration layer of DSH",
       "文本": "text",
       "选择一个频道": "Select a channel",
@@ -671,8 +667,6 @@ window.__ModuleLoader__.load({
       [/^已认领 (.+)$/, 'Claimed $1'],
       // The memory slot meta joins "who · when" with a trailing "已过期".
       [/^(.* · )?已过期$/, '$1Expired'],
-      // The workbench header counts what waits: "<n> 件待处理".
-      [/^(\d+) 件待处理$/, '$1 to handle'],
     ]
     function translateString(str) {
       if (activeLang() !== 'en' || typeof str !== 'string' || !/[\u4e00-\u9fff]/.test(str)) return str

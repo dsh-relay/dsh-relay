@@ -70,7 +70,7 @@ const makeEl = (tag = 'div') => {
     removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); return c },
     remove() { const p = el.parentNode; const i = p ? p.children.indexOf(el) : bodyChildren.indexOf(el); if (i >= 0) (p || bodyChildren).children.splice(i, 1); el.parentNode = null },
     // Static box: matches the dialog's initial cssText geometry.
-    getBoundingClientRect: () => ({ left: 716, top: 136, width: 460, height: 640 }),
+    getBoundingClientRect: () => ({ left: 356, top: 76, width: 820, height: 700 }),
     contains: () => false,
     focus() {},
   }
@@ -337,10 +337,11 @@ await t('popout: the thread head button opens the standalone dialog — role, la
   const fr = popFrame(d)
   assert.equal(fr.src, '/api/relay/popout?repo=' + encodeURIComponent('acme/chat') + '&number=7', 'the iframe points at the Host pop-out page')
   assert.equal(fr.title, 'Fix the thing', 'the frame is titled after the thread')
-  assert.equal(d.style.width, '460px', 'width capped at 460')
-  assert.equal(d.style.height, '640px', 'height capped at 640')
-  assert.equal(d.style.left, '716px', 'anchored to the right edge')
-  assert.equal(d.style.top, '136px', 'anchored to the bottom')
+  // The comfortable two-column width; the height keeps a margin inside an 800px window.
+  assert.equal(d.style.width, '820px', 'opens at the two-column width')
+  assert.equal(d.style.height, '700px', 'height leaves room inside the window')
+  assert.equal(d.style.left, '356px', 'anchored to the right edge')
+  assert.equal(d.style.top, '76px', 'anchored to the bottom')
 })
 
 await t('popout: × removes the dialog from the body; opening again replaces the old one', async () => {
@@ -363,13 +364,13 @@ await t('popout: dragging the corner grip resizes over window pointermove; point
   const d = (openPopout(tree), dialog())
   popGrip(d).listeners.pointerdown[0]({ preventDefault() {}, clientX: 5, clientY: 5 })
   fireWin('pointermove', { clientX: 65, clientY: 45 })
-  assert.equal(d.style.width, '520px', 'width follows the pointer')
-  assert.equal(d.style.height, '680px', 'height follows the pointer')
+  assert.equal(d.style.width, '880px', 'width follows the pointer')
+  assert.equal(d.style.height, '740px', 'height follows the pointer')
   fireWin('pointerup', {})
   assert.equal((winListeners.pointermove || []).length, 0, 'pointermove released')
   assert.equal((winListeners.pointerup || []).length, 0, 'pointerup released')
   fireWin('pointermove', { clientX: 300, clientY: 300 })
-  assert.equal(d.style.width, '520px', 'a move after pointerup no longer resizes')
+  assert.equal(d.style.width, '880px', 'a move after pointerup no longer resizes')
 })
 
 await t('popout: double-clicking the title bar maximises and a second double-click restores', async () => {
@@ -382,9 +383,9 @@ await t('popout: double-clicking the title bar maximises and a second double-cli
   assert.equal(d.style.width, '1184px', 'maximise spans the window width')
   assert.equal(d.style.height, '784px', 'maximise spans the window height')
   bar.listeners.dblclick[0]()
-  assert.equal(d.style.width, '460px', 'restore brings the saved width back')
-  assert.equal(d.style.height, '640px', 'restore brings the saved height back')
-  assert.equal(d.style.left, '716px', 'restore brings the saved position back')
+  assert.equal(d.style.width, '820px', 'restore brings the saved width back')
+  assert.equal(d.style.height, '700px', 'restore brings the saved height back')
+  assert.equal(d.style.left, '356px', 'restore brings the saved position back')
 })
 
 await t('popout: leaving the Relay tab (shell unmount) collapses to the title bar, clicking the bar expands, the next shell mount expands', async () => {
@@ -401,7 +402,7 @@ await t('popout: leaving the Relay tab (shell unmount) collapses to the title ba
   popBar(d).listeners.click[0]()
   assert.equal(popBar(d).title, '', 'clicking the bar expands again')
   assert.equal(popFrame(d).style.display, '', 'the conversation is visible again')
-  assert.equal(d.style.width, '460px', 'the saved size is put back')
+  assert.equal(d.style.width, '820px', 'the saved size is put back')
   await mount(mod.RelayShell, { sessionId: '' }, 2)
   assert.equal(popBar(d).title, '', 'a fresh shell keeps the dialog expanded')
   closePopout()
