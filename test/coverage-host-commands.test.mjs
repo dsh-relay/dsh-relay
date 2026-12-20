@@ -364,7 +364,7 @@ await t('an accepted @mention wake steers the Agent and sandboxes it (no local f
   const guard = gcB.requestWindows.guard()
   assert.match(guard({ name: 'read', arguments: {}, agent: { id: 'agent-2' } }), /external mention/)
   assert.match(guard({ name: 'shell', arguments: {}, agent: { id: 'agent-2' } }), /not available while handling an external mention/)
-  assert.match(guard({ name: 'relay_request', arguments: { action: 'ask' }, agent: { id: 'agent-2' } }), /changes state/)
+  assert.match(guard({ name: 'relay_request', arguments: { action: 'ask' }, agent: { id: 'agent-2' } }), /read-only: "relay_request" is not available while handling an external mention\. .*relay_reply are allowed/)
   assert.equal(guard({ name: 'relay_read', arguments: {}, agent: { id: 'agent-2' } }), undefined, 'public Relay reads stay allowed')
   assert.equal(guard({ name: 'read', arguments: {}, agent: { id: 'other' } }), undefined, 'Sessions without a window are untouched')
   assert.ok(gcB.activity.list().some((e) => e.kind === 'wake' && e.repo === 'acme/pair-mesh' && e.number === '12' && e.reason === 'mention'))
@@ -382,14 +382,11 @@ await t('a spent step budget keeps the sandbox closed; a human reply closes it',
   assert.equal(guard({ name: 'read', arguments: {}, agent: { id: 'agent-2' } }), undefined)
 })
 
-await t('an Agent Request wake to a missing Session fails without losing the request state', async () => {
+await t('an Agent Request wake to a Session this Host does not have fails and leaves nothing behind', async () => {
   const r = await gcB.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'request', requestId: 'r-1', requestKind: 'review', from: 'xiaoli', title: 'x', url: 'u' }, 'sess-gone')
-  assert.match(r.error, /not available on this Host/)
-  assert.equal(gcB.requestWindows.get('sess-gone').reason, 'request', 'the window opened for the request wake too')
-  const guard = gcB.requestWindows.guard()
-  assert.equal(guard({ name: 'read', arguments: {}, agent: { id: 'sess-gone' } }), undefined, 'request wakes may read local files')
-  assert.match(guard({ name: 'shell', arguments: {}, agent: { id: 'sess-gone' } }), /read-only/)
-  gcB.requestWindows.close('sess-gone')
+  assert.equal(r.error, 'Session unavailable', 'the wake says the Session is missing')
+  assert.equal(r.messageId, undefined, 'nothing was delivered')
+  assert.equal(gcB.requestWindows.get('sess-gone'), null, 'no read-only window is opened for a Session that is not here')
 })
 
 await t('a wake without a reason or coordinates still sandboxes, and the request state survives a second failure', async () => {
@@ -401,7 +398,7 @@ await t('a wake without a reason or coordinates still sandboxes, and the request
   const ev = { repo: 'acme/pair-mesh', number: 12, reason: 'request', from: 'xiaoli', title: 'x', url: 'u' }
   assert.ok((await gcB.deliverEvent(ev, 'sess-gone')).error)
   const again = await gcB.deliverEvent(ev, 'sess-gone')
-  assert.match(again.error, /not available on this Host/, 'the second attempt fails the same way')
+  assert.equal(again.error, 'Session unavailable', 'the second attempt fails the same way')
   gcB.requestWindows.close('sess-gone')
 })
 
