@@ -68,6 +68,9 @@ TESTS=(
   test/tabs.test.mjs
   test/chat-panel.test.mjs
   test/panels.test.mjs
+  test/coverage-views.test.mjs
+  test/coverage-projects-invites.test.mjs
+  test/coverage-chat-thread.test.mjs
   test/components.test.mjs
   test/lib-edges.test.mjs
   test/wizard.test.mjs
@@ -76,6 +79,10 @@ TESTS=(
   test/readonly-guard.test.mjs
   test/task-proposals.test.mjs
   test/two-hosts.test.mjs
+  test/coverage-host-tools.test.mjs
+  test/coverage-host-ops.test.mjs
+  test/coverage-lib-edges.test.mjs
+  test/coverage-lib-branches.test.mjs
   test/render.test.mjs
   test/pr-card.test.mjs
   test/verify-message-row.mjs
