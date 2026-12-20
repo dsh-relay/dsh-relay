@@ -84,6 +84,7 @@ window.__ModuleLoader__.load({
       "链接已复制": "Link copied",
       "复制失败": "Copy failed",
       "删除这条评论？": "Delete this comment?",
+      "该帖子已删除": "This post was deleted",
       "文本": "text",
       "选择一个频道": "Select a channel",
       "Agent 起草": "Agent drafted",
@@ -601,6 +602,8 @@ window.__ModuleLoader__.load({
       [/^待确认 · (\d+)$/, 'To confirm · $1'],
       [/^等待中 · (\d+)$/, 'Waiting on · $1'],
       [/^项目约定 · (\d+)$/, 'Project conventions · $1'],
+      // Before the generic "等 …" rule: a person we wait on reads differently from a dependency.
+      [/^等 @(.+) 回复$/, 'Waiting for @$1 to reply'],
       [/^等 (.+)$/, 'waiting on $1'],
       [/^我的任务 · (\d+)$/, 'My tasks · $1'],
       [/^Agent 请求 · (\d+)$/, 'Agent Requests · $1'],
@@ -619,7 +622,6 @@ window.__ModuleLoader__.load({
       [/^@(.+) 已答复$/, '@$1 answered'],
       [/^已回复 @(.+)$/, 'Replied to @$1'],
       [/^已请求 @(.+) 接手$/, 'Requested @$1 to take over'],
-      [/^等 @(.+) 回复$/, 'Waiting for @$1 to reply'],
       [/^回复了 (.+)$/, 'Replied to $1'],
       [/^处理了 (.+)$/, 'Handled $1'],
       [/^更新了记忆 · (.+)$/, 'Updated memory · $1'],
@@ -6346,7 +6348,8 @@ a.rl-btn-mini { text-decoration: none; }
       }
       const archiveAndLeave = (num) => {
         track('thread.archive')
-        toggleArchive(num)
+        // The archived list is keyed `repo#number`; every reader looks it up that way.
+        toggleArchive(repo + '#' + num)
         if (selected != null && String(selected) === String(num)) { setSelected(null); setDetail(null) }
       }
       const onChannelEdited = useCallback((issue) => {
@@ -6457,7 +6460,8 @@ a.rl-btn-mini { text-decoration: none; }
         setSpaceInviting(true); setSpaceInviteNote('')
         try {
           const body = { org }
-          if (/@/.test(v)) body.email = v; else body.login = v.replace(/^@/, '')
+          // "@login" names a person; an email address has something in front of the @.
+          if (/^[^\s@]+@/.test(v)) body.email = v; else body.login = v.replace(/^@/, '')
           const r = await api('/space/invite', { method: 'POST', body })
           track('space.invite')
           const who = v.replace(/^@/, '')
