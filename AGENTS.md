@@ -21,11 +21,17 @@ Instructions for coding agents working in this repository.
 bash test/run.sh
 ```
 
-Needs `DSH_NODE_EXECUTABLE` (the running DSH Electron is used as Node), the DSH resolve hook, and local mock GitHub / Gitee servers; no real token. Tests are plain Node scripts in `test/*.test.mjs`; register new ones in `test/run.sh`.
+How it runs is picked by the environment:
+
+- **Inside DSH** (`DSH_NODE_EXECUTABLE` set): DSH's Electron is Node and the real `@deepseek-ai/*` packages resolve as they do in the Host. **A release must pass this run.**
+- **Anywhere else** (CI, a plain checkout): plain `node`, with the four `@deepseek-ai/*` packages the Host imports stood in by `test/dsh-stubs`.
+
+The tests use local mock GitHub / Gitee servers; no real token. Tests are plain Node scripts in `test/*.test.mjs`; **every test file must be in the `TESTS` list in `test/run.sh`** — the script fails when one is missing. CI (`.github/workflows/ci.yml`) runs the same script plus two ratchets: `node test/i18n-audit.mjs` (no new UI string without an English translation) and `node test/pack-check.mjs` (the npm tarball carries what the plugin needs).
 
 ## Conventions
 
 - **DCO**: every commit must be signed off — `git commit -s`.
+- **Releases are a human decision**: do not bump the version or publish to npm on your own; see [docs/RELEASING.md](docs/RELEASING.md).
 - No new dependencies, no build step, plain ESM JavaScript.
 - UI source strings are Chinese; the client's runtime translation layer maps them to English (add both).
 - Test behaviour, not implementation. Run `bash test/run.sh` before claiming success.

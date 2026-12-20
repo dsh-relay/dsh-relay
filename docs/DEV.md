@@ -13,7 +13,7 @@
 
 ## 1. 环境
 
-- 一个正在跑的 **DSH**。在它的 shell 里 `DSH_NODE_EXECUTABLE` 指向自带的 Electron（当 Node 用），测试的 `@deepseek-ai/*` 依赖靠 `test/register-dsh-hook.mjs` 解析——直接用系统 `node` 跑不了测试。
+- 一个正在跑的 **DSH**，用来做两件事：把插件装进去看效果；跑**发版前**的那一遍测试（在它的 shell 里 `DSH_NODE_EXECUTABLE` 指向自带的 Electron，测试用真实的 `@deepseek-ai/*` 包）。没有 DSH 也能跑测试：`bash test/run.sh` 会改用系统 `node`，四个 `@deepseek-ai/*` 包由 `test/dsh-stubs` 顶替，CI 就是这么跑的。
 - 开发调试：`gh auth login` 过（插件读 `gh auth token`，不写进配置）；Gitee 用 `GITEE_TOKEN`。跑测试不需要 token。
 
 ## 2. 跑测试（必会）
@@ -22,12 +22,18 @@
 bash test/run.sh
 ```
 
-- 全是普通 Node 脚本（`test/*.test.mjs` + 几个 `verify-*.mjs`），按顺序跑；**新增测试文件要加进 `test/run.sh` 的列表**。
-- 单跑一个：
+- 全是普通 Node 脚本（`test/*.test.mjs` + 几个 `verify-*.mjs`），按顺序跑；先做一遍语法检查。**每个测试文件都要在 `test/run.sh` 的 `TESTS` 列表里**，漏了脚本会直接报错。
+- 两种跑法由环境决定：设了 `DSH_NODE_EXECUTABLE` 就用 DSH 的 Electron 和真实的包（发版前必须这样跑一遍）；没设就用系统 `node` 加 `test/dsh-stubs`。
+- 单跑一个（在 DSH 里）：
   ```sh
   ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --import ./test/register-dsh-hook.mjs test/collaboration.test.mjs
   ```
-- **提交前要求：`bash test/run.sh` 全绿。**
+  没有 DSH 时：
+  ```sh
+  node --import ./test/register-stub-hook.mjs test/collaboration.test.mjs
+  ```
+- 另外两道检查，CI 每次都跑：`node test/i18n-audit.mjs`（英文界面不能新增没翻译的文案）和 `node test/pack-check.mjs`（npm 包里该有的文件都在）。
+- **提交前要求：`bash test/run.sh` 全绿；发版前还要求在 DSH 里那一遍全绿。**
 
 ### 测试地图（改哪儿 → 跑哪个）
 
@@ -134,3 +140,4 @@ bash test/run.sh
 | 给编码 Agent 的说明 | [AGENTS.md](../AGENTS.md) |
 | 给 LLM 的摘要 | [llms.txt](../llms.txt) |
 | 贡献流程 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| 怎么发版 | [RELEASING.md](RELEASING.md) |
