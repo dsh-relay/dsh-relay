@@ -11,7 +11,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const inRepo = (dir, ext) => (fs.existsSync(join(root, dir)) ? fs.readdirSync(join(root, dir)).filter((f) => f.endsWith(ext)).map((f) => `${dir}/${f}`) : [])
+const list = (dir) => (fs.existsSync(join(root, dir)) ? fs.readdirSync(join(root, dir), { withFileTypes: true }) : [])
+const inRepo = (dir, ext) => list(dir).filter((f) => f.isFile() && f.name.endsWith(ext)).map((f) => `${dir}/${f.name}`)
+// One file per sub-directory, e.g. every bundled skill's SKILL.md.
+const inSubdirs = (dir, file) => list(dir).filter((d) => d.isDirectory()).map((d) => `${dir}/${d.name}/${file}`)
 
 let pack
 try {
@@ -24,8 +27,12 @@ const packed = pack[0]?.files ?? []
 const files = new Set(packed.map((f) => f.path))
 
 // The Host and the browser module, the files package.json names explicitly,
-// every runtime module and every locale file on disk.
-const required = ['package.json', 'README.md', 'LICENSE', 'index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', ...inRepo('lib', '.js'), ...inRepo('locale', '.json')]
+// every runtime module, every locale file, every bundled skill the Host
+// registers at start-up and every helper script the skills point at.
+const required = [
+  'package.json', 'README.md', 'LICENSE', 'index.js', 'client.js', 'cordis.patch.yml', 'icon.svg',
+  ...inRepo('lib', '.js'), ...inRepo('locale', '.json'), ...inSubdirs('skills', 'SKILL.md'), ...inRepo('scripts', '.mjs'),
+]
 const missing = required.filter((f) => !files.has(f))
 // Tests, CI and editor material never belong in an installed plugin.
 const forbidden = [...files].filter((f) => /^(?:test|\.github|\.worktrees)\/|\.test\.mjs$/.test(f))
