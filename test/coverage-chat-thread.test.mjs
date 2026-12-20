@@ -950,20 +950,29 @@ await t('thread head: subscribe star, privacy lock, state badge, provider link t
   star.props.onClick()
   assert.equal(toggles.length, 1, 'clicking the star toggles the subscription')
   assert.ok(findNode(tree, (n) => String(n.props['aria-label'] || '') === '私有频道'), 'a private channel shows the lock with its label')
-  // issue thread, closed, private repo → provider link explains itself
+  // issue thread, closed, private repo → the provider link sits in the ⋯ menu and explains itself on hover
   const iss = mod.threadActions('threads', { number: 7, state: 'closed' }, { canWrite: true, onToggleState() {} }).issue
+  const openMore = async () => {
+    one(tree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu' && n.props['aria-label'] === '更多').props.onClick()
+    tree = await settleTV()
+  }
+  const providerLink = (n) => n.type === 'a' && String(n.props.className || '').includes('rl-menu-item-rich')
   over = { comments: [], issueActions: iss, repoInfo: { private: true }, thread: { ...thread, state: 'closed' } }
   tree = await mountTV()
-  const link = one(tree, (n) => n.type === 'a' && String(n.props.className || '').includes('rl-title-link'), 'provider link')
+  assert.equal(findNode(tree, providerLink), null, 'the head itself carries no provider link')
+  await openMore()
+  const link = one(tree, providerLink, 'provider link')
+  assert.equal(link.props.href, thread.url, 'it opens the thread at its provider')
   assert.ok(link.props.title.includes('私有仓库，浏览器需已登录') && link.props.title.includes('（登录 me）'), 'a private repo warns the link may 404 and names the account')
+  assert.equal(deepText(link).join(''), '在 GitHub 打开', 'the menu item stays short; the warning is on hover')
   const badges = findAll(tree, (n) => String(n.props.className || '') === 'rl-badge').map((n) => deepText(n).join(''))
   assert.ok(badges.includes('closed'), 'a closed thread shows its state badge')
   // gitee repo names the other host
   over = { comments: [], issueActions: iss, repo: 'gitee:acme/chat', repoInfo: { private: false } }
   tree = await mountTV()
-  const link2 = one(tree, (n) => n.type === 'a' && String(n.props.className || '').includes('rl-title-link'), 'gitee link')
+  await openMore()
+  const link2 = one(tree, providerLink, 'gitee link')
   assert.equal(link2.props.title, '在 Gitee 打开', 'public gitee repo: plain title')
-  assert.equal(link2.props['aria-label'], '在 Gitee 打开 #7')
 })
 
 await t('thread head ⋯ menu: channel edit/invite/pin/archive; issue close/reopen with the write permission', async () => {
