@@ -1374,7 +1374,37 @@ window.__ModuleLoader__.load({
       return fallback === 'gitee' ? 'gitee' : 'github'
     }
 
+    // Identical GETs fired in one render (e.g. /repo six times) share one
+    // request. Slow-changing lookups are also memoised briefly; any write
+    // clears them.
+    const apiGetInflight = new Map()
+    const apiGetCache = new Map()
+    const API_GET_TTL = 15000
+    const API_CACHEABLE = /^\/(?:repo\?|members\?|conventions\?|reactions\?|invitations$|me$|setup\/status$)/
     async function api(path, { method = 'GET', body } = {}) {
+      if (method === 'GET') {
+        if (API_CACHEABLE.test(path)) {
+          const hit = apiGetCache.get(path)
+          if (hit && Date.now() - hit.at < API_GET_TTL) return hit.data
+        }
+        const inflight = apiGetInflight.get(path)
+        if (inflight) return inflight
+        const p = (async () => {
+          const res = await fetch(API + path, { method, credentials: 'same-origin' })
+          let data = null
+          try { data = await res.json() } catch { /* non-JSON */ }
+          if (!res.ok) {
+            const err = new Error((data && data.error) || `HTTP ${res.status}`)
+            err.payload = data && typeof data === 'object' ? data : null
+            err.status = res.status
+            throw err
+          }
+          if (API_CACHEABLE.test(path)) apiGetCache.set(path, { at: Date.now(), data })
+          return data
+        })()
+        apiGetInflight.set(path, p)
+        try { return await p } finally { apiGetInflight.delete(path) }
+      }
       const res = await fetch(API + path, {
         method,
         credentials: 'same-origin',
@@ -1389,6 +1419,7 @@ window.__ModuleLoader__.load({
         err.status = res.status
         throw err
       }
+      apiGetCache.clear()
       return data
     }
 
@@ -7000,7 +7031,7 @@ a.rl-btn-mini { text-decoration: none; }
           .then((pairs) => { if (!cancelled) setSpaceChannels(Object.fromEntries(pairs)) })
           .catch(() => { /* the team row simply stays empty */ })
         load()
-        const timer = setInterval(() => { if (activeRef.current) load() }, 10000)
+        const timer = setInterval(() => { if (activeRef.current && !(typeof document !== 'undefined' && document.hidden)) load() }, 10000)
         return () => { cancelled = true; clearInterval(timer) }
       }, [reposKey, repo, status.phase])
 
@@ -7092,7 +7123,7 @@ a.rl-btn-mini { text-decoration: none; }
           }
         }
         load(true)
-        const timer = setInterval(() => { if (activeRef.current) load(false) }, 5000)
+        const timer = setInterval(() => { if (activeRef.current && !(typeof document !== 'undefined' && document.hidden)) load(false) }, 5000)
         return () => { cancelled = true; clearInterval(timer) }
       }, [repo, status.phase])
 
@@ -7134,7 +7165,7 @@ a.rl-btn-mini { text-decoration: none; }
           }
         }
         load(true)
-        const timer = setInterval(() => { if (activeRef.current) load(false) }, 5000)
+        const timer = setInterval(() => { if (activeRef.current && !(typeof document !== 'undefined' && document.hidden)) load(false) }, 5000)
         return () => { cancelled = true; clearInterval(timer) }
       }, [repo, status.phase])
 
