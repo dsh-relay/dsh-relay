@@ -400,7 +400,9 @@ await t('the Space ⋯ menu: 新建频道 opens the channel form on the Space re
   // reopening and clicking 新建频道 opens the channel form on the space's first repo
   clickText(tree, /公会操作/)
   tree = await settle(base, 2)
-  clickText(tree, /新建频道/)
+  const menuItem = findAll(tree, (n) => n.type === 'button' && n.props?.role === 'menuitem' && /新建频道/.test(deepText(n).join('')))[0]
+  assert(menuItem, 'the space menu offers a 新建频道 item')
+  menuItem.props.onClick()
   tree = await settle(base, 2)
   assert(/rl-form-title/.test(flat(tree)) && /新建频道/.test(flat(tree)), 'the new-channel form opens')
   assert(!/rl-space-menu/.test(flat(tree)), 'the menu closed after picking an item')
@@ -535,28 +537,33 @@ await t('removeProject: declined confirm posts nothing, accepted confirm removes
     removals.push(repo)
     return ok({ repos: ['proj/app', 'extra/app', 'third/app'].filter((r) => r !== repo) })
   }
-  const xButtons = (tree) => findAll(tree, (n) => n.type === 'button' && /rl-project-remove/.test(String(n.props?.className)))
+  const tools = (tree, label) => findAll(tree, (n) => n.type === 'button' && /项目工具/.test(String(n.props?.['aria-label'] ?? '')) && String(n.props['aria-label']).endsWith(' ' + label))[0]
+  const removeItem = (tree) => findAll(tree, (n) => n.type === 'button' && n.props?.role === 'menuitem' && deepText(n).join('').includes('移除项目'))[0]
+  const openTools = async (tree, label) => { const b = tools(tree, label); assert(b, '项目工具 button for ' + label); b.props.onClick({ stopPropagation() {}, preventDefault() {} }); return settle(base, 2) }
   let tree = await mount(mod.ChatPanel, base)
-  // the session's own project (proj/app) has no ×; the two configured ones do
-  assert.equal(xButtons(tree).length, 2, 'exactly the configured non-project rows have a remove control')
-  assert(/移除项目/.test(xButtons(tree)[0].props['aria-label'] ?? ''), 'the × is labelled for screen readers')
+  // the session's own project has no 移除项目; the two configured ones do
+  tree = await openTools(tree, 'proj/app')
+  assert(!removeItem(tree), 'the session project offers no 移除项目')
+  tree = await openTools(tree, 'extra/app')
+  assert(removeItem(tree), 'a configured non-project row offers 移除项目')
   // declining posts nothing
   answer = false
-  xButtons(tree)[0].props.onClick({ stopPropagation() {}, preventDefault() {} })
+  removeItem(tree).props.onClick({ stopPropagation() {}, preventDefault() {} })
   tree = await settle(base, 2)
   assert(confirms.length === 1 && removals.length === 0, 'a declined confirm posts nothing')
   assert(rowByTitle(tree, 'extra/app'), 'the row is still there')
   // accepting removes exactly the clicked project
   answer = true
-  xButtons(tree)[0].props.onClick({ stopPropagation() {}, preventDefault() {} })
+  tree = await openTools(tree, 'extra/app')
+  removeItem(tree).props.onClick({ stopPropagation() {}, preventDefault() {} })
   tree = await settle(base, 3)
   assert(removals.length === 1 && removals[0] === 'extra/app', 'the exact repo was posted')
   assert(confirms[1].includes('extra/app'), 'the confirm names the project')
   assert(!rowByTitle(tree, 'extra/app'), 'the removed row is gone')
   assert(rowByTitle(tree, 'third/app'), 'the other configured row remains')
   // a failing removal shows the error notice and keeps the row
-  const third = xButtons(tree).find((b) => /third/.test(b.props['aria-label'] ?? ''))
-  third.props.onClick({ stopPropagation() {}, preventDefault() {} })
+  tree = await openTools(tree, 'third/app')
+  removeItem(tree).props.onClick({ stopPropagation() {}, preventDefault() {} })
   tree = await settle(base, 3)
   assert(/disk full/.test(flat(tree)), 'the removal failure surfaces as a notice')
   assert(rowByTitle(tree, 'third/app'), 'the failed row is kept')
@@ -567,18 +574,23 @@ await t('removing the ACTIVE project falls back to the session project (anchor)'
   routes['/channels?repo=extra%2Fapp'] = { channels: [] }
   routes['/setup/repo/remove'] = () => ok({ repos: ['proj/app'] })
   window.confirm = () => true
+  const tools = (tree, label) => findAll(tree, (n) => n.type === 'button' && /项目工具/.test(String(n.props?.['aria-label'] ?? '')) && String(n.props['aria-label']).endsWith(' ' + label))[0]
+  const removeItem = (tree) => findAll(tree, (n) => n.type === 'button' && n.props?.role === 'menuitem' && deepText(n).join('').includes('移除项目'))[0]
   let tree = await mount(mod.ChatPanel, base)
   // switch to the extra project so it becomes the active repo
   rowByTitle(tree, 'extra/app').props.onClick()
   tree = await settle(base, 4)
   assert(/is-active/.test(String(rowByTitle(tree, 'extra/app').props.className)), 'the extra project is open')
   // now remove it: the active row must fall back to the session project
-  const x = findAll(tree, (n) => n.type === 'button' && /rl-project-remove/.test(String(n.props?.className)) && /extra/.test(n.props['aria-label'] ?? ''))[0]
-  x.props.onClick({ stopPropagation() {}, preventDefault() {} })
+  tools(tree, 'extra/app').props.onClick({ stopPropagation() {}, preventDefault() {} })
+  tree = await settle(base, 2)
+  const item = removeItem(tree)
+  assert(item, 'the project tools menu offers 移除项目')
+  item.props.onClick({ stopPropagation() {}, preventDefault() {} })
   tree = await settle(base, 4)
   assert(/is-active/.test(String(rowByTitle(tree, 'proj/app').props.className)), 'the session project row is active again')
   const afterRemove = flat(tree)
-  assert(/Project bug body/.test(afterRemove), 'the session project thread is shown again: ' + around(afterRemove, 'rl-main-slot', 900) + ' | lastKeys=' + JSON.stringify(Object.keys(storage).filter((k) => k.includes('last'))) + ' | lastVals=' + JSON.stringify(Object.keys(storage).filter((k) => k.includes('last')).map((k) => storage[k])))
+  assert(/Project bug body/.test(afterRemove), 'the session project thread is shown again')
 })
 
 // ---- project sections: create issue / channel in the active project ------------
