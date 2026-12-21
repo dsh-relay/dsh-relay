@@ -62,6 +62,26 @@ await t('listThreads uses the single configured repo and strips bodies', async (
   assert.deepEqual(calls[0], ['listThreads', 'acme/pair-mesh', { state: 'all' }])
 })
 
+await t('legacy project-document footers and proposal markers never show as channel text', async () => {
+  const footer = '<!-- relay-channel-doc:v1:eyJ2ZXJzaW9uIjoxfQ -->'
+  const { github } = makeStub()
+  github.getThread = async () => ({ ...thread, title: '项目文档', labels: ['channel', 'relay-document'], body: '产品说明\n\n' + footer })
+  github.listComments = async () => [{ id: 1, author: 'a', createdAt: 'c', url: 'u', body: '旧建议\n\n<!-- relay-doc-proposal:v1:abc -->' }]
+  const svc = new ChatService({ github, config: { repos: ['acme/pair-mesh'], chatRepo: 'acme/pair-mesh' } })
+  const r = await svc.getThread({ number: 12 })
+  assert.equal(r.thread.body, '产品说明')
+  assert.equal(r.comments[0].body, '旧建议')
+  github.listThreads = async () => [{ ...thread, body: '产品说明\n\n' + footer }]
+  const channels = await svc.listChannels()
+  assert.equal(channels.channels[0].topic, '产品说明')
+  // Ordinary bodies and comments are returned untouched.
+  github.getThread = async () => ({ ...thread, body: '普通话题' })
+  github.listComments = async () => [{ id: 1, author: 'a', createdAt: 'c', url: 'u', body: '普通评论' }]
+  const plain = await svc.getThread({ number: 12 })
+  assert.equal(plain.thread.body, '普通话题')
+  assert.equal(plain.comments[0].body, '普通评论')
+})
+
 await t('repo resolution: explicit repo is always allowed (project repo), multiple require explicit, empty allows any', async () => {
   const { github } = makeStub()
   const single = new ChatService({ github, config: { repos: ['acme/pair-mesh'] } })
