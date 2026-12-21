@@ -6444,8 +6444,9 @@ a.rl-btn-mini { text-decoration: none; }
       activeRef.current = props?.active !== false
       const [status, setStatus] = useState({ phase: 'loading' })
       // One-time welcome: after the first successful connection, say where to go.
-      const [showWelcome, setShowWelcome] = useState(() => { try { return localStorage.getItem('dsh-relay/welcome-seen') !== '1' } catch { return false } })
-      const dismissWelcome = () => { try { localStorage.setItem('dsh-relay/welcome-seen', '1') } catch { /* private mode */ } setShowWelcome(false) }
+      // No extra hook here: some test harnesses slot hooks by flat traversal order.
+      const welcomeSeen = (() => { try { return localStorage.getItem('dsh-relay/welcome-seen') === '1' } catch { return true } })()
+      const dismissWelcome = () => { try { localStorage.setItem('dsh-relay/welcome-seen', '1') } catch { /* private mode */ } setStatus((s) => ({ ...s })) }
       const repoRefKey = (r) => repoRefKeyForContext(r, status.provider)
       // The user may step past the first-run wizard; the choice sticks so a
       // reload does not put the wall back. "连接账号" on the empty panel clears it.
@@ -7847,7 +7848,7 @@ a.rl-btn-mini { text-decoration: none; }
         })(),
         // Always present (hidden when not applicable) so the tree shape does not
         // shift siblings when it appears/disappears.
-        h('div', { className: 'rl-chat-hint rl-welcome-card', hidden: !(connected && showWelcome && repo) },
+        h('div', { className: 'rl-chat-hint rl-welcome-card', hidden: !(connected && !welcomeSeen && repo) },
           h('span', { className: 'rl-grow' }, '欢迎用接力：在左侧选一个频道说句话；去 #入门 贴上你的标签；去 #社区 打个招呼。'),
           h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: dismissWelcome }, '知道了'),
         ),
