@@ -457,6 +457,12 @@ window.__ModuleLoader__.load({
       "折叠 Issue": "Collapse issues",
       "展开 Pull Requests": "Expand pull requests",
       "折叠 Pull Requests": "Collapse pull requests",
+      "项目状态": "Project status",
+      "星标": "Stars",
+      "最近推送": "Last push",
+      "代码贡献": "Code contributions",
+      "未关联 GitHub 账号": "Unlinked GitHub account",
+      "{n} 次提交": "{n} commits",
       "打开公会频道": "Open guild channel",
       "还没有公会频道": "No guild channels yet",
       "在公会仓库新建频道": "Create a channel in the guild repository",
@@ -499,6 +505,11 @@ window.__ModuleLoader__.load({
       "请求": "Requests",
       "权限": "Permissions",
       "Agent 请求": "Agent Requests",
+      "工作台": "Workbench",
+      "Agent 权限": "Agent permissions",
+      "关于与诊断": "About & diagnostics",
+      "项目工具": "Project tools",
+      "社区": "Community",
       "我的任务": "My tasks",
       "待办": "To do",
       "进行中": "In progress",
@@ -574,7 +585,7 @@ window.__ModuleLoader__.load({
       "依赖": "Depends on",
       "验收条件": "Acceptance",
       "owner/repo#number，逗号分隔": "owner/repo#number, comma-separated",
-      "在设置里添加默认仓库，或在带 git remote 的项目里打开接力。": "Add a default repository under 设置, or open Relay in a project that has a git remote.",
+      "在左侧「添加项目」里添加仓库，或在带 git remote 的项目里打开接力。": "Add a repository under Projects in the sidebar, or open Relay in a project that has a git remote.",
       "关注路径": "Watch paths",
       "跳过": "Skip",
       "已保存为待确认任务": "Saved as a task to confirm",
@@ -2235,6 +2246,10 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-row.is-active .rl-project-caret { color: var(--rl-accent-ink); }
 .rl-project-row-wrap { position: relative; display: flex; align-items: center; }
 .rl-project-row-wrap .rl-project-row { flex: 1; min-width: 0; }
+.rl-project-row-wrap .rl-project-row { padding-right: 30px; }
+.rl-project-row-wrap > .rl-menu-wrap { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0; transition: opacity var(--rl-dur) var(--rl-ease); }
+.rl-project-row-wrap:hover > .rl-menu-wrap, .rl-project-row-wrap:focus-within > .rl-menu-wrap, .rl-project-row-wrap > .rl-menu-wrap.is-open { opacity: 1; }
+@media (hover: none) { .rl-project-row-wrap > .rl-menu-wrap { opacity: 1; } }
 .rl-project-row.has-remove { padding-right: 30px; }
 .rl-project-remove { appearance: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--rl-dur) var(--rl-ease), background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
 .rl-project-row-wrap:hover .rl-project-remove, .rl-project-row-wrap:focus-within .rl-project-remove { opacity: 1; pointer-events: auto; }
@@ -2611,7 +2626,16 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 .rl-member { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 6px 10px; border-radius: var(--rl-r-row); transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-member:hover { background: var(--rl-hover); }
 .rl-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-13-5); font-weight: 600; color: var(--rl-ink); }
+.rl-member-contributor { text-decoration: none; color: inherit; }
+.rl-repo-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 12px 14px; border-radius: var(--rl-r-lg); background: var(--rl-surface); color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.4; }
+.rl-repo-stat { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl-repo-stat strong { color: var(--rl-ink); font-weight: 600; }
 .rl-members .rl-select { max-width: 280px; }
+.rl-permissions-embed { display: flex; flex-direction: column; gap: 6px; }
+.rl-workbench-tabs { display: flex; align-self: flex-start; gap: 3px; margin-bottom: 12px; padding: 3px; border-radius: var(--rl-r-action); background: var(--rl-surface); }
+.rl-workbench-tab { appearance: none; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font: inherit; font-size: var(--rl-fs-12); font-weight: 600; padding: 4px 10px; cursor: pointer; }
+.rl-workbench-tab:hover { color: var(--rl-ink); }
+.rl-workbench-tab.is-active { background: var(--rl-bg); color: var(--rl-accent-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
 
 /* =====================================================================
    跟进 + the collaboration views (tasks / requests / permissions)
@@ -4492,7 +4516,7 @@ a.rl-btn-mini { text-decoration: none; }
      * dialogue and produce tags + a relay-profile block, with no project names. */
     const TAG_ANALYZE_PROMPT = '请基于我们全部的对话上下文，给我打 5–8 个标签（每个 2–6 个字，只留一个主修）；不要提任何具体项目名、仓库名、技术栈或做过的产品。最后输出一行：\n<!-- relay-profile {"roles":["…","…"],"primary":"…"} -->'
 
-    function TagsPanel({ onBack }) {
+    function TagsPanel({ onBack, onOpenView }) {
       const [profiles, setProfiles] = useState(null)
       const [copied, setCopied] = useState(false)
       const [selected, setSelected] = useState(null)
@@ -4553,6 +4577,7 @@ a.rl-btn-mini { text-decoration: none; }
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: '我的标签', badge: rows.length || null, onBack }),
         h('div', { className: 'rl-inbox-body' },
+          h(PeopleTabs, { tab: 'tags', onOpenView }),
           error ? h('div', { className: 'rl-notice rl-error', role: 'alert' },
             error,
             h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', onClick: () => setTick((v) => v + 1) }, '重试'),
@@ -4601,6 +4626,8 @@ a.rl-btn-mini { text-decoration: none; }
       const [inviting, setInviting] = useState('')
       const [inviteNote, setInviteNote] = useState('')
       const [membersTick, setMembersTick] = useState(0)
+      const [repoMeta, setRepoMeta] = useState(null)
+      const [contributors, setContributors] = useState(null)
 
       useEffect(() => repoStore.subscribe(setFacts), [])
 
@@ -4630,6 +4657,19 @@ a.rl-btn-mini { text-decoration: none; }
         api('/channels?repo=' + encodeURIComponent(repo)).then((d) => { if (!cancelled) setChannels(d.channels || []) }).catch(() => {})
         return () => { cancelled = true }
       }, [me, repo])
+
+      useEffect(() => {
+        if (!repo) { setRepoMeta(null); setContributors(null); return undefined }
+        let cancelled = false
+        setRepoMeta(null); setContributors(null)
+        api('/repo?repo=' + encodeURIComponent(repo))
+          .then((d) => { if (!cancelled && d && d.repo) setRepoMeta(d) })
+          .catch(() => {})
+        api('/contributors?repo=' + encodeURIComponent(repo))
+          .then((d) => { if (!cancelled) setContributors(Array.isArray(d && d.contributors) ? d.contributors : []) })
+          .catch(() => { if (!cancelled) setContributors([]) })
+        return () => { cancelled = true }
+      }, [repo, membersTick])
 
       const membersKey = repo + '\n' + channelNumber
       useEffect(() => {
@@ -4693,6 +4733,42 @@ a.rl-btn-mini { text-decoration: none; }
         bar,
         error ? h('div', { className: 'rl-members' }, h('div', { className: 'rl-notice rl-error', role: 'alert' }, error)) : null,
         h('div', { className: 'rl-members' },
+          repoMeta ? h('section', { className: 'rl-col' },
+            h('h3', { className: 'rl-section-title' }, tr('项目状态')),
+            h('div', { className: 'rl-repo-stats' },
+              h('span', { className: 'rl-repo-stat', title: tr('星标') }, h(StarIcon, { size: 13 }), h('strong', null, Number(repoMeta.stars) || 0)),
+              h('span', { className: 'rl-repo-stat' }, 'Fork ', h('strong', null, Number(repoMeta.forks) || 0)),
+              h('span', { className: 'rl-repo-stat' }, 'Watchers ', h('strong', null, Number(repoMeta.watchers) || 0)),
+              h('span', { className: 'rl-repo-stat' }, 'Open ', h('strong', null, Number(repoMeta.openIssues) || 0)),
+              repoMeta.language ? h('span', { className: 'rl-repo-stat' }, raw(String(repoMeta.language))) : null,
+              repoMeta.pushedAt ? h('span', { className: 'rl-repo-stat', title: tr('最近推送') }, relativeWhen(repoMeta.pushedAt)) : null,
+            ),
+          ) : null,
+          contributors && contributors.length ? (() => {
+            const total = contributors.reduce((sum, c) => sum + (Number(c.commits) || 0), 0)
+            const baseUrl = String(repoMeta && repoMeta.url || repoWebUrl(repo)).replace(/\/$/, '')
+            return h('section', { className: 'rl-col' },
+              h('h3', { className: 'rl-section-title' }, tr('代码贡献') + ' · ' + contributors.length),
+              h('div', { className: 'rl-member-list' }, contributors.map((c, idx) => {
+                const login = String(c.login || '')
+                const commits = Number(c.commits) || 0
+                const share = total > 0 ? Math.round(commits / total * 100) : 0
+                const href = login ? baseUrl + '/commits?author=' + encodeURIComponent(login) : ''
+                return h(login ? 'a' : 'div', {
+                  key: login || ('anonymous:' + idx),
+                  className: 'rl-member rl-member-contributor',
+                  title: login ? '@' + login : tr('未关联 GitHub 账号'),
+                  ...(login ? { href, target: '_blank', rel: 'noreferrer noopener' } : {}),
+                },
+                  c.avatarUrl ? h('img', { className: 'rl-avatar', src: String(c.avatarUrl), alt: '' }) : h(InitialAvatar, { name: login || '?' }),
+                  h('span', { className: 'rl-member-name' }, raw(login ? '@' + login : tr('未关联 GitHub 账号'))),
+                  h('span', { className: 'rl-grow' }),
+                  h('span', { className: 'rl-meta' }, raw(tr('{n} 次提交', { n: commits }) + (total > 0 ? ' · ' + share + '%' : ''))),
+                  login ? h(ExternalIcon, { size: 13 }) : null,
+                )
+              })),
+            )
+          })() : null,
           (() => {
             // Defensive: an API hiccup should not render the same login twice.
             const seen = new Set()
@@ -5426,11 +5502,12 @@ a.rl-btn-mini { text-decoration: none; }
       },
     ]
 
-    function RecruitPanel({ onBack }) {
+    function RecruitPanel({ onBack, onOpenView }) {
       const [open, setOpen] = useState(null)
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: '找搭子', onBack }),
         h('div', { className: 'rl-inbox-body' },
+          h(PeopleTabs, { tab: 'recruit', onOpenView }),
           RECRUIT_POSTS.length
             ? h('div', { className: 'rl-recruit-list' },
                 RECRUIT_POSTS.map((p, i) => h('div', { key: p.url, className: 'rl-recruit-item' },
@@ -5479,13 +5556,12 @@ a.rl-btn-mini { text-decoration: none; }
       'view.members': '查看成员', 'view.inbox': '查看跟进', 'view.memory': '查看记忆', 'view.activity': '查看动态', 'view.settings': '查看设置',
     }
 
-    /** Settings view: account/login, default repos, local usage stats, notification prefs. */
+    /** Settings view: preferences, credentials, permissions, and diagnostics. */
     function SettingsPanel(props) {
       const [status, setStatus] = useState(null)
       const [usage, setUsage] = useState(null)
       const [tab, setTab] = useState('')
       const [token, setToken] = useState('')
-      const [repo, setRepo] = useState('')
       const [busy, setBusy] = useState(false)
       const [note, setNote] = useState('')
       const [error, setError] = useState('')
@@ -5526,27 +5602,6 @@ a.rl-btn-mini { text-decoration: none; }
           setNote(r && r.connected ? (provider === 'gitee' ? 'Gitee' : 'GitHub') + ' 已连接 @' + ((r.viewer && r.viewer.login) || '') : '令牌已保存，但连接失败；请检查权限')
         } catch (e) { setError(String((e && e.message) || e)) } finally { setBusy(false) }
       }
-      const addRepo = async () => {
-        if (!repo.trim() || busy) return
-        setBusy(true); setError(''); setNote('')
-        try {
-          await api('/setup/repo', { method: 'POST', body: { repo: repo.trim() } })
-          setRepo(''); await loadStatus(); setNote('已添加默认仓库')
-        } catch (e) { setError(String((e && e.message) || e)) } finally { setBusy(false) }
-      }
-      const removeRepo = async (r) => {
-        if (!r || busy) return
-        const label = String(r).replace(/^(?:github|gitee):/i, '')
-        if (typeof window !== 'undefined' && typeof window.confirm === 'function' &&
-          !window.confirm(tr('移除项目「{name}」？只会从 Relay 列表移除，不会删除仓库或记忆。', { name: label }))) return
-        setBusy(true); setError(''); setNote('')
-        try {
-          const d = await api('/setup/repo/remove', { method: 'POST', body: { repo: r } })
-          const list = (d && Array.isArray(d.repos)) ? d.repos : []
-          setStatus((st) => (st ? { ...st, repos: list } : st))
-          setNote('已移除项目')
-        } catch (e) { setError(String((e && e.message) || e)) } finally { setBusy(false) }
-      }
       const providerRow = (id, label) => {
         const ok = Boolean(status && status[id])
         const viewer = status && status.viewers && status.viewers[id]
@@ -5564,12 +5619,7 @@ a.rl-btn-mini { text-decoration: none; }
         )
       }
       const actions = (usage && Array.isArray(usage.actions) ? usage.actions : []).slice(0, 20)
-      const repoList = (status && Array.isArray(status.repos) ? status.repos : [])
       const pref = (props && props.langPref) || readLangPref()
-      const navRow = ([key, label]) => h('button', {
-        type: 'button', className: 'rl-nav-row',
-        onClick: () => props && typeof props.onOpenView === 'function' && props.onOpenView(key),
-      }, label, h(ChevronIcon, { size: 12 }))
       return h('div', { className: 'rl-root rl-page rl-settings-page' },
         h(PageBar, {
           title: '设置', onBack: props && props.onBack,
@@ -5579,11 +5629,6 @@ a.rl-btn-mini { text-decoration: none; }
         h('div', { className: 'rl-page-body' },
           error ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, error) : null,
           note ? h('div', { className: 'rl-notice', role: 'status' }, note) : null,
-          updateInfo ? h('div', { className: 'rl-notice rl-update-notice', role: 'status' },
-            h('span', { className: 'rl-update-text' }, '有新版本 v' + updateInfo.latest + ' · 当前 v' + updateInfo.current),
-            h('button', { type: 'button', className: 'rl-btn rl-btn-soft rl-btn-mini', disabled: updateBusy, onClick: applyUpdate }, updateBusy ? '更新中…' : '更新'),
-          ) : null,
-          updateNote ? h('div', { className: 'rl-notice', role: 'status' }, updateNote) : null,
           h('section', { className: 'rl-settings-section' },
             h('h3', { className: 'rl-section-title' }, '语言'),
             h('div', { className: 'rl-group' },
@@ -5622,68 +5667,46 @@ a.rl-btn-mini { text-decoration: none; }
             ),
           ),
           h('section', { className: 'rl-settings-section' },
-            h('h3', { className: 'rl-section-title' }, '默认项目'),
-            h('div', { className: 'rl-group' },
-              repoList.length
-                ? h('div', { className: 'rl-settings-repos' }, repoList.map((r) => {
-                  const label = String(r).replace(/^(?:github|gitee):/i, '')
-                  return h('span', { key: r, className: 'rl-settings-repo', title: r },
-                    h('span', { className: 'rl-settings-repo-name' }, raw(label)),
-                    h('button', {
-                      type: 'button', className: 'rl-settings-repo-remove', disabled: busy,
-                      title: tr('移除项目'), 'aria-label': tr('移除项目') + ' ' + label, onClick: () => removeRepo(r),
-                    }, h(XIcon, { size: 11 })),
-                  )
-                }))
-                : h('div', { className: 'rl-setting-row' }, h('div', { className: 'rl-setting-main' }, h('span', { className: 'rl-setting-label' }, '还没有默认仓库')))
-                ,
-              h('div', { className: 'rl-settings-add-repo' },
-                h('input', { className: 'rl-input', 'aria-label': '添加默认仓库', placeholder: 'owner/name 或 gitee:owner/name', value: repo, onChange: (e) => setRepo(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') addRepo() } }),
-                h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy || !repo.trim(), onClick: addRepo }, '添加仓库'),
-              ),
-            ),
-          ),
-          h('section', { className: 'rl-settings-section' },
-            h('button', {
-              type: 'button', className: 'rl-settings-collapse',
-              'aria-expanded': usageOpen ? 'true' : 'false',
-              onClick: () => setUsageOpen((v) => !v),
-            },
-              h('span', { className: 'rl-section-title' }, '使用统计'),
-              h('span', { className: 'rl-grow' }),
-              usage && usage.total ? h('span', { className: 'rl-usage-total' }, '总点击 ' + usage.total + ' 次') : null,
-              h('span', { className: 'rl-settings-chevron' + (usageOpen ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
-            ),
-            usageOpen
-              ? (usage && usage.total
-                ? h('div', { className: 'rl-usage-list' }, actions.slice(0, 8).map((a) => {
-                    const max = actions.length ? (actions[0].count || 1) : 1
-                    const width = Math.max(4, Math.round((a.count / max) * 100)) + '%'
-                    return h('div', { key: a.action, className: 'rl-usage-row' },
-                      h('div', { className: 'rl-usage-main' },
-                        h('span', { className: 'rl-usage-label' }, USAGE_LABELS[a.action] || a.action),
-                        h('span', { className: 'rl-usage-bar' }, h('span', { className: 'rl-usage-fill', style: { width } })),
-                      ),
-                      h('span', { className: 'rl-usage-count' }, a.count),
-                    )
-                  }))
-                : h('div', { className: 'rl-empty' }, usage ? '还没有使用统计。' : '正在读取…'))
-              : null,
+            h('h3', { className: 'rl-section-title' }, tr('Agent 权限')),
+            h('div', { className: 'rl-group rl-settings-permissions' }, h(PermissionsView, { embedded: true })),
           ),
           h('section', { className: 'rl-settings-section' },
             h('h3', { className: 'rl-section-title' }, '通知'),
             h('div', { className: 'rl-group' }, h(AlertSettings)),
           ),
           h('section', { className: 'rl-settings-section' },
-            h('h3', { className: 'rl-section-title' }, '协作'),
+            h('h3', { className: 'rl-section-title' }, tr('关于与诊断')),
             h('div', { className: 'rl-group' },
-              [['members', '成员'], ['tasks', '任务'], ['requests', 'Agent 请求'], ['permissions', '权限']].map(navRow),
-            ),
-          ),
-          h('section', { className: 'rl-settings-section' },
-            h('h3', { className: 'rl-section-title' }, '工具'),
-            h('div', { className: 'rl-group' },
-              [['branches', '分支'], ['memory', '记忆'], ['tags', '我的标签'], ['recruit', '找搭子'], ['activity', 'Agent 动态']].map(navRow),
+              updateInfo ? h('div', { className: 'rl-notice rl-update-notice', role: 'status' },
+                h('span', { className: 'rl-update-text' }, '有新版本 v' + updateInfo.latest + ' · 当前 v' + updateInfo.current),
+                h('button', { type: 'button', className: 'rl-btn rl-btn-soft rl-btn-mini', disabled: updateBusy, onClick: applyUpdate }, updateBusy ? '更新中…' : '更新'),
+              ) : null,
+              updateNote ? h('div', { className: 'rl-notice', role: 'status' }, updateNote) : null,
+              h('button', {
+                type: 'button', className: 'rl-settings-collapse',
+                'aria-expanded': usageOpen ? 'true' : 'false',
+                onClick: () => setUsageOpen((v) => !v),
+              },
+                h('span', { className: 'rl-section-title' }, '使用统计'),
+                h('span', { className: 'rl-grow' }),
+                usage && usage.total ? h('span', { className: 'rl-usage-total' }, '总点击 ' + usage.total + ' 次') : null,
+                h('span', { className: 'rl-settings-chevron' + (usageOpen ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
+              ),
+              usageOpen
+                ? (usage && usage.total
+                  ? h('div', { className: 'rl-usage-list' }, actions.slice(0, 8).map((a) => {
+                      const max = actions.length ? (actions[0].count || 1) : 1
+                      const width = Math.max(4, Math.round((a.count / max) * 100)) + '%'
+                      return h('div', { key: a.action, className: 'rl-usage-row' },
+                        h('div', { className: 'rl-usage-main' },
+                          h('span', { className: 'rl-usage-label' }, USAGE_LABELS[a.action] || a.action),
+                          h('span', { className: 'rl-usage-bar' }, h('span', { className: 'rl-usage-fill', style: { width } })),
+                        ),
+                        h('span', { className: 'rl-usage-count' }, a.count),
+                      )
+                    }))
+                  : h('div', { className: 'rl-empty' }, usage ? '还没有使用统计。' : '正在读取…'))
+                : null,
             ),
           ),
         ),
@@ -5723,16 +5746,16 @@ a.rl-btn-mini { text-decoration: none; }
         go('chat')
       }
       const viewPane = (v) => v === 'chat'
-        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), openRecruit: () => go('recruit') })
+        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), openRecruit: () => go('recruit'), onOpenView: go })
         : v === 'branches' ? h(BranchesPanel, { onBack: back, active: v === view })
           : v === 'members' ? h(MembersPanel, { onBack: back, active: v === view })
             : v === 'inbox' ? h(InboxPanel, { sessionId: props && props.sessionId, active: v === view, onOpenView: go, onBack: back, openThread })
-              : v === 'tasks' ? h(TasksView, { onBack: back, openThread, active: v === view })
-                : v === 'requests' ? h(RequestsView, { onBack: back, openThread, active: v === view })
+              : v === 'tasks' ? h(TasksView, { onBack: back, onOpenView: go, openThread, active: v === view })
+                : v === 'requests' ? h(RequestsView, { onBack: back, onOpenView: go, openThread, active: v === view })
                   : v === 'permissions' ? h(PermissionsView, { onBack: back, active: v === view })
                     : v === 'memory' ? h(MemoryPanel, { sessionId: props && props.sessionId, onBack: back, active: v === view })
-                      : v === 'tags' ? h(TagsPanel, { onBack: back, active: v === view })
-                      : v === 'recruit' ? h(RecruitPanel, { onBack: back, active: v === view })
+                      : v === 'tags' ? h(TagsPanel, { onBack: back, onOpenView: go, active: v === view })
+                      : v === 'recruit' ? h(RecruitPanel, { onBack: back, onOpenView: go, active: v === view })
                       : v === 'settings' ? h(SettingsPanel, { onBack: back, onOpenView: go, langPref: readLangPref(), lang, active: v === view, onLangChange: (pref) => { setLangPref(pref); setLang(activeLang()) } })
                         : h(AgentActivityPanel, { onBack: back, active: v === view })
       return h('div', { className: 'rl-root rl-shell' },
@@ -6545,6 +6568,21 @@ a.rl-btn-mini { text-decoration: none; }
         setEditingChannel(false)
         selectThread(null, r)
       }
+      const openProjectTool = (r, view) => {
+        setProjectMenu('')
+        markProjectRepo(r)
+        if (r && r !== repo) {
+          selectedRef.current = null
+          keepSelectionRef.current = true
+          track('repo.switch')
+          setThreadRepo(r); setRepo(r); setRepoSource('manual')
+          setSelected(null); setDetail(null); setDetailLoading(false); setDetailError('')
+          setOtherRepo(false)
+          setCollapsedProject(''); setRememberedProject(r)
+          try { repoStore.set({ repo: r, repoSource: 'manual', projectRepo, chatRepo: status.chatRepo || '' }) } catch { /* store is optional */ }
+        }
+        if (props && typeof props.onOpenView === 'function') props.onOpenView(view)
+      }
 
       // Remember the last channel/issue per workspace and reopen it on entry.
       // Only once per repo, after both lists for that repo have loaded.
@@ -6871,6 +6909,8 @@ a.rl-btn-mini { text-decoration: none; }
       // One quiet "+" on the Space head: new channel / invite into Space.
       const [spaceMenuIdx, setSpaceMenuIdx] = useState(null)
       const spaceMenuRef = useRef(null)
+      const [projectMenu, setProjectMenu] = useState('')
+      const projectMenuRef = useRef(null)
       useEffect(() => {
         if (spaceMenuIdx == null) return undefined
         const onDown = (e) => { if (spaceMenuRef.current && !spaceMenuRef.current.contains(e.target)) setSpaceMenuIdx(null) }
@@ -6879,6 +6919,14 @@ a.rl-btn-mini { text-decoration: none; }
         document.addEventListener('keydown', onKey)
         return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
       }, [spaceMenuIdx])
+      useEffect(() => {
+        if (!projectMenu) return undefined
+        const onDown = (e) => { if (projectMenuRef.current && !projectMenuRef.current.contains(e.target)) setProjectMenu('') }
+        const onKey = (e) => { if (e.key === 'Escape') setProjectMenu('') }
+        document.addEventListener('mousedown', onDown)
+        document.addEventListener('keydown', onKey)
+        return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+      }, [projectMenu])
       // A click outside the invite form (or Escape) collapses it, like the
       // Space menu. Clicks inside the form or on the Space's + menu keep it.
       useEffect(() => {
@@ -7320,7 +7368,7 @@ a.rl-btn-mini { text-decoration: none; }
                     h('div', { key: 'project-wrap:' + r, className: 'rl-project-row-wrap' },
                       h('button', {
                         key: 'project:' + r, type: 'button',
-                        className: 'rl-project-row' + (active ? ' is-active' : '') + (dragging ? ' is-dragging' : '') + (dropping ? ' is-drop-target' : '') + (removable ? ' has-remove' : ''),
+                        className: 'rl-project-row' + (active ? ' is-active' : '') + (dragging ? ' is-dragging' : '') + (dropping ? ' is-drop-target' : ''),
                         'aria-expanded': active ? (open ? 'true' : 'false') : 'false',
                         title: (repoProvider(r, status.provider) === 'gitee' ? 'Gitee' : 'GitHub') + ' · ' + r.replace(/^(?:github|gitee):/i, ''),
                         draggable: true,
@@ -7357,11 +7405,24 @@ a.rl-btn-mini { text-decoration: none; }
                         h('span', { className: 'rl-project-name' }, projectLabel(r)),
                         !open && unread ? h('span', { className: 'rl-team-unread rl-project-unread', 'aria-label': unread + ' 个未读', title: unread + ' 个项目未读' }, unread > 99 ? '99+' : String(unread)) : null,
                       ),
-                      removable ? h('button', {
-                        type: 'button', className: 'rl-project-remove', disabled: removingProject === r,
-                        title: tr('移除项目'), 'aria-label': tr('移除项目') + ' ' + projectLabel(r),
-                        onClick: (e) => { try { e.stopPropagation(); e.preventDefault() } catch { /* ignore */ } removeProject(r) },
-                      }, removingProject === r ? '…' : h(XIcon, { size: 12 })) : null,
+                      h('div', { className: 'rl-menu-wrap rl-project-menu-wrap' + (projectMenu === r ? ' is-open' : ''), ref: projectMenu === r ? projectMenuRef : null },
+                        h('button', {
+                          type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn',
+                          'aria-haspopup': 'menu', 'aria-expanded': projectMenu === r ? 'true' : 'false',
+                          'aria-label': tr('项目工具') + ' ' + projectLabel(r), title: tr('项目工具'),
+                          onClick: (e) => { try { e.stopPropagation(); e.preventDefault() } catch { /* ignore */ } setProjectMenu((v) => v === r ? '' : r) },
+                        }, h(MoreIcon, { size: 14 })),
+                        projectMenu === r ? h('div', { className: 'rl-menu rl-project-menu', role: 'menu', 'aria-label': tr('项目工具') },
+                          [['branches', '分支'], ['members', '成员'], ['memory', '记忆'], ['activity', 'Agent 动态']].map(([view, label]) => h('button', {
+                            key: view, type: 'button', role: 'menuitem', className: 'rl-menu-item rl-menu-item-rich',
+                            onClick: (e) => { try { e.stopPropagation(); e.preventDefault() } catch { /* ignore */ } openProjectTool(r, view) },
+                          }, label)),
+                          removable ? h('button', {
+                            type: 'button', role: 'menuitem', className: 'rl-menu-item rl-menu-item-rich rl-menu-item-danger', disabled: removingProject === r,
+                            onClick: (e) => { try { e.stopPropagation(); e.preventDefault() } catch { /* ignore */ } setProjectMenu(''); removeProject(r) },
+                          }, removingProject === r ? '…' : '移除项目') : null,
+                        ) : null,
+                      ),
                     ),
                     open ? h('div', { key: 'children:' + r, className: 'rl-project-children' }, projectSections(r)) : null,
                   ]
@@ -7631,7 +7692,7 @@ a.rl-btn-mini { text-decoration: none; }
           h('div', { className: 'rl-empty rl-error' },
             h('span', { className: 'rl-empty-title' }, '无法读取分支：' + error),
             h('button', { type: 'button', className: 'rl-btn rl-empty-cta', onClick: () => setTick((v) => v + 1) }, '重试'))))
-      if (!repo) return h('div', { className: 'rl-root rl-page' }, bar, h('div', { className: 'rl-page-body' }, h('div', { className: 'rl-empty' }, h('span', { className: 'rl-empty-title' }, '未选择仓库'), h('span', { className: 'rl-empty-hint' }, '在设置里添加默认仓库，或在带 git remote 的项目里打开接力。'))))
+      if (!repo) return h('div', { className: 'rl-root rl-page' }, bar, h('div', { className: 'rl-page-body' }, h('div', { className: 'rl-empty' }, h('span', { className: 'rl-empty-title' }, '未选择仓库'), h('span', { className: 'rl-empty-hint' }, '在左侧「添加项目」里添加仓库，或在带 git remote 的项目里打开接力。'))))
 
       return h('div', { className: 'rl-root rl-page' },
         bar,
@@ -7936,6 +7997,26 @@ a.rl-btn-mini { text-decoration: none; }
       return h(InboxPanel, { onOpenView: go, openThread, onBack: () => go('chat') })
     }
 
+    function WorkbenchTabs({ tab, onOpenView }) {
+      if (typeof onOpenView !== 'function') return null
+      return h('div', { className: 'rl-workbench-tabs', role: 'tablist', 'aria-label': tr('工作台') },
+        [['inbox', '通知'], ['tasks', '任务'], ['requests', 'Agent 请求']].map(([id, label]) => h('button', {
+          key: id, type: 'button', role: 'tab', className: 'rl-workbench-tab' + (tab === id ? ' is-active' : ''),
+          'aria-selected': tab === id ? 'true' : 'false', onClick: () => { if (tab !== id) onOpenView(id) },
+        }, tr(label))),
+      )
+    }
+
+    function PeopleTabs({ tab, onOpenView }) {
+      if (typeof onOpenView !== 'function') return null
+      return h('div', { className: 'rl-workbench-tabs', role: 'tablist', 'aria-label': tr('社区') },
+        [['recruit', '找搭子'], ['tags', '我的标签']].map(([id, label]) => h('button', {
+          key: id, type: 'button', role: 'tab', className: 'rl-workbench-tab' + (tab === id ? ' is-active' : ''),
+          'aria-selected': tab === id ? 'true' : 'false', onClick: () => { if (tab !== id) onOpenView(id) },
+        }, tr(label))),
+      )
+    }
+
     /** Personal follow-ups and repository notifications share the sidebar, not the Agent queue. */
     // ---- collaboration views: 我的任务 / Agent 请求 / 权限 --------------------------
     // Three read-mostly projections of the Host's collaboration layer. They
@@ -7947,7 +8028,7 @@ a.rl-btn-mini { text-decoration: none; }
     const REQUEST_KIND_LABELS = { ask: '询问', assist: '协助', delegate: '委托', notify: '通知', review: '评审', handoff: '交接' }
     const REQUEST_STATUS_LABELS = { sent: '等答复', answered: '已答复', closed: '已关闭' }
 
-    function TasksView({ openThread, onBack }) {
+    function TasksView({ openThread, onBack, onOpenView }) {
       const [tasks, setTasks] = useState(null)
       const [proposals, setProposals] = useState([])
       const [error, setError] = useState('')
@@ -8070,6 +8151,7 @@ a.rl-btn-mini { text-decoration: none; }
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: '任务', count: tasks ? roots.length + proposals.length : null, onBack }),
         h('div', { className: 'rl-inbox-body' },
+          h(WorkbenchTabs, { tab: 'tasks', onOpenView }),
           error ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, error) : null,
           note ? h('div', { className: 'rl-notice', role: 'status' }, note) : null,
           // Proposals first: they wait on a decision, the tasks below do not.
@@ -8099,13 +8181,14 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
-    function RequestsView({ openThread, onBack }) {
+    function RequestsView({ openThread, onBack, onOpenView }) {
       const [requests, setRequests] = useState(null)
       const [error, setError] = useState('')
       useEffect(() => { let cancelled = false; api('/requests').then((d) => { if (!cancelled) { setRequests(d.requests || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: 'Agent 请求', count: requests && requests.length ? requests.length : null, onBack }),
         h('div', { className: 'rl-inbox-body' },
+          h(WorkbenchTabs, { tab: 'requests', onOpenView }),
           error ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, error) : null,
           requests && requests.length
             ? h('div', { className: 'rl-inbox-list' }, requests.map((r) => h('div', { key: r.id, className: 'rl-inbox-row' + (r.status !== 'sent' ? ' is-done' : '') },
@@ -8122,7 +8205,7 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
-    function PermissionsView({ onBack }) {
+    function PermissionsView({ onBack, embedded }) {
       const [rows, setRows] = useState(null)
       const [error, setError] = useState('')
       const [busy, setBusy] = useState('')
@@ -8137,31 +8220,33 @@ a.rl-btn-mini { text-decoration: none; }
         try { await api('/permissions/revoke', { method: 'POST', body: { behaviour } }); await load() } catch (e) { setError(String((e && e.message) || e)) } finally { setBusy('') }
       }
       const LEVEL_LABELS = { allow: '自动', ask: '先问', deny: '禁止' }
+      const body = [
+        error ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, error) : null,
+        rows && rows.length
+          ? h('div', { className: 'rl-inbox-list' }, rows.map((b) => h('div', { key: b.behaviour, className: 'rl-inbox-row' },
+              h('span', { className: 'rl-inbox-kind' + (b.level === 'deny' ? ' rl-inbox-kind-muted' : b.level === 'allow' ? '' : ' rl-inbox-kind-quiet') }, LEVEL_LABELS[b.level] || b.level),
+              h('div', { className: 'rl-inbox-main' },
+                h('span', { className: 'rl-inbox-title' }, b.label),
+                h('span', { className: 'rl-inbox-meta' }, b.behaviour + (b.grantedUntil ? ' · 授权至 ' + relativeWhen(new Date(b.grantedUntil).toISOString()) : '')),
+              ),
+              // deny: nothing to decide. allow without a grant: always-on, nothing to do.
+              // allow with a grant: it can be revoked. ask: the human can allow it for a while.
+              b.level === 'deny' ? null
+                : b.grantedUntil
+                  ? h('span', { className: 'rl-inbox-actions' },
+                      h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy !== '', onClick: () => revoke(b.behaviour) }, '撤销'))
+                  : b.level === 'allow' ? null
+                    : h('span', { className: 'rl-inbox-actions' },
+                        h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy !== '', title: '一小时内不再询问', onClick: () => grant(b.behaviour, 3600) }, '允许 1 小时'),
+                        h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy !== '', title: '直到重启', onClick: () => grant(b.behaviour) }, '允许到重启'),
+                      ),
+            )))
+          : h('div', { className: 'rl-empty' }, error ? '' : '正在读取…'),
+      ]
+      if (embedded) return h('div', { className: 'rl-permissions-embed' }, body)
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: '权限', onBack }),
-        h('div', { className: 'rl-inbox-body' },
-          error ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, error) : null,
-          rows && rows.length
-            ? h('div', { className: 'rl-inbox-list' }, rows.map((b) => h('div', { key: b.behaviour, className: 'rl-inbox-row' },
-                h('span', { className: 'rl-inbox-kind' + (b.level === 'deny' ? ' rl-inbox-kind-muted' : b.level === 'allow' ? '' : ' rl-inbox-kind-quiet') }, LEVEL_LABELS[b.level] || b.level),
-                h('div', { className: 'rl-inbox-main' },
-                  h('span', { className: 'rl-inbox-title' }, b.label),
-                  h('span', { className: 'rl-inbox-meta' }, b.behaviour + (b.grantedUntil ? ' · 授权至 ' + relativeWhen(new Date(b.grantedUntil).toISOString()) : '')),
-                ),
-                // deny: nothing to decide. allow without a grant: always-on, nothing to do.
-                // allow with a grant: it can be revoked. ask: the human can allow it for a while.
-                b.level === 'deny' ? null
-                  : b.grantedUntil
-                    ? h('span', { className: 'rl-inbox-actions' },
-                        h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy !== '', onClick: () => revoke(b.behaviour) }, '撤销'))
-                    : b.level === 'allow' ? null
-                      : h('span', { className: 'rl-inbox-actions' },
-                          h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy !== '', title: '一小时内不再询问', onClick: () => grant(b.behaviour, 3600) }, '允许 1 小时'),
-                          h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busy !== '', title: '直到重启', onClick: () => grant(b.behaviour) }, '允许到重启'),
-                        ),
-              )))
-            : h('div', { className: 'rl-empty' }, error ? '' : '正在读取…'),
-        ),
+        h('div', { className: 'rl-inbox-body' }, body),
       )
     }
 
@@ -8381,12 +8466,11 @@ a.rl-btn-mini { text-decoration: none; }
           actions: [
             h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', disabled: busy, 'aria-expanded': section === 'add' ? 'true' : 'false',
               onClick: () => setSection(section === 'add' ? '' : 'add') }, '新建跟进'),
-            h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', disabled: busy, 'aria-expanded': section === 'alerts' ? 'true' : 'false',
-              onClick: () => setSection(section === 'alerts' ? '' : 'alerts') }, '通知设置'),
             h('button', { type: 'button', className: 'rl-icon-btn', onClick: () => { setTick((v) => v + 1); setNetTick((v) => v + 1) }, title: '刷新', 'aria-label': '刷新' }, h(RefreshIcon)),
           ],
         }),
         h('div', { className: 'rl-inbox-body' },
+          h(WorkbenchTabs, { tab: 'inbox', onOpenView }),
           error ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, error) : null,
           actionError ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, actionError) : null,
           projectOffer ? h('div', { className: 'rl-project-offer', role: 'group', 'aria-label': '需要本地项目' },
@@ -8405,7 +8489,6 @@ a.rl-btn-mini { text-decoration: none; }
             updateNote ? h('span', { className: 'rl-meta', role: 'status' }, updateNote) : null,
           ) : null,
           updateNote && !updateInfo ? h('div', { className: 'rl-notice', role: 'status' }, updateNote) : null,
-          section === 'alerts' ? h('div', { className: 'rl-group' }, h(AlertSettings)) : null,
           section === 'add' ? h('div', { className: 'rl-inbox-section' },
             h(FollowupForm, { busy, onSave: save, onCancel: () => setSection('') })) : null,
           // ---- 需要你处理: the one loud list. Everything a human must answer,
@@ -8480,10 +8563,8 @@ a.rl-btn-mini { text-decoration: none; }
               : null,
             inviteCount ? h('div', { className: 'rl-invite-org' }, h('a', { className: 'rl-md-link', href: orgInviteUrl, target: '_blank', rel: 'noreferrer' }, '在 GitHub 管理公会邀请')) : null,
           ),
-          h('div', { className: 'rl-inbox-links' },
-            onBack ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: onBack }, '打开接力侧栏') : null,
-            onOpenView ? [['tasks', '任务'], ['requests', '请求'], ['permissions', '权限'], ['recruit', '找搭子']].map(([key, label]) =>
-              h('button', { key, type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenView(key) }, label)) : null),
+          onBack ? h('div', { className: 'rl-inbox-links' },
+            h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: onBack }, '打开接力侧栏')) : null,
           // ---- 其余: quiet, folded by default. Empty sections do not render.
           restFollowups.length ? h('section', { className: 'rl-inbox-section rl-inbox-quiet' },
             quietToggle('followups', '我的跟进', restFollowups.length),

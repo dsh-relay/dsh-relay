@@ -93,7 +93,18 @@ async function startMockGitHub() {
     }
     // Repository metadata: pair-mesh is private and the viewer may push;
     // chat is public and read-only for the viewer.
-    if (req.method === 'GET' && p === '/repos/acme/pair-mesh') { state.repoMeta = (state.repoMeta || 0) + 1; return send(200, { full_name: 'acme/pair-mesh', private: true, html_url: 'https://github.com/acme/pair-mesh', permissions: { admin: false, push: true, pull: true } }) }
+    if (req.method === 'GET' && p === '/repos/acme/pair-mesh') {
+      state.repoMeta = (state.repoMeta || 0) + 1
+      return send(200, {
+        full_name: 'acme/pair-mesh', private: true, html_url: 'https://github.com/acme/pair-mesh',
+        permissions: { admin: false, push: true, pull: true }, stargazers_count: 12, forks_count: 3,
+        subscribers_count: 4, watchers_count: 12, open_issues_count: 8, language: 'JavaScript',
+        pushed_at: '2026-12-20T10:00:00Z', default_branch: 'main', archived: false, is_template: true, fork: false,
+      })
+    }
+    if (req.method === 'GET' && p === '/repos/acme/pair-mesh/contributors') {
+      return send(200, [{ login: 'alice', avatar_url: 'http://a', html_url: 'u-a', contributions: 5 }, { name: 'Anon', contributions: 2 }])
+    }
     if (req.method === 'GET' && p === '/repos/acme/chat') return send(200, { full_name: 'acme/chat', private: false, html_url: 'https://github.com/acme/chat', permissions: { admin: false, push: false, pull: true } })
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues') return send(200, state.listOverride ? state.listOverride() : [threadIssue, prIssue, ...(state.created || [])])
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/labels/relay-task') return state.relayTaskLabel ? send(200, { name: 'relay-task' }) : send(404, { message: 'Not Found' })
@@ -731,15 +742,31 @@ await t('GET /repo reports visibility, web URL and the viewer\'s write permissio
   assert.equal(priv.status, 200)
   // `org` (owner type) rides along on the same upstream call: it decides
   // whether email invites are possible. Both mocks are user-owned → null.
-  assert.deepEqual(priv.body, { repo: 'acme/pair-mesh', private: true, url: 'https://github.com/acme/pair-mesh', viewerCanWrite: true, org: null })
+  assert.deepEqual(priv.body, {
+    repo: 'acme/pair-mesh', private: true, url: 'https://github.com/acme/pair-mesh', viewerCanWrite: true, org: null,
+    stars: 12, forks: 3, watchers: 4, openIssues: 8, language: 'JavaScript', pushedAt: '2026-12-20T10:00:00Z',
+    defaultBranch: 'main', archived: false, isTemplate: true, isFork: false,
+  })
   const pub = await getJson('/repo?repo=acme%2Fchat')
-  assert.deepEqual(pub.body, { repo: 'acme/chat', private: false, url: 'https://github.com/acme/chat', viewerCanWrite: false, org: null })
+  assert.deepEqual(pub.body, {
+    repo: 'acme/chat', private: false, url: 'https://github.com/acme/chat', viewerCanWrite: false, org: null,
+    stars: 0, forks: 0, watchers: 0, openIssues: 0, language: '', pushedAt: '',
+    defaultBranch: '', archived: false, isTemplate: false, isFork: false,
+  })
   // A second ask for the same repo is served from the read cache: the mock's
   // repo-metadata counter does not move. (Global auth counts would be noisy:
   // background pollers hit other paths.)
   assert.equal(mock.state.repoMeta, 1)
   await getJson('/repo?repo=acme%2Fpair-mesh')
   assert.equal(mock.state.repoMeta, 1, 'cached: no extra upstream call')
+
+  const contributors = await getJson('/contributors?repo=acme%2Fpair-mesh')
+  assert.equal(contributors.status, 200)
+  assert.equal(contributors.body.repo, 'acme/pair-mesh')
+  assert.deepEqual(contributors.body.contributors, [
+    { login: 'alice', avatarUrl: 'http://a', url: 'u-a', commits: 5 },
+    { login: '', avatarUrl: '', url: '', commits: 2, anonymous: true },
+  ])
 })
 
 await t('GET /repo without a repo falls back to chatRepo; unknown repos surface the upstream error', async () => {

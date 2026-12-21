@@ -146,6 +146,24 @@ await t('repoBranches reads default_branch from the repo and flags that branch (
   assert.deepEqual(br.branches.map((b) => [b.name, b.isDefault]), [['dev', false], ['main', true]])
 })
 
+await t('repoInfo maps Gitee stars/forks/watchers/open items and repository facts', async () => {
+  const { client } = makeGitee(() => json({
+    private: false, public: true, html_url: 'https://gitee.com/o/r', permission: { pull: true },
+    stargazers_count: 9, forks_count: 2, watches_count: 5, open_issues_count: 4,
+    language: 'Go', pushed_at: '2026-12-20T11:00:00Z', default_branch: 'master', archived: false, fork: true,
+  }))
+  const info = await client.repoInfo('o/r')
+  assert.equal(info.stars, 9)
+  assert.equal(info.forks, 2)
+  assert.equal(info.watchers, 5)
+  assert.equal(info.openIssues, 4)
+  assert.equal(info.language, 'Go')
+  assert.equal(info.pushedAt, '2026-12-20T11:00:00Z')
+  assert.equal(info.defaultBranch, 'master')
+  assert.equal(info.isFork, true)
+  assert.equal(info.isTemplate, false)
+})
+
 await t('listComments synthesizes #note_<id> URLs because the Gitee API sends no html_url', async () => {
   const { client } = makeGitee(() => json([comment]))
   const cs = await client.listComments('o/r', 'I9ABCD')

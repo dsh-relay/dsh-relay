@@ -308,6 +308,44 @@ await t('listCollaborators maps login/avatar/role', async () => {
   assert.match(calls[0].url, /\/repos\/acme\/chat\/collaborators\?per_page=100/)
 })
 
+await t('repoInfo maps stars/forks/watchers/open items and contributors aggregate anonymous commits', async () => {
+  const { client, calls } = makeClient((url) => {
+    if (url.includes('/contributors')) {
+      return json([
+        { login: 'alice', avatar_url: 'http://a', html_url: 'u-a', contributions: 5 },
+        { name: 'Anonymous One', email: 'hidden@example.com', contributions: 2 },
+        { name: 'Anonymous Two', email: 'hidden2@example.com', contributions: 1 },
+      ])
+    }
+    return json({
+      private: false, html_url: 'https://github.com/acme/app', permissions: { push: true },
+      owner: { type: 'Organization', login: 'acme' }, stargazers_count: 12, forks_count: 3,
+      subscribers_count: 4, watchers_count: 12, open_issues_count: 8, language: 'JavaScript',
+      pushed_at: '2026-12-20T10:00:00Z', default_branch: 'main', archived: false,
+      is_template: true, fork: true,
+    })
+  })
+  const info = await client.repoInfo('acme/app')
+  assert.equal(info.stars, 12)
+  assert.equal(info.forks, 3)
+  assert.equal(info.watchers, 4, 'watchers is subscribers_count, never the legacy watchers_count alias of stars')
+  assert.equal(info.openIssues, 8)
+  assert.equal(info.language, 'JavaScript')
+  assert.equal(info.pushedAt, '2026-12-20T10:00:00Z')
+  assert.equal(info.defaultBranch, 'main')
+  assert.equal(info.archived, false)
+  assert.equal(info.isTemplate, true)
+  assert.equal(info.isFork, true)
+  assert.equal(info.org, 'acme')
+
+  const people = await client.listContributors('acme/app')
+  assert.deepEqual(people, [
+    { login: 'alice', avatarUrl: 'http://a', url: 'u-a', commits: 5 },
+    { login: '', avatarUrl: '', url: '', commits: 3, anonymous: true },
+  ])
+  assert.match(calls[1].url, /\/repos\/acme\/app\/contributors\?per_page=100&anon=1$/)
+})
+
 await t('updateIssue PATCHes title/body/state and returns the normalized thread', async () => {
   const { client, calls } = makeClient(() => json(issue({ title: 'renamed', state: 'closed' })))
   const th = await client.updateIssue('acme/chat', 11, { title: 'renamed', body: 'topic', state: 'closed' })

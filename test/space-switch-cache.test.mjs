@@ -139,9 +139,9 @@ const teamRowTitles = (f) => {
 
 let tree = await settle()
 let f = json(tree)
-let team = block(f, '"rl-team', '"rl-projects"')
+let team = block(f, '"rl-guilds"', '"rl-main-slot')
 for (const name of ['大厅', '产品', '社区', '入门']) assert(team.includes(name), 'initial Space lists ' + name)
-let projects = block(f, '"rl-projects"', '"rl-main-slot')
+let projects = block(f, '"rl-projects"', '"rl-guilds"')
 assert(projects.includes('项目频道') && projects.includes('Project issue'), 'the active project starts expanded from cache')
 
 // Load a project thread before leaving, so its detail can be reused.
@@ -157,10 +157,10 @@ assert(entryRow, 'the Space entry channel is clickable')
 entryRow.props.onClick()
 tree = render() // the community lists/detail requests are still pending here
 f = json(tree)
-team = block(f, '"rl-team', '"rl-projects"')
+team = block(f, '"rl-guilds"', '"rl-main-slot')
 assert.deepEqual(teamRowTitles(f).sort(), ['#产品', '#入门', '#大厅', '#社区'].sort(), 'every Space row appears exactly once while the new repo refreshes')
 assert(!team.includes('项目频道'), 'the old active repo list never stands in for the new repo')
-projects = block(f, '"rl-projects"', '"rl-main-slot')
+projects = block(f, '"rl-projects"', '"rl-guilds"')
 assert(projects.includes('项目频道') && projects.includes('Project issue'), 'the previously open project stays expanded while browsing Space')
 
 for (const resolve of pendingCommunity) resolve()
@@ -168,7 +168,7 @@ pendingCommunity = []
 deferCommunity = false
 tree = await settle(4)
 f = json(tree)
-team = block(f, '"rl-team', '"rl-projects"')
+team = block(f, '"rl-guilds"', '"rl-main-slot')
 assert.deepEqual(teamRowTitles(f).sort(), ['#产品', '#入门', '#大厅', '#社区'].sort(), 'every Space row remains exactly once after refresh')
 
 // Going back to the already loaded project thread shows its cached content at

@@ -26,6 +26,7 @@ function makeStub({ collaborators = ['alice', 'bob'], org = null, orgMembers = n
     ] } },
     async listOpenPulls(repo) { calls.push(['listOpenPulls', repo]); return [{ number: 5, title: 'feat PR', head: 'feat', url: 'pu5' }] },
     async listCollaborators(repo) { calls.push(['listCollaborators', repo]); return [{ login: 'alice', avatarUrl: '', role: 'admin', url: '' }, { login: 'bob', avatarUrl: '', role: 'write', url: '' }] },
+    async listContributors(repo) { calls.push(['listContributors', repo]); return [{ login: 'alice', avatarUrl: '', url: '', commits: 5 }] },
     async updateIssue(repo, n, patch) { calls.push(['updateIssue', repo, n, patch]); return { ...thread, number: n, ...('title' in patch ? { title: patch.title } : {}), ...('body' in patch ? { body: patch.body } : {}), ...('state' in patch ? { state: patch.state } : {}), ...('assignees' in patch ? { assignees: patch.assignees } : {}) } },
     async setAssignees(repo, n, logins) { calls.push(['setAssignees', repo, n, logins]); return { ...thread, number: n, assignees: logins } },
     async isCollaborator(repo, login) { calls.push(['isCollaborator', repo, login]); return collaborators.includes(login) },
@@ -190,6 +191,15 @@ await t('listMembers returns collaborators and channel participants (issue autho
   const logins = r2.participants.map((p) => p.login).sort()
   assert.deepEqual(logins, ['a', 'xiaoli'])
   assert.ok(r2.participants.every((p) => p.messages >= 1))
+})
+
+await t('listContributors returns people with their commit counts for the selected repo', async () => {
+  const { github, calls } = makeStub()
+  const svc = new ChatService({ github, config: { repos: [], chatRepo: 'acme/chat', channelLabel: 'channel' } })
+  const r = await svc.listContributors({ repo: 'acme/app' })
+  assert.equal(r.repo, 'acme/app')
+  assert.deepEqual(r.contributors, [{ login: 'alice', avatarUrl: '', url: '', commits: 5 }])
+  assert.deepEqual(calls.at(-1), ['listContributors', 'acme/app'])
 })
 
 await t('updateChannel patches title/topic/state and validates', async () => {

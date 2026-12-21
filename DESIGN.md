@@ -1,32 +1,26 @@
-# DESIGN.md — Soft Wave
+# DESIGN.md — Quiet Rail
 
-POV: 像走进一间明亮、有人情味的团队房间。信息呼吸得开：频道是彩色的小标签，消息是带首字母头像的轻声对话，主操作只有一枚清晰的品牌色按钮。友好、柔软、有温度，但仍然是一个干活用的工具。
+POV: 像 DSH 左侧导航在右侧面板里的延续：一条偏冷的工作轨，把当前 DSH 项目、需要本人行动的事、项目线程和社区频道按先后摆好。行距紧，层级靠位置、字重和一条蓝色边标出来；红色只落在要人处理的数量上。界面不需要每时每刻都提醒用户这是另一个产品。
 
 ## References
-- Slack：熟悉的频道/消息心智模型（不照搬其紫色与圆角）
-- iOS Messages / Linear：柔软表面、克制的彩色强调
-- 无衬线排版：用字重与字号建立层级，而不是等宽字和大写
+- DSH 宿主侧栏：同一组中性表面、紧凑行、线性图标和克制的选中底色。
+- GitHub 仓库导航：仓库是当前落点，频道 / Issue / PR 是可以直接扫读的分组。
+- Linear Inbox：数量用来提示下一步，不做装饰；未读与待处理分开。
 
 ## Tokens
-- Color: 宿主 alias 派生 — bg / surface(layer-1) / surface-2(layer-2) / ink / muted / rule / accent(brand) / on-accent；强调浅底用 `color-mix(in srgb, accent 13% / 22%, bg)`；头像使用 8 个固定粉彩色（蓝/紫/粉/绿/琥珀/玫红/青/青柠）
-- Type: 只继承宿主 UI 无衬线；scale 11 / 11.5 / 12.5 / 13.5 / 15 / 18；weight 500 / 600 / 700；计数用 tabular-nums
-- Space: 4px 基准：4 / 6 / 8 / 10 / 12 / 14 / 16 / 20 / 24
-- Radius: 8 (badge/action) / 10 (rows/controls) / 12–14 (cards, avatar, composer) / 999 (pills)
-- Depth: 平面色块 + 选中/悬停用浅色底；菜单和主按钮各一层柔和阴影；结构线只留一条 sidebar 分隔线
-- Motion: 140ms ease-out；只有背景/边框/轻微位移；prefers-reduced-motion 关闭
+- Color: 宿主 alias 派生 — bg / surface(layer-1) / surface-2(layer-2) / ink / muted / rule / accent(brand) / on-accent。侧栏使用 `rail = color-mix(in srgb, ink 4%, bg)`，悬停使用 `rail-control = color-mix(in srgb, ink 7%, bg)`，选中使用 `accent 12%` 混入 rail。品牌蓝 `#3f66f0` 只给选中边线、链接、频道圆点和分组未读计数；珊瑚红只给“需要我处理”的计数。
+- Type: 只继承宿主 UI 无衬线；scale 11 / 11.5 / 12.5 / 13.5 / 15 / 18。侧栏分组 11.5 / 600，行 12.5 / 500，选中或未读 600–700，计数 11 / 600，全部用 tabular-nums；字距为 0。
+- Space: 4px 基准：4 / 6 / 8 / 10 / 12 / 16 / 20 / 24。侧栏水平边距 8，分组间距 12，单个项目只缩进一级。
+- Radius: 8 (badge/action/row) / 10 (controls) / 12 (cards/context menu) / 14 (composer) / 999 (pills)。侧栏行统一 8。
+- Depth: 平涂色块；侧栏无阴影、无浮层堆叠。结构线只留 sidebar 右边界、分组间一条细线和菜单阴影。
+- Motion: 140ms ease-out；只动背景、边框、颜色和折叠箭头。`prefers-reduced-motion` 下全部关闭。
 
 ## Imagery
-无图片。作者头像 = 由用户名决定的粉彩圆形 + 首字母；图标为一套线性 currentColor 图标。
-
-## Refusals
-- 不做密集发丝线、全大写等宽标签、台账式排版
-- 不用渐变、玻璃拟态、重阴影
-- 不用 emoji 当界面图标
-- 不堆卡片墙；每屏只有一个主色 CTA
+无图片。人 = 由用户名决定的粉彩圆形 + 首字母；Agent = 星火圆形；频道 = 频道名决定的 6px 粉彩圆点。图标统一用同一套 1.8 线性 currentColor 图标。
 
 ## Brand mark
 
-`icon.svg` 是 Relay 的品牌标记：深靛底上两颗前移的对话气泡——奶油白气泡（三个点，人与团队）把一颗星火交给珊瑚橘气泡（Agent 接手）。左侧栏的「Space」组标题行最左放 22px 的小标记（它是这个空间的身份标记，不再独占一行）；其余界面仍用宿主 token 和 Soft Wave 的蓝色主操作。字标文件在 `docs/logo/`，概念与色板见 `docs/BRAND.md`。
+`icon.svg` 是 Relay 的品牌标记：深靛底上两颗前移的对话气泡，奶油白气泡把一颗星火交给珊瑚橘气泡。侧栏顶部把它和「接力」及低频的「找搭子」放在同一行；它不独占一条品牌横幅。其余界面仍用宿主 token 和品牌蓝作为主要操作色。字标文件在 `docs/logo/`，概念与色板见 `docs/BRAND.md`。
 
 ## 说话人身份
 
@@ -40,3 +34,10 @@ POV: 像走进一间明亮、有人情味的团队房间。信息呼吸得开：
   - 线程内的回复：同 speaker 不看时间
   - 后续消息只有正文（Slack 式）
 - hover 任何名字都打开本人的用户卡片；Agent 的 title 是 `@login 的 Agent`；折叠的回复预览用星火头像。
+
+## Refusals
+- 不做卡片式侧栏、渐变、玻璃拟态、重阴影
+- 不把蓝色铺满每个图标和每一行
+- 不用 emoji 当界面图标
+- 不把项目树做成三级以上缩进
+- 不把「找搭子」做成和「跟进」同等重要的主入口
