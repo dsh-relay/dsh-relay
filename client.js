@@ -4578,6 +4578,13 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
+    // Short-lived per-view cache: re-entering Tasks / Requests / Permissions
+    // paints the last result at once, then the fetch refreshes it.
+    const viewSWR = (() => {
+      const map = new Map()
+      return { peek: (key) => map.get(key), put: (key, data) => { map.set(key, data) } }
+    })()
+
     function MembersPanel(props) {
       const [me, setMe] = useState(null)
       const [phase, setPhase] = useState('loading')
@@ -5686,6 +5693,12 @@ a.rl-btn-mini { text-decoration: none; }
       const [view, setView] = useState(() => {
         try { const v = localStorage.getItem(RELAY_VIEW_STORAGE); return RELAY_VIEWS[v] ? v : 'chat' } catch { return 'chat' }
       })
+      // Warm the collaboration views once so switching to them is instant.
+      useEffect(() => {
+        for (const [key, url] of [['tasks', '/tasks'], ['requests', '/requests'], ['permissions', '/permissions']]) {
+          api(url).then((d) => viewSWR.put(key, d)).catch(() => {})
+        }
+      }, [])
       // A visited view stays mounted and is hidden instead of unmounted.
       // Its loaded rows, filters, scroll position and in-flight state survive.
       const [visited, setVisited] = useState(() => new Set([view]))
@@ -6004,19 +6017,39 @@ a.rl-btn-mini { text-decoration: none; }
       const LIST_CACHE_KEY = 'dsh-relay/list-cache'
       const channelCacheRef = useRef(null)
       const threadCacheRef = useRef(null)
-      const detailCacheRef = useRef({})
-      if (channelCacheRef.current === null || threadCacheRef.current === null) {
+      const detailCacheRef = useRef(null)
+      const DETAIL_CACHE_KEY = 'dsh-relay/detail-cache'
+      if (channelCacheRef.current === null || threadCacheRef.current === null || detailCacheRef.current === null) {
         let saved = null
         try { saved = JSON.parse(localStorage.getItem(LIST_CACHE_KEY) || 'null') } catch { saved = null }
         channelCacheRef.current = (saved && saved.channels && typeof saved.channels === 'object') ? saved.channels : {}
         threadCacheRef.current = (saved && saved.threads && typeof saved.threads === 'object') ? saved.threads : {}
+        if (detailCacheRef.current === null) {
+          let savedDetail = null
+          try { savedDetail = JSON.parse(localStorage.getItem(DETAIL_CACHE_KEY) || 'null') } catch { savedDetail = null }
+          detailCacheRef.current = (savedDetail && typeof savedDetail === 'object') ? savedDetail : {}
+        }
       }
       const persistListCache = () => {
         try { localStorage.setItem(LIST_CACHE_KEY, JSON.stringify({ channels: channelCacheRef.current, threads: threadCacheRef.current })) } catch { /* storage full or private mode: the memory cache still works */ }
       }
       const cacheChannels = (r, list) => { if (r) { channelCacheRef.current[r] = Array.isArray(list) ? list : []; persistListCache() } }
       const cacheThreads = (r, list) => { if (r) { threadCacheRef.current[r] = Array.isArray(list) ? list : []; persistListCache() } }
-      const cacheDetail = (r, n, d) => { if (r && n != null && d) detailCacheRef.current[r + '#' + n] = d }
+      // Thread details survive reloads too (the list opens instantly, then the
+      // cached thread renders before the live fetch replaces it). Capped at 30
+      // entries; localStorage quota errors fall back to the in-memory cache.
+      const persistDetailCache = () => {
+        try {
+          const map = detailCacheRef.current
+          const keys = Object.keys(map)
+          if (keys.length > 30) {
+            keys.sort((a, b) => (map[a].__cachedAt || 0) - (map[b].__cachedAt || 0))
+            for (const k of keys.slice(0, keys.length - 30)) delete map[k]
+          }
+          localStorage.setItem(DETAIL_CACHE_KEY, JSON.stringify(map))
+        } catch { /* storage full or private mode */ }
+      }
+      const cacheDetail = (r, n, d) => { if (r && n != null && d) { detailCacheRef.current[r + '#' + n] = { ...d, __cachedAt: Date.now() }; persistDetailCache() } }
       const [threadRepo, setThreadRepo] = useState('')
       const [channels, setChannels] = useState([])
       const [channelsLoading, setChannelsLoading] = useState(false)
@@ -7910,7 +7943,7 @@ a.rl-btn-mini { text-decoration: none; }
         return () => { cancelled = true }
       }, [])
       const load = () => api('/tasks').then((d) => { setTasks(d.tasks || []); setProposals(d.proposals || []); setError('') }).catch((e) => setError(String((e && e.message) || e)))
-      useEffect(() => { let cancelled = false; api('/tasks').then((d) => { if (!cancelled) { setTasks(d.tasks || []); setProposals(d.proposals || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
+      useEffect(() => { let cancelled = false; const cached = viewSWR.peek('tasks'); if (cached) { setTasks(cached.tasks || []); setProposals(cached.proposals || []); setError('') } api('/tasks').then((d) => { viewSWR.put('tasks', d); if (!cancelled) { setTasks(d.tasks || []); setProposals(d.proposals || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       const decide = async (path, id, okNote) => {
         setBusy(id + path); setNote('')
         try { await api(path, { method: 'POST', body: { id } }); setNote(okNote); await load() } catch (e) { setNote('失败：' + String((e && e.message) || e)) } finally { setBusy('') }
@@ -8037,7 +8070,7 @@ a.rl-btn-mini { text-decoration: none; }
     function RequestsView({ openThread, onBack }) {
       const [requests, setRequests] = useState(null)
       const [error, setError] = useState('')
-      useEffect(() => { let cancelled = false; api('/requests').then((d) => { if (!cancelled) { setRequests(d.requests || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
+      useEffect(() => { let cancelled = false; const cached = viewSWR.peek('requests'); if (cached) { setRequests(cached.requests || []); setError('') } api('/requests').then((d) => { viewSWR.put('requests', d); if (!cancelled) { setRequests(d.requests || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: 'Agent 请求', count: requests && requests.length ? requests.length : null, onBack }),
         h('div', { className: 'rl-inbox-body' },
@@ -8062,7 +8095,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [error, setError] = useState('')
       const [busy, setBusy] = useState('')
       const load = () => api('/permissions').then((d) => { setRows(d.behaviours || []); setError('') }).catch((e) => setError(String((e && e.message) || e)))
-      useEffect(() => { let cancelled = false; api('/permissions').then((d) => { if (!cancelled) { setRows(d.behaviours || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
+      useEffect(() => { let cancelled = false; const cached = viewSWR.peek('permissions'); if (cached) { setRows(cached.behaviours || []); setError('') } api('/permissions').then((d) => { viewSWR.put('permissions', d); if (!cancelled) { setRows(d.behaviours || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       const grant = async (behaviour, ttlSeconds) => {
         setBusy(behaviour + ':grant')
         try { await api('/permissions/grant', { method: 'POST', body: ttlSeconds ? { behaviour, ttlSeconds } : { behaviour } }); await load() } catch (e) { setError(String((e && e.message) || e)) } finally { setBusy('') }
