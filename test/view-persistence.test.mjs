@@ -68,8 +68,10 @@ function renderNode(node, path) {
   if (node == null || typeof node !== 'object') return node
   if (Array.isArray(node)) return node.map((c, i) => renderNode(c, path + '.' + i))
   if (typeof node.type === 'function') {
-    const inst = instances.get(path) || { hooks: [] }
-    instances.set(path, inst)
+    // Key by component identity too: a different component at the same tree path must not inherit its hook slots.
+    const ikey = path + '|' + (node.type.name || 'anon')
+    const inst = instances.get(ikey) || { hooks: [] }
+    instances.set(ikey, inst)
     const prev = rt
     rt = { hooks: inst.hooks, cursor: 0 }
     let out
