@@ -54,7 +54,11 @@ await t('gitee: repoInfo reads private/public and permission; updateIssue patche
     return json({ number: 'I1', title: 't', state: 'closed', body: 'b', user: { login: 'u' } })
   })
   const info = await client.repoInfo('o/r')
-  assert.deepEqual(info, { repo: 'o/r', private: true, url: 'https://gitee.com/o/r', viewerCanWrite: true })
+  assert.deepEqual(info, {
+    repo: 'o/r', private: true, url: 'https://gitee.com/o/r', viewerCanWrite: true,
+    stars: 0, forks: 0, watchers: 0, openIssues: 0, language: '', pushedAt: '',
+    defaultBranch: '', archived: false, isTemplate: false, isFork: false,
+  })
   const up = await client.updateIssue('o/r', 'I1', { body: 'new', state: 'closed', assignees: ['a'] })
   assert.equal(up.state, 'closed')
   const br = await client.repoBranches('o/r')

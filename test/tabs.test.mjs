@@ -196,6 +196,39 @@ await t('MembersPanel renders collaborators with roles and channel participants'
   assert(/me/.test(s) && /3/.test(s), 'participant message counts')
 })
 
+await t('MembersPanel shows repo stats and each code contributor with commits and share', async () => {
+  const realFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url)
+      if (u.includes('/repo?repo=')) return ok({
+        repo: 'acme/chat', private: false, url: 'https://github.com/acme/chat', viewerCanWrite: true,
+        stars: 12, forks: 3, watchers: 4, openIssues: 8, language: 'JavaScript',
+        pushedAt: '2026-12-20T10:00:00Z', defaultBranch: 'main', archived: false, isTemplate: false, isFork: false,
+      })
+      if (u.includes('/contributors?repo=')) return ok({
+        repo: 'acme/chat',
+        contributors: [
+          { login: 'alice', avatarUrl: '', url: '', commits: 3 },
+          { login: '', avatarUrl: '', url: '', commits: 1, anonymous: true },
+        ],
+      })
+      if (u.includes('/members')) return ok({ repo: 'acme/chat', members: [{ login: 'me', role: 'admin' }], participants: [] })
+      if (u.includes('/org-members')) return ok({ members: [] })
+      if (u.includes('/channels')) return ok({ channels: [] })
+      if (u.includes('/me')) return ok({ connected: true, viewer: { login: 'me' }, repos: ['acme/chat'], chatRepo: 'acme/chat', provider: 'github', viewers: { github: { login: 'me' } } })
+      return realFetch(url, init)
+    }
+    const tree = await mount(tab('@dsh-relay/relay/members'), { sessionId: 's', facts: { repo: 'acme/chat', repoSource: 'project', projectRepo: 'acme/chat', chatRepo: '' } })
+    const s = flat(tree)
+    assert(/项目状态/.test(s) && /12/.test(s) && /Fork/.test(s) && /Watchers/.test(s) && /Open/.test(s), 'repo stats shown in the Members page')
+    assert(/代码贡献/.test(s) && /@alice/.test(s) && /3 次提交 · 75%/.test(s), 'contributor commits and share shown')
+    assert(/未关联 GitHub 账号/.test(s) && /1 次提交 · 25%/.test(s), 'anonymous commits are grouped without an account')
+    const link = findAll(tree, (n) => n.type === 'a' && /rl-member-contributor/.test(String(n.props?.className || '')) && /@alice/.test(flat(n)))[0]
+    assert(link && /commits\?author=alice/.test(link.props.href), 'contributor links to their commits on the repo provider')
+  } finally { globalThis.fetch = realFetch }
+})
+
 await t('MemoryPanel renders slots, edits one, saves, and restores a revision', async () => {
   const Panel = tab('@dsh-relay/relay/memory')
   let tree = await mount(Panel, { sessionId: 's', facts: { repo: 'acme/chat', repoSource: 'project', projectRepo: 'acme/chat', chatRepo: '' } })
@@ -800,10 +833,7 @@ await t('renderMarkdown: tables, images, nested quotes, bad input and fences all
     act.props.onClick()
     tree = await settle(Panel, props)
     assert(calls.some((c) => c.method === 'POST' && c.u.includes('/followups/action')), 'action posted')
-    const settings = findButton(tree, /通知设置/)
-    assert(settings, 'notification settings toggle present')
-    settings.props.onClick()
-    tree = await settle(Panel, props)
+    assert(!findButton(tree, /通知设置/), 'notification preferences live in Settings, not the workbench')
   })
 
   await t('InboxPanel: empty states for inbox, follow-ups and activity; a failing fetch shows the error', async () => {
@@ -997,14 +1027,23 @@ await t('renderMarkdown: tables, images, nested quotes, bad input and fences all
 
   globalThis.fetch = mainFetch
 }
-await t('Settings holds the occasional tools (分支/成员/记忆/Agent 动态); the header has no 更多 menu', async () => {
-  const opened = []
-  const tree = await mount(mod.SettingsPanel, { onOpenView: (v) => opened.push(v) })
+await t('Settings holds preferences, permissions and diagnostics instead of a navigation directory', async () => {
+  const tree = await mount(mod.SettingsPanel, {})
   const s = show(tree)
-  assert(/工具/.test(s), 'tools section rendered')
-  for (const label of ['分支', '成员', '记忆', 'Agent 动态']) assert(findButton(tree, new RegExp('^' + label + '$')), `tool ${label} reachable`)
-  findButton(tree, /^分支$/).props.onClick()
-  assert.equal(JSON.stringify(opened), JSON.stringify(['branches']), 'clicking a tool asks the shell to switch view')
+  assert(/语言/.test(s) && /账号/.test(s) && /通知/.test(s), 'real preferences stay in Settings')
+  assert(/Agent 权限/.test(s) && /关于与诊断/.test(s), 'permissions and diagnostics render')
+  for (const label of ['分支', '成员', '记忆', 'Agent 动态', '我的标签', '找搭子']) {
+    assert(!findButton(tree, new RegExp('^' + label + '$')), `tool ${label} is not a Settings row`)
+  }
+  assert(!/默认项目/.test(s), 'project management stays in the project sidebar')
+})
+
+await t('RecruitPanel and My tags share a people hub instead of living in Settings', async () => {
+  const opened = []
+  const tree = await mount(mod.RecruitPanel, { onBack() {}, onOpenView: (view) => opened.push(view) })
+  assert(findButton(tree, /^找搭子$/), 'find-a-partner tab is present')
+  clickText(tree, /^我的标签$/)
+  assert.deepEqual(opened, ['tags'], 'My tags is reachable as a sibling tab')
 })
 
 
@@ -1106,13 +1145,11 @@ await t('Settings holds the occasional tools (分支/成员/记忆/Agent 动态)
   })
 }
 
-await t('SettingsPanel: connect Gitee posts /setup/token; add a repo posts /setup/repo; refresh re-reads status', async () => {
-  let added = false
+await t('SettingsPanel: connect Gitee posts /setup/token; refresh re-reads status and usage', async () => {
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url); calls.push({ u, method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null })
     if (init.method === 'POST' && u.includes('/setup/token')) return ok({ connected: true, viewer: { login: 'me' } })
-    if (init.method === 'POST' && u.includes('/setup/repo')) { added = true; return ok({ repos: ['acme/chat', 'org/new'] }) }
-    if (u.includes('/setup/status')) return ok({ github: true, gitee: false, viewers: { github: { login: 'me' } }, repos: added ? ['acme/chat', 'org/new'] : ['acme/chat'] })
+    if (u.includes('/setup/status')) return ok({ github: true, gitee: false, viewers: { github: { login: 'me' } }, repos: ['acme/chat'] })
     if (u.includes('/usage')) return ok({ total: 3, actions: [{ action: 'channel.open', count: 2 }, { action: 'search.run', count: 1 }] })
     return ok({})
   }
@@ -1134,15 +1171,7 @@ await t('SettingsPanel: connect Gitee posts /setup/token; add a repo posts /setu
   const tok = calls.find((c) => c.method === 'POST' && c.u.includes('/setup/token'))
   assert(tok && tok.body.provider === 'gitee' && tok.body.token === 'gitee-token-123', 'POST /setup/token for gitee')
   assert(/已连接 @me/.test(show(tree)), 'success note shown')
-  // Add a default repo.
-  const repo = findAll(tree, (n) => n.type === 'input' && /添加默认仓库/.test(n.props['aria-label'] ?? ''))[0]
-  repo.props.onChange({ target: { value: 'org/new' } })
-  tree = await settle(P, {})
-  clickText(tree, /^添加仓库$/)
-  tree = await settle(P, {})
-  const add = calls.find((c) => c.method === 'POST' && c.u.includes('/setup/repo'))
-  assert(add && add.body.repo === 'org/new', 'POST /setup/repo')
-  assert(/org\/new/.test(show(tree)), 'new repo listed')
+  assert(!calls.some((c) => c.u.includes('/setup/repo')), 'Settings does not manage project repositories')
   // Refresh re-reads status and usage.
   const before = calls.length
   clickText(tree, /^刷新$/)

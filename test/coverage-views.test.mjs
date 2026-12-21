@@ -1045,21 +1045,22 @@ await t('SettingsPanel: token save — empty guard, gitee success note, github E
   assert(emptyBtn.props.disabled === true, 'an empty token cannot be saved')
 })
 
-await t('SettingsPanel: language rows fire onLangChange or setLangPref; nav rows open the other views; refresh reloads', async () => {
+await t('SettingsPanel: language rows fire onLangChange or setLangPref; other tools are not listed; refresh reloads', async () => {
   routes = {
     '/setup/status': { github: true, gitee: false, connected: true, repos: ['x/y'], viewers: { github: { login: 'me' } } },
     '/usage': { actions: [], total: 0, days: {} },
   }
-  const opened = []
   const langs = []
-  let props = settingsProps({ onOpenView: (v) => opened.push(v), onLangChange: (p) => langs.push(p) })
+  let props = settingsProps({ onLangChange: (p) => langs.push(p) })
   let tree = await mount(mod.SettingsPanel, props)
   let s = show(tree)
   assert(/语言/.test(s) && /跟随系统/.test(s) && /中文/.test(s) && /English/.test(s), 'three language options')
   for (const label of [/跟随系统/, /中文/, /English/]) clickText(tree, label)
   assert.deepEqual(langs, ['system', 'zh', 'en'], 'each option reports its pref')
-  for (const label of [/成员/, /任务/, /Agent 请求/, /权限/, /分支/, /记忆/, /我的标签/, /Agent 动态/]) clickText(tree, label)
-  assert.deepEqual(opened, ['members', 'tasks', 'requests', 'permissions', 'branches', 'memory', 'tags', 'activity'], 'nav rows open their views')
+  assert(/Agent 权限/.test(s) && /关于与诊断/.test(s), 'permissions and diagnostics belong in Settings')
+  for (const label of [/^成员$/, /^任务$/, /^Agent 请求$/, /^分支$/, /^记忆$/, /^我的标签$/, /^Agent 动态$/]) {
+    assert(!findAll(tree, (n) => n.type === 'button' && texts(n).join('').match(label)).length, `settings has no ${label} shortcut`)
+  }
   // without onLangChange the panel persists the pref itself
   calls.length = 0
   props = settingsProps({ onLangChange: undefined })
@@ -1084,8 +1085,7 @@ await t('SettingsPanel: usage card — collapsed by default, loading line while 
   }
   const props = settingsProps()
   let tree = await mount(mod.SettingsPanel, props)
-  assert(!/正在读取…/.test(show(tree)), 'collapsed by default')
-  assert(!/总点击/.test(show(tree)), 'no total while collapsed')
+  assert(!/发送评论|总点击/.test(show(tree)), 'usage starts collapsed')
   clickText(tree, /使用统计/)
   tree = renderNow(mod.SettingsPanel, props)
   assert(/正在读取…/.test(show(tree)), 'loading line while the fetch is out')
@@ -1099,13 +1099,13 @@ await t('SettingsPanel: usage card — collapsed by default, loading line while 
   assert(/还没有使用统计|发送评论/.test(s), 'populated card renders rows')
 })
 
-await t('SettingsPanel: no default repos shows the empty line', async () => {
+await t('SettingsPanel: project repositories are managed in the sidebar, not Settings', async () => {
   routes = {
     '/setup/status': { github: false, gitee: false, connected: false, repos: [], viewers: {} },
     '/usage': { actions: [], total: 0, days: {} },
   }
   const tree = await mount(mod.SettingsPanel, { langPref: 'zh', lang: 'zh', onOpenView() {} })
-  assert(/还没有默认仓库/.test(show(tree)), 'empty repo list line')
+  assert(!/默认项目|添加默认仓库|还没有默认仓库/.test(show(tree)), 'no duplicate project management in Settings')
 })
 
 await t('SettingsPanel: a second click while a request is in flight never double-POSTs', async () => {
@@ -1150,25 +1150,7 @@ await t('SettingsPanel: a second click while a request is in flight never double
   tree = await settle(mod.SettingsPanel, props)
   if (process.env.INIT_DEBUG) console.log('TOKENDBG:', show(tree).slice(-260))
   assert(/Gitee 已连接 @gt/.test(show(tree)), 'the token still connects')
-  // add repo: Enter submits; a second Enter while busy does not
-  const repoInput = () => findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '添加默认仓库')[0]
-  repoInput().props.onChange({ target: { value: 'x/y' } })
-  tree = await settle(mod.SettingsPanel, props)
-  await repoInput().props.onKeyDown({ key: 'Enter' })
-  tree = renderNow(mod.SettingsPanel, props)
-  await repoInput().props.onKeyDown({ key: 'Enter' })
-  await tick(10)
-  assert(calls.filter((c) => c.method === 'POST' && c.u.includes('/setup/repo') && !c.u.includes('remove')).length === 1, 'one add per intent (Enter key)')
-  tree = await settle(mod.SettingsPanel, props)
-  assert(/已添加默认仓库/.test(show(tree)), 'the repo still lands')
-  // remove: two clicks on the same chip, one POST
-  calls.length = 0
-  const removeBtn = () => findAll(tree, (n) => n.type === 'button' && n.props.title === '移除项目')[0]
-  clickNode(removeBtn())
-  tree = renderNow(mod.SettingsPanel, props)
-  clickNode(removeBtn())
-  await tick(10)
-  assert(calls.filter((c) => c.method === 'POST' && c.u.includes('/setup/repo/remove')).length === 1, 'one removal per intent')
+  assert(!/默认项目|添加默认仓库/.test(show(tree)), 'project management no longer appears in Settings')
 })
 
 await t('MemoryPanel: save, restore and start are busy-guarded; a failing /me or /project never breaks the page', async () => {
@@ -1546,12 +1528,14 @@ await t('InboxPanel: follow-up actions, quiet sections (followups / waiting / ac
   const actRow = findAll(tree, (n) => n.type === 'button' && /rl-inbox-main/.test(String(n.props?.className ?? ''))).find((n) => /回复了/.test(texts(n).join('')))
   clickNode(actRow)
   assert.equal(opened.at(-1), 31, 'an activity reply row opens its thread')
-  // the bottom shortcuts
-  for (const label of [/任务/, /请求/, /权限/]) clickText(tree, label)
-  assert.deepEqual(views.slice(-3), ['tasks', 'requests', 'permissions'], 'shortcut buttons open their views')
+  // workbench tabs switch between notifications, tasks and Agent requests
+  const tabButton = (label) => findAll(tree, (n) => n.type === 'button' && n.props.role === 'tab' && texts(n).join('') === label)[0]
+  tabButton('任务').props.onClick()
+  tabButton('Agent 请求').props.onClick()
+  assert.deepEqual(views.slice(-2), ['tasks', 'requests'], 'workbench tabs open their views')
 })
 
-await t('InboxPanel: 新建跟进 saves through the form and closes; a failed save shows the form error; 通知设置 renders', async () => {
+await t('InboxPanel: 新建跟进 saves through the form and closes; a failed save shows the form error', async () => {
   routes = { ...inboxRoutes(), '/followups': ok({ ok: true }) }
   const realFD = globalThis.FormData
   globalThis.FormData = class { constructor(el) { return { [Symbol.iterator]: () => Object.entries(el.__values || {})[Symbol.iterator]() } } }
@@ -1584,10 +1568,6 @@ await t('InboxPanel: 新建跟进 saves through the form and closes; a failed sa
     clickText(tree, /^取消$/)
     tree = await settle(mod.InboxPanel, props)
     assert(findAll(tree, (n) => n.type === 'form').length === 0, 'cancel closes the form')
-    // 通知设置
-    clickText(tree, /通知设置/)
-    tree = await settle(mod.InboxPanel, props)
-    assert(/当前窗口不支持桌面通知。/.test(show(tree)), 'AlertSettings renders inside the inbox')
   } finally { globalThis.FormData = realFD }
 })
 
@@ -1966,7 +1946,7 @@ await t('BranchesPanel: a former visit\'s list renders at once; the refresh repl
 
 // ---- RelayShell ---------------------------------------------------------------------
 
-await t('RelayShell: chat first, gear opens settings, nav rows switch views, back returns, state persists', async () => {
+await t('RelayShell: chat first, gear opens settings, back returns, state persists', async () => {
   mod.repoStore.set({ repo: 'acme/chat', repoSource: 'project', projectRepo: 'acme/chat', chatRepo: 'acme/chat' })
   routes = shellRoutes()
   const props = { sessionId: 's1' }
@@ -1984,19 +1964,6 @@ await t('RelayShell: chat first, gear opens settings, nav rows switch views, bac
   const gear = findAll(tree, (n) => /rl-settings-gear/.test(String(n.props?.className ?? '')) && n.props['aria-current'] === 'page')[0]
   assert(gear, 'the gear marks the active view')
 
-  // nav row inside settings → memory
-  clickText(tree, /^记忆$/)
-  tree = await settle(mod.RelayShell, props)
-  assert(/还没有可编辑的记忆|记忆/.test(paneText(tree)), 'the memory view opens from the nav row')
-
-  // settings stays mounted (hidden), so going back does not refetch it
-  const statusCalls = calls.filter((c) => c.u.includes('/setup/status')).length
-  clickText(tree, /设置/)
-  tree = await settle(mod.RelayShell, props)
-  assert.equal(calls.filter((c) => c.u.includes('/setup/status')).length, statusCalls, 'returning to settings does not refetch')
-  clickText(tree, /^分支$/)
-  tree = await settle(mod.RelayShell, props)
-  assert(/分支/.test(paneText(tree)), 'branches opens')
   // back buttons: each page bar offers 回到聊天
   const back = findAll(tree, (n) => n.type === 'button' && n.props['aria-label'] === '回到聊天')[0]
   clickNode(back)

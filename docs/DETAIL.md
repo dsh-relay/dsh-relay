@@ -330,7 +330,8 @@ refs:
 - `POST /api/relay/channel/update` `{repo?, number, title?, topic?, state?}` → 改名 / 改 topic / 关闭底层 issue(closed) / 重开(open)（省略 repo 用 chatRepo）。注意这是 GitHub 状态，不是本地归档。
 - `POST /api/relay/subscribe` `{repo?, number, on: true|false}` → 把当前登录用户加进 / 移出该 issue 的 assignees（订阅 / 取消订阅频道），不动其他 assignee；返回 `{repo, number, subscribed, thread}`
 - `GET /api/relay/members?repo=…[&number=…]` → `{repo, members:[{login,avatarUrl,role,url}], participants:[{login,messages}]|null}`
-- `GET /api/relay/repo?repo=…` → `{repo, private, url, viewerCanWrite}`。面板用它给「在 GitHub 打开」链接加提示
+- `GET /api/relay/repo?repo=…` → `{repo, private, url, viewerCanWrite, stars, forks, watchers, openIssues, language, pushedAt, defaultBranch, archived, isTemplate, isFork}`。面板用它给「在 GitHub 打开」链接加提示；「成员」页显示星标 / Fork / Watchers / Open / 语言 / 最近推送（GitHub 的 `watchers` 取 `subscribers_count`，不是旧字段 `watchers_count`）
+- `GET /api/relay/contributors?repo=…` → `{repo, contributors:[{login, avatarUrl, url, commits}]}`；GitHub 取默认分支的 contributors，匿名提交合并为一条 `login: ""` 的条目，不暴露邮箱。Gitee 暂无贡献者接口时返回空数组
   （私有仓库在未登录的浏览器里是 404），以及决定是否显示「关闭 Issue」（需要 push）。省略 repo 回落到 chatRepo。走读缓存。
 - `GET /api/relay/search?repo=…&q=…` → GitHub Search API 在仓库内的 issue 结果 `{repo, query, threads}`
 - `GET /api/relay/project?sessionId=…` → 该会话的 DSH 项目、标题、工作目录、当前仓库和项目内候选仓库

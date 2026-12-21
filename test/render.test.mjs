@@ -128,6 +128,14 @@ const walk = (n, d = 0, out = []) => {
 // title, not on list rows, so it must be absent here. Regression for the
 // blank panel (TDZ on currentViewer + an orphan .sort after useCallback).
 const flat = JSON.stringify(tree, (k, v) => typeof v === 'function' ? '[fn]' : v)
+const blockBetween = (f, from, to) => {
+  const a = f.indexOf(from)
+  if (a < 0) return ''
+  const b = f.indexOf(to, a + from.length)
+  return f.slice(a, b < 0 ? undefined : b)
+}
+const projectsBlock = (f) => blockBetween(f, '"rl-projects"', '"rl-guilds"')
+const guildBlock = (f) => blockBetween(f, '"rl-guilds"', '"rl-main-slot"')
 let passed = 0
 const ok = (m) => { passed++; console.log('  ok  ', m) }
 const assert = (c, m) => { if (!c) { console.error('  FAIL', m); process.exitCode = 1 } else ok(m) }
@@ -137,48 +145,46 @@ assert(/大厅/.test(flat) && /设计/.test(flat), 'the ready state renders the 
 assert(!/"rl-welcome/.test(flat), 'the empty-state card is not shown when channels exist')
 assert(/rl-composer/.test(flat), 'auto-selection opened a channel (its composer is on screen)')
 // Scope to the channel rows: the thread on screen (auto-opened) has its own ★.
-{ const teamBlock = flat.slice(flat.indexOf('"rl-team'), flat.indexOf('"rl-projects"'))
+{ const teamBlock = guildBlock(flat)
   assert(!/rl-sub/.test(teamBlock), 'no subscription ★ on channel rows (it lives on the thread page)') }
 assert(!/条消息/.test(flat), 'no message-count / time meta line on channel rows')
 assert(!/全部/.test(flat), 'no show-all switch: every visible channel is listed, subscription only orders/tones it')
 assert(/设计/.test(flat), 'an unsubscribed channel stays in the list')
 assert(/is-unsubscribed/.test(flat), 'unsubscribed rows are toned down, not hidden')
-{ const tnow = flat.slice(flat.indexOf('"rl-team'), flat.indexOf('"rl-projects"'))
+{ const tnow = guildBlock(flat)
   assert(!/rl-privacy-lock/.test(tnow), 'no per-row lock: visibility is not a channel property')
   assert(!/"rl-badge"/.test(tnow), 'no visible 置顶/已关闭 badge spans on channel rows (the pin action stays for hover)') }
 { const iSub = flat.indexOf('大厅'), iUnsub = flat.indexOf('设计'); assert(iSub !== -1 && iUnsub !== -1 && iSub < iUnsub, 'subscribed channels sort before unsubscribed ones') }
 assert(!/正在连接/.test(flat), 'panel left the loading state')
-// The sidebar is a project tree now (7b3fbdf): the active project expands
-// into its channels/issues and the Agent inbox sits outside the tree.
+// Projects are the work anchor and lead the rail; community Spaces follow.
 assert(/rl-projects"/.test(flat), 'project tree present')
 assert(/rl-team is-active/.test(flat), 'the Team group is active when chatRepo is the workspace')
 assert(!/rl-project-row is-active/.test(flat), 'the chat repo is never duplicated as a project row')
 assert(/rl-inbox-entry/.test(flat), 'the Agent inbox sits outside the project tree')
-{ const iTeam = flat.indexOf('"rl-team'), iProjects = flat.indexOf('"rl-projects"')
-  assert(iTeam !== -1 && iProjects !== -1 && iTeam < iProjects, 'a 团队 group sits above the project list') }
-assert(/公会/.test(flat.slice(flat.indexOf('"rl-team'), flat.indexOf('"rl-projects"'))), 'the group is titled 公会')
-// Team and Projects heads share one structure: [the Relay mark, Team only]
-// [toggle] [identity on Team] [+ as a line icon]. Each head is sliced up to
-// the next section's boundary, not by a character count: the Team head
-// carries the mark and the identity, so its markup is the longer one.
-{ const teamHead = (() => { const i = flat.indexOf('rl-team-head'); return flat.slice(i, flat.indexOf('"rl-projects"', i)) })()
+{ const iProjects = flat.indexOf('"rl-projects"'), iGuilds = flat.indexOf('"rl-guilds"'), iTeam = flat.indexOf('"rl-team is-active"')
+  assert(iProjects !== -1 && iGuilds !== -1 && iTeam !== -1 && iProjects < iGuilds && iGuilds < iTeam, 'projects sit above the community Spaces') }
+assert(/公会/.test(guildBlock(flat)), 'the group is titled 公会')
+// The rail opens with [Relay mark] 接力 + one low-frequency people action.
+// Projects and Spaces then share one compact head structure: [toggle] [title] [+].
+{
+  const brandline = blockBetween(flat, '"rl-sidebar-brandline"', '"rl-inbox-entry')
+  const teamHead = (() => { const i = flat.indexOf('rl-team-head'); return flat.slice(i, flat.indexOf('"rl-team-empty', i)) })()
   // Exact class with its closing quote: the Team head also carries the
   // `rl-projects-head` class, so a bare substring search would find it first.
   const projHead = (() => { const i = flat.indexOf('"rl-projects-head"'); const end = flat.indexOf('rl-project-row', i); return flat.slice(i, end === -1 ? i + 1600 : end) })()
-  // The Relay mark leads the Team head: it names the space instead of
-  // sitting alone on a brand row above the sidebar.
-  assert(/rl-team-mark/.test(teamHead), 'the Relay mark leads the Team head')
-  assert(teamHead.indexOf('rl-team-mark') < teamHead.indexOf('rl-section-toggle'), 'the mark comes before the Team toggle')
-  assert(!/rl-sidebar-brand/.test(flat), 'no standalone brand row above the sidebar')
+  assert(/rl-team-mark/.test(brandline) && /接力/.test(brandline), 'the Relay mark and wordmark lead the rail')
+  assert(/rl-sidebar-partner/.test(brandline) && /找搭子/.test(brandline), 'the low-weight partner action shares the brand line')
+  assert(!/rl-team-mark/.test(teamHead), 'the Space head no longer repeats the Relay mark')
+  assert(!/"rl-sidebar-brand"/.test(flat), 'no separate legacy brand row')
   assert(/rl-section-toggle/.test(teamHead) && /rl-section-toggle/.test(projHead), 'both heads carry a toggle')
   assert(!/rl-identity/.test(teamHead), 'the Space head no longer repeats the identity (Settings → Accounts shows it)')
   assert(/aria-label":"公会操作"/.test(teamHead) && /aria-label":"添加项目"/.test(projHead), 'both heads end with a + of their own') }
-assert(/大厅/.test(flat.slice(flat.indexOf('"rl-team'), flat.indexOf('"rl-projects"'))), 'team channels are listed in the team group (chat repo == active repo here)')
+assert(/大厅/.test(guildBlock(flat)), 'team channels are listed in the Space group (chat repo == active repo here)')
 
 // Navigation belongs to the host tab strip: the chat header has no overflow
 // menu, and the signed-in identity is shown as quiet status.
 assert(!/aria-haspopup":"menu"/.test(flat.slice(0, flat.indexOf('rl-body'))), 'chat header has no ⋯ overflow menu')
-assert(/aria-haspopup":"menu"/.test(flat.slice(flat.indexOf('"rl-team'), flat.indexOf('"rl-projects"'))), 'the Space head has one + menu')
+assert(/aria-haspopup":"menu"/.test(guildBlock(flat)), 'the Space head has one + menu')
 assert(!/rl-menu-note/.test(flat), 'no menu note')
 assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in identity — it lives in Settings → Accounts')
 
@@ -294,7 +300,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
   for (let i = 0; i < 5; i++) { await new Promise((r) => setTimeout(r, 40)); t = render() }
   let f = JSON.stringify(expand(t), (k, v) => typeof v === 'function' ? '[fn]' : v)
   assert(/x\/y/.test(f), 'project Session starts on its own project repo')
-  const teamBlock = f.slice(f.indexOf('"rl-team'), f.indexOf('"rl-projects"'))
+  const teamBlock = guildBlock(f)
   assert(/大厅/.test(teamBlock) && !/api-dev/.test(teamBlock), 'the team group shows the chat repo channels, not the project ones')
   // The team has an unread channel. Opened, the channel dot says it already:
   // the toggle is bolded but carries no count (the count is for a folded Space).
@@ -309,7 +315,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
     toggle.props.onClick()
     for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 40)); t = render() }
     let ff = JSON.stringify(expand(t), (k, v) => typeof v === 'function' ? '[fn]' : v)
-    const folded = ff.slice(ff.indexOf('"rl-team'), ff.indexOf('"rl-projects"'))
+    const folded = guildBlock(ff)
     assert(/rl-team-unread/.test(folded), 'folded group keeps its unread count')
     assert(!/大厅/.test(folded), 'folded group hides its rows')
     assert(/aria-expanded":"false"/.test(folded), 'toggle reports collapsed')
@@ -332,8 +338,8 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
   for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 40)); t = render() }
   f = JSON.stringify(expand(t), (k, v) => typeof v === 'function' ? '[fn]' : v)
   assert(/"rl-team is-active"/.test(f), 'the team group is marked active after the click')
-  assert(!/rl-team-unread/.test(f.slice(f.indexOf('"rl-team'), f.indexOf('"rl-projects"'))), 'after reading the only unread channel the badge is gone')
-  assert(/aria-expanded":"true"/.test(f.slice(f.indexOf('"rl-team'), f.indexOf('"rl-projects"'))), 'opening a team channel unfolds the group')
+  assert(!/rl-team-unread/.test(guildBlock(f)), 'after reading the only unread channel the badge is gone')
+  assert(/aria-expanded":"true"/.test(guildBlock(f)), 'opening a team channel unfolds the group')
   }
 
   // The chat sidebar has no status strip (project tree replaced it); the

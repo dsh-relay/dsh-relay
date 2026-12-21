@@ -160,9 +160,17 @@ function clickText(tree, re) {
   return b
 }
 // Sidebar rows carry the raw title on `title` and the label in their text.
-// The team group renders before the project tree; the project child row is
-// the plain selectChannel path, so take the last match.
+// Projects now lead the rail and Spaces follow; the team row is still the
+// last match, so take the last match.
 const rowByText = (tree, text) => { const all = findAll(tree, (n) => n.type === 'button' && /rl-item/.test(String(n.props?.className)) && buttonText(n).includes(text)); return all[all.length - 1] }
+const spanBlock = (f, from, to) => {
+  const a = f.indexOf(from)
+  if (a < 0) return ''
+  const b = f.indexOf(to, a + from.length)
+  return f.slice(a, b < 0 ? undefined : b)
+}
+const projectsBlock = (f) => spanBlock(f, '"rl-projects"', '"rl-guilds"')
+const guildBlock = (f) => spanBlock(f, '"rl-guilds"', '"rl-main-slot"')
 
 let passed = 0, failed = 0
 const t = async (name, fn) => {
@@ -330,6 +338,64 @@ await t('the project row collapses and re-expands its children without refetchin
   assert(after <= before + 2, 'toggling the row triggers at most the selection-driven reload, not a list storm: ' + before + ' → ' + after)
 })
 
+await t('project Channels, Issues and Pull Requests collapse independently and remember their state', async () => {
+  const realFetch = globalThis.fetch
+  try {
+    const appChannel = { ...thread, number: 21, title: '#项目频道', labels: ['channel'] }
+    const appIssue = { ...issue4, number: 4, title: '项目 Issue', isPull: false }
+    const appPr = { ...issue4, number: 8, title: '项目 PR', isPull: true }
+    const me = {
+      connected: true, viewer: { login: 'me' }, provider: 'github',
+      viewers: { github: { login: 'me' } }, repos: ['acme/app', 'acme/chat'], chatRepo: 'acme/chat',
+    }
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url)
+      if (u.endsWith('/api/relay/me')) return ok(me)
+      if (u.includes('/project?sessionId=')) return ok({ sessionId: 'sess-1', cwd: '/x', repo: 'acme/app' })
+      if (u.includes('/channels?repo=acme%2Fapp')) return ok({ channels: [appChannel] })
+      if (u.includes('/threads?repo=acme%2Fapp')) return ok({ threads: [appIssue, appPr] })
+      if (u.includes('/thread?repo=acme%2Fapp')) {
+        const n = Number((/number=(\d+)/.exec(u) || [])[1]) || 21
+        const tr = n === 21 ? { ...appChannel, author: 'me', body: 'topic', comments: 0 } : n === 8 ? appPr : appIssue
+        return ok({ repo: 'acme/app', number: n, thread: tr, comments: [] })
+      }
+      if (u.includes('/channels')) return ok({ channels: [thread] })
+      if (u.includes('/threads')) return ok({ threads: [] })
+      if (u.includes('/repo?')) return ok({ private: false, viewerCanWrite: true })
+      if (u.includes('/members')) return ok({ members: [{ login: 'me' }], participants: [] })
+      if (u.includes('/memory?')) return ok({ provider: 'github', contexts: [], digest: '', limits: { maxSlotChars: 4000 } })
+      if (u.includes('/events')) return { ok: false, status: 503 }
+      return realFetch(url, init)
+    }
+    const toggle = (tree, title) => findAll(tree, (n) => n.type === 'button' && n.props?.title === title)[0]
+
+    let tree = await mount(base)
+    assert(rowByText(tree, '项目频道') && rowByText(tree, '项目 Issue') && rowByText(tree, '项目 PR'), 'all project sections start open')
+    assert(toggle(tree, '折叠频道'), 'channel section has a collapse control')
+    toggle(tree, '折叠频道').props.onClick()
+    tree = await settle(base, 2)
+    assert(toggle(tree, '展开频道') && !rowByText(tree, '项目频道'), 'channel section collapses')
+    assert(rowByText(tree, '项目 Issue') && rowByText(tree, '项目 PR'), 'collapsing channels leaves Issues and Pull Requests open')
+
+    toggle(tree, '折叠 Issue').props.onClick()
+    tree = await settle(base, 2)
+    assert(toggle(tree, '展开 Issue') && !rowByText(tree, '项目 Issue'), 'issue section collapses')
+    assert(rowByText(tree, '项目 PR'), 'collapsing Issues leaves Pull Requests open')
+
+    toggle(tree, '折叠 Pull Requests').props.onClick()
+    tree = await settle(base, 2)
+    assert(toggle(tree, '展开 Pull Requests') && !rowByText(tree, '项目 PR'), 'pull request section collapses')
+
+    toggle(tree, '展开频道').props.onClick()
+    tree = await settle(base, 2)
+    assert(rowByText(tree, '项目频道'), 'channel section reopens independently')
+    assert(!rowByText(tree, '项目 Issue') && !rowByText(tree, '项目 PR'), 'other collapsed sections stay closed')
+
+    tree = await mount(base)
+    assert(rowByText(tree, '项目频道'), 'open section choice survives a remount')
+    assert(!rowByText(tree, '项目 Issue') && !rowByText(tree, '项目 PR'), 'collapsed section choices survive a remount')
+  } finally { globalThis.fetch = realFetch }
+})
 
 await t('a configured project row has a remove control (the Session remote one does not); remove confirms, posts and drops it', async () => {
   const realFetch = globalThis.fetch
@@ -352,17 +418,25 @@ await t('a configured project row has a remove control (the Session remote one d
   }
   try {
     let tree = await mount(base)
-    const removeButtons = () => findAll(tree, (n) => n.type === 'button' && /rl-project-remove/.test(String(n.props?.className)))
-    assert(removeButtons().length === 1, 'exactly the configured non-remote project has a ×')
-    assert(/extra\/repo/.test(removeButtons()[0].props['aria-label'] || '') || /移除项目/.test(removeButtons()[0].props.title || ''), 'the × names the project')
+    const menus = findAll(tree, (n) => n.type === 'button' && /^项目工具/.test(String(n.props?.['aria-label'] || '')))
+    assert(menus.length === 2, 'each project has a tools menu')
+    const openExtraMenu = async () => {
+      const button = findAll(tree, (n) => n.type === 'button' && /^项目工具 repo$/.test(String(n.props?.['aria-label'] || '')))[0]
+      button.props.onClick({ stopPropagation() {}, preventDefault() {} })
+      tree = await settle(base, 2)
+    }
+    await openExtraMenu()
+    const removeInMenu = () => findAll(tree, (n) => n.type === 'button' && (n.children ?? []).includes('移除项目'))[0]
+    assert(removeInMenu(), 'the configured non-remote project offers remove in its menu')
     // cancelling the confirm does nothing
     confirmAnswer = false
-    removeButtons()[0].props.onClick({ stopPropagation() {}, preventDefault() {} })
+    removeInMenu().props.onClick({ stopPropagation() {}, preventDefault() {} })
     tree = await settle(base)
     assert(confirms.length === 1 && !calls.some((c) => c.u.includes('/setup/repo/remove')), 'declined confirm posts nothing')
     // accepting posts the exact repo and the row disappears
     confirmAnswer = true
-    removeButtons()[0].props.onClick({ stopPropagation() {}, preventDefault() {} })
+    await openExtraMenu()
+    removeInMenu().props.onClick({ stopPropagation() {}, preventDefault() {} })
     tree = await settle(base)
     const post = calls.find((c) => c.method === 'POST' && c.u.includes('/setup/repo/remove'))
     assert(post && post.body.repo === 'extra/repo', 'remove posted the clicked project')
@@ -374,6 +448,32 @@ await t('a configured project row has a remove control (the Session remote one d
     globalThis.fetch = realFetch
     delete globalThis.window.confirm
   }
+})
+
+await t('a project tools menu opens project views with that project as the active context', async () => {
+  const realFetch = globalThis.fetch
+  const opened = []
+  try {
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url)
+      if (u.endsWith('/api/relay/me')) return ok({ connected: true, viewer: { login: 'me' }, repos: ['proj/app', 'extra/repo'], chatRepo: 'acme/team', provider: 'github', viewers: { github: { login: 'me' } } })
+      if (u.includes('/channels?repo=extra%2Frepo')) return ok({ channels: [] })
+      if (u.includes('/threads?repo=extra%2Frepo')) return ok({ threads: [] })
+      return realFetch(url, init)
+    }
+    const props = { ...base, onOpenView: (view) => opened.push(view) }
+    let tree = await mount(props)
+    const menu = () => findAll(tree, (n) => n.type === 'button' && /^项目工具 repo$/.test(String(n.props?.['aria-label'] || '')))[0]
+    menu().props.onClick({ stopPropagation() {}, preventDefault() {} })
+    tree = await settle(props, 2)
+    for (const label of ['分支', '成员', '记忆', 'Agent 动态']) {
+      assert(findAll(tree, (n) => n.type === 'button' && (n.children ?? []).includes(label))[0], `project tool ${label} in menu`)
+    }
+    findAll(tree, (n) => n.type === 'button' && (n.children ?? []).includes('记忆'))[0].props.onClick({ stopPropagation() {}, preventDefault() {} })
+    tree = await settle(props, 2)
+    assert(opened.includes('memory'), 'project tool asks the shell to open the view')
+    assert(mod.repoStore.get().repo === 'extra/repo', 'the selected project becomes the active context')
+  } finally { globalThis.fetch = realFetch }
 })
 
 await t('wake with no matching project asks: 创建项目 clones, retries, and success is announced', async () => {
@@ -530,8 +630,8 @@ await t('creating a channel inside a project keeps the project and its channel o
     tree = await settle(base, 5)
 
     const f = flat(tree)
-    const projects = f.slice(f.indexOf('"rl-projects"'), f.indexOf('"rl-main-slot"'))
-    const guild = f.slice(f.indexOf('"rl-team'), f.indexOf('"rl-projects"'))
+    const projects = projectsBlock(f)
+    const guild = guildBlock(f)
     assert(projects.includes('"rl-project-row') && projects.includes('app'), 'the project stays in Projects after creating its channel')
     assert(projects.includes('测试频道'), 'the new channel stays inside its project')
     assert(!guild.includes('测试频道'), 'the project channel does not appear under the Guild')
@@ -570,18 +670,40 @@ await t('a remembered project with existing channels stays in Projects and out o
     projectRow.props.onClick()
     tree = await settle(base, 4)
     const f = flat(tree)
-    const projects = f.slice(f.indexOf('"rl-projects"'), f.indexOf('"rl-main-slot"'))
-    const guild = f.slice(f.indexOf('"rl-team'), f.indexOf('"rl-projects"'))
+    const projects = projectsBlock(f)
+    const guild = guildBlock(f)
     assert(projects.includes('测试频道'), 'its channel opens inside the project')
     assert(!guild.includes('测试频道'), 'its channel is not listed under the Guild')
   } finally { globalThis.fetch = realFetch }
 })
 
 await t('chat view states the current repository and offers the way back when switched', async () => {
-  const tree = await mount(base)
-  const f = flat(tree)
-  assert(/rl-repo-strip/.test(f), 'the chat view renders the repo status strip')
-  assert(/当前项目/.test(f) || /默认/.test(f), 'the strip names the anchor source')
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    if (u.includes('/me')) return ok({
+      connected: true, viewer: { login: 'me' }, repos: ['proj/app', 'other/repo'], chatRepo: 'acme/team', provider: 'github',
+      viewers: { github: { login: 'me' } },
+    })
+    if (u.includes('/channels?repo=other%2Frepo')) return ok({ channels: [] })
+    if (u.includes('/threads?repo=other%2Frepo')) return ok({ threads: [] })
+    if (u.includes('/repo?')) return ok({ repo: 'other/repo', private: false, url: 'https://github.com/other/repo', viewerCanWrite: true })
+    return realFetch(url, init)
+  }
+  try {
+    let tree = await mount(base)
+    let f = flat(tree)
+    assert(/rl-project-context/.test(f) && /proj\/app/.test(f), 'the context line names the current project repository')
+    assert(!/rl-repo-strip/.test(f), 'the normal project anchor has no redundant repo status strip')
+
+    const other = findAll(tree, (n) => n.type === 'button' && /rl-project-row/.test(String(n.props?.className)) && buttonText(n).includes('repo'))[0]
+    assert(other, 'a second project is available to switch to')
+    other.props.onClick()
+    tree = await settle(base)
+    f = flat(tree)
+    assert(/rl-repo-strip/.test(f) && /已切换/.test(f), 'switching away renders the one-line deviation strip')
+    assert(/回到当前项目/.test(f), 'the deviation strip offers a way back to the project anchor')
+  } finally { globalThis.fetch = realFetch }
 })
 
 await t('a late thread response from the previous repo does not overwrite the newly selected thread', async () => {

@@ -503,7 +503,11 @@ await t('gitee: issues create/update with form fields; repoInfo maps privacy and
   assert.equal(formOf(log[2]).assignees, 'a,b', 'assignees join into one form field')
   assert.deepEqual(await c.setAssignees('o/r', 'I2', ['x']), updated)
   const info = await c.repoInfo('o/r')
-  assert.deepEqual(info, { repo: 'o/r', private: true, url: 'https://gitee.com/o/r', viewerCanWrite: true })
+  assert.deepEqual(info, {
+    repo: 'o/r', private: true, url: 'https://gitee.com/o/r', viewerCanWrite: true,
+    stars: 0, forks: 0, watchers: 0, openIssues: 0, language: '', pushedAt: '',
+    defaultBranch: 'master', archived: false, isTemplate: false, isFork: false,
+  })
 })
 
 await t('gitee: contents / attachments / branches with fallbacks', async () => {
