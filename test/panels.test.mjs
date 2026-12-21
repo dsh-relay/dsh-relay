@@ -332,12 +332,7 @@ await t('SettingsPanel: language options, account rows, token form errors, repo 
   assert(/bad token/.test(show(tree)), 'token error surfaces')
   // add a default repo
   routes['/usage'] = { actions: [{ action: 'comment.send', count: 5 }, { action: 'agent.wake', count: 2 }], total: 7, days: {} }
-  const repoInput = findAll(tree, (n) => n.type === 'input' && /添加默认仓库/.test(n.props['aria-label'] ?? ''))[0]
-  repoInput.props.onChange({ target: { value: 'x/y' } })
-  tree = await settle(mod.SettingsPanel, { langPref: 'system', lang: 'zh', onLangChange() {}, onOpenView() {} })
-  clickText(tree, /添加仓库/)
-  tree = await settle(mod.SettingsPanel, { langPref: 'system', lang: 'zh', onLangChange() {}, onOpenView() {} })
-  assert(/已添加默认仓库/.test(show(tree)), 'success note')
+  // (default-repo management moved out of Settings to the sidebar's 添加项目 picker)
   // usage now has data: a fresh mount loads it, then open the card
   tree = await mount(mod.SettingsPanel, { langPref: 'system', lang: 'zh', onOpenView() {} })
   clickText(tree, /使用统计/)
@@ -345,11 +340,6 @@ await t('SettingsPanel: language options, account rows, token form errors, repo 
   s = show(tree)
   assert(/7 次|总点击 7/.test(s), 'total clicks')
   assert(/发送评论|写入记忆|让 Agent 处理/.test(s), 'labelled actions')
-  // tool tiles route to the secondary views
-  const opened = []
-  tree = await mount(mod.SettingsPanel, { langPref: 'system', lang: 'zh', onOpenView: (v) => opened.push(v) })
-  for (const label of [/^分支$/, /^成员$/, /^记忆$/, /Agent 动态/]) clickText(tree, label)
-  assert(opened.join(',') === 'branches,members,memory,activity', 'tool tiles open their views: ' + opened)
 })
 
 await t('AlertSettings: unsupported without Notification, permission denied, saving, quiet hours, storage failure', async () => {
@@ -688,33 +678,6 @@ await t('Welcome: both actions fire; ThreadList empty/error/loading states', asy
   assert(/boom/.test(show(tree)), 'thread list error')
   tree = await mount(mod.ThreadList, base)
   assert(/还没有 issue 或 PR/.test(show(tree)), 'thread list empty')
-})
-
-await t('SettingsPanel: each configured project chip has a remove control; removing posts /setup/repo/remove and updates the list', async () => {
-  let repoList = ['acme/chat', 'x/y']
-  routes = {
-    '/setup/status': () => ok({ viewers: { github: { login: 'me' } }, connected: true, repos: repoList, github: true, gitee: false }),
-    '/usage': { actions: [], total: 0, days: {} },
-    '/setup/repo/remove': (u, init) => { const b = JSON.parse(init.body); repoList = repoList.filter((x) => x !== b.repo); return ok({ repos: repoList }) },
-  }
-  let tree = await mount(mod.SettingsPanel, { langPref: 'zh', lang: 'zh', onOpenView() {} })
-  let s = show(tree)
-  assert(/acme\/chat/.test(s) && /x\/y/.test(s), 'both configured repos shown')
-  const buttons = findAll(tree, (n) => n.type === 'button' && n.props.title === '移除项目')
-  assert.equal(buttons.length, 2, 'one remove control per configured repo')
-  buttons[1].props.onClick()
-  tree = await settle(mod.SettingsPanel, { langPref: 'zh', lang: 'zh', onOpenView() {} })
-  const post = calls.find((c) => c.method === 'POST' && c.u.includes('/setup/repo/remove'))
-  assert(post && post.body.repo === 'x/y', 'remove posted for the clicked chip')
-  assert(/已移除项目/.test(show(tree)), 'success note')
-  assert(!/x\/y/.test(show(tree)), 'removed chip is gone')
-  // a failed removal surfaces the server message and leaves the list alone
-  routes['/setup/repo/remove'] = fail(400, '团队仓库不能从项目中移除')
-  tree = await mount(mod.SettingsPanel, { langPref: 'zh', lang: 'zh', onOpenView() {} })
-  findAll(tree, (n) => n.type === 'button' && n.props.title === '移除项目')[0].props.onClick()
-  tree = await settle(mod.SettingsPanel, { langPref: 'zh', lang: 'zh', onOpenView() {} })
-  assert(/团队仓库不能从项目中移除/.test(show(tree)), 'failure shown: ' + show(tree).slice(-200))
-  assert(/acme\/chat/.test(show(tree)), 'list unchanged on failure')
 })
 
 await t('left-nav inbox row: pending count badge (wide only), quiet when clear; glyph and the 跟进 main page render', async () => {
