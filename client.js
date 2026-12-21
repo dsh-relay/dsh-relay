@@ -7711,19 +7711,30 @@ a.rl-btn-mini { text-decoration: none; }
       }, [])
       useEffect(() => {
         let cancelled = false
-        Promise.all([api('/inbox'), api('/agent-activity'), api('/invitations').catch(() => ({ repository: [], organization: {} })), api('/tasks').catch(() => ({ tasks: [] }))])
-          .then(([ib, act, inv, tk]) => {
-            if (cancelled) return
-            setInbox((ib && ib.entries) || [])
-            setFollowups(ib.followups || [])
-            setActivity((act && act.entries) || [])
-            setWaiting((tk && tk.tasks) || [])
-            setInvites((inv && Array.isArray(inv.repository)) ? inv.repository : [])
-            setOrgInvites((inv && Array.isArray(inv.organization)) ? inv.organization : [])
-            setInviteError((inv && inv.error) || '')
-            setError(ib.followupError || ''); setLoading(false)
-          })
-          .catch((e) => { if (!cancelled) { setError(String((e && e.message) || e)); setLoading(false) } })
+        // The inbox/followups file is local and fast. Invitations, tasks and
+        // activity hit GitHub/Gitee and can take seconds on a cold cache; do
+        // not hold the whole page in a skeleton waiting for them.
+        api('/inbox').then((ib) => {
+          if (cancelled) return
+          setInbox((ib && ib.entries) || [])
+          setFollowups((ib && ib.followups) || [])
+          setError((ib && ib.followupError) || '')
+          setLoading(false)
+        }).catch((e) => {
+          if (!cancelled) { setError(String((e && e.message) || e)); setLoading(false) }
+        })
+        api('/agent-activity').then((act) => {
+          if (!cancelled) setActivity((act && act.entries) || [])
+        }).catch(() => {})
+        api('/invitations').then((inv) => {
+          if (cancelled) return
+          setInvites((inv && Array.isArray(inv.repository)) ? inv.repository : [])
+          setOrgInvites((inv && Array.isArray(inv.organization)) ? inv.organization : [])
+          setInviteError((inv && inv.error) || '')
+        }).catch(() => {})
+        api('/tasks').then((tk) => {
+          if (!cancelled) setWaiting((tk && tk.tasks) || [])
+        }).catch(() => {})
         return () => { cancelled = true }
       }, [tick])
       const openEntry = (e) => {
