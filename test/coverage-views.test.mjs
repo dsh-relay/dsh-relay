@@ -363,6 +363,8 @@ await t('tr/translateString: exact dictionary hits, RULES patterns, composite fr
     ['搜索或输入仓库', 'Search or enter repository'], ['搜索或输入 owner/name…', 'Search or enter owner/name…'],
     ['已请 Agent 分析你的风格…', 'Asked the Agent to analyze your style…'], ['复制风格分析提示词', 'Copy style-analysis prompt'],
     ['已过期', 'Expired'], ['mira · 3 小时前 · 已过期', 'mira · 3 小时前 · Expired'],
+    ['2 个未读 Issue', '2 unread issues'], ['1 个未读 PR', '1 unread PRs'], ['3 个未读频道', '3 unread channels'],
+    ['这个仓库还没有 issue。', 'No issues in this repository yet.'], ['这个仓库还没有 pull request。', 'No pull requests in this repository yet.'],
   ]) assert.equal(mod.tr(zh), en, `English for ${zh}`)
   // Composite fragments: translate the UI glue around user values.
   assert.equal(

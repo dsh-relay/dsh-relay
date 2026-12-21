@@ -582,7 +582,7 @@ await t('removing the ACTIVE project falls back to the session project (anchor)'
 })
 
 // ---- project sections: create issue / channel in the active project ------------
-await t('project sections of the active project: count, 新建 Issue end to end (POST body, list + detail update)', async () => {
+await t('project sections of the active project: Issue and Pull Requests apart, 新建 Issue end to end (POST body, list + detail update)', async () => {
   // The project list is served from mutable state: the created issue joins the
   // server answer, so the reconciling poll keeps the row in the sidebar.
   const projThreads = [bug]
@@ -595,7 +595,9 @@ await t('project sections of the active project: count, 新建 Issue end to end 
   }
   routes['/thread?repo=proj%2Fapp&number=5'] = detail('proj/app', 5, { ...bug, number: 5, title: 'New issue' }, [])
   let tree = await mount(mod.ChatPanel, base)
-  assert(/Issue \/ PR · 1/.test(flat(tree)), 'the issue section shows its count')
+  // Issues and pull requests are two sections; a section head carries only an unread badge, not a total.
+  assert(rowByText(tree, 'A bug'), 'the issue sits in the Issue section')
+  assert(/这个仓库还没有 pull request。/.test(flat(tree)), 'an empty Pull Requests section says so')
   const newIssue = findAll(tree, (n) => n.type === 'button' && n.props?.['aria-label'] === '新建 Issue')[0]
   assert(newIssue, 'the section head has a 新建 Issue button')
   newIssue.props.onClick()
@@ -610,7 +612,7 @@ await t('project sections of the active project: count, 新建 Issue end to end 
   assert(post && post.body.repo === 'proj/app' && post.body.title === 'New issue', 'POST /issue carries repo and title: ' + JSON.stringify(post && post.body))
   assert(/New issue/.test(flat(tree)), 'the created issue is selected and rendered')
   assert(!/rl-form-title/.test(flat(tree)), 'the form closed after creating')
-  assert(rowByText(tree, 'New issue'), 'the issue appears in the sidebar list: ' + around(flat(tree), 'Issue / PR'))
+  assert(rowByText(tree, 'New issue'), 'the issue appears in the sidebar list: ' + around(flat(tree), 'Issue'))
 })
 
 await t('新建频道 in the project section creates a channel: POST body, sidebar row, selection', async () => {

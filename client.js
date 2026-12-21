@@ -84,6 +84,8 @@ window.__ModuleLoader__.load({
       "链接已复制": "Link copied",
       "复制失败": "Copy failed",
       "删除这条评论？": "Delete this comment?",
+      "这个仓库还没有 issue。": "No issues in this repository yet.",
+      "这个仓库还没有 pull request。": "No pull requests in this repository yet.",
       "已复制提示词 ✓": "Prompt copied ✓",
       "文本": "text",
       "选择一个频道": "Select a channel",
@@ -787,6 +789,10 @@ window.__ModuleLoader__.load({
       [/^在新窗口打开$/, 'Open in new window'],
       // The memory slot meta joins "who · when" with a trailing "已过期".
       [/^(.* · )?已过期$/, '$1Expired'],
+      // Section heads count what is unread: "<n> 个未读 Issue / PR / 频道".
+      [/^(\d+) 个未读 Issue$/, '$1 unread issues'],
+      [/^(\d+) 个未读 PR$/, '$1 unread PRs'],
+      [/^(\d+) 个未读频道$/, '$1 unread channels'],
     ]
     function translateString(str) {
       if (activeLang() !== 'en' || typeof str !== 'string' || !/[\u4e00-\u9fff]/.test(str)) return str
