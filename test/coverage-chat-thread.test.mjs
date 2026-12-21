@@ -388,6 +388,7 @@ const P = () => ({
   onRefresh: over.onRefresh || (() => {}),
   members: over.members || [],
   providerBase: over.providerBase || 'https://github.com',
+  number: over.number,
   onProposeTask: over.onProposeTask,
 })
 const mountTV = () => runLoop('r', mod.ThreadView, P, { fresh: true, rounds: 6 })
@@ -1515,6 +1516,27 @@ await t('reaction failure with a failing refetch still lands on empty pills with
   const pillTexts = findAll(tree, byClass('rl-reaction')).map((n) => findAll(n, (c) => c.props && (c.props.className === 'rl-reaction-emoji' || c.props.className === 'rl-reaction-count')).map((c) => deepText(c).join('')).join(''))
   assert.deepEqual(pillTexts, ['❤️1'], 'the optimistic flip stays visible when the refetch also fails (no stale server state)')
   failGet = false
+})
+
+await t('reactions are requested with the thread, before the thread itself has arrived', async () => {
+  const comment = { id: 1, author: 'mira', body: 'x', createdAt: minutesAgo(10), url: 'u1' }
+  reactionsMap = { 1: [{ content: 'heart', count: 2 }] }
+  over = { detail: null, loading: true, comments: [comment], number: 7 }
+  calls.length = 0
+  await mountTV()
+  let asked = calls.filter((c) => c.u.includes('/reactions?'))
+  assert.equal(asked.length, 1, 'asked once, with no thread on screen yet')
+  assert.ok(asked[0].u.includes('number=7'), 'for the open number')
+  // the thread lands for the same number: no second ask
+  over = { detail: { repo: 'acme/chat', number: 7, thread, comments: [comment] } }
+  await settleTV(3)
+  assert.equal(calls.filter((c) => c.u.includes('/reactions?')).length, 1, 'the thread arriving does not ask again')
+  // another thread is opened: asked for that number only
+  over = { detail: null, loading: true, comments: [], number: 8 }
+  await settleTV(3)
+  asked = calls.filter((c) => c.u.includes('/reactions?'))
+  assert.deepEqual(asked.map((c) => /number=(\d+)/.exec(c.u)[1]), ['7', '8'], 'one ask a thread, for its own number')
+  over = {}
 })
 
 await t('insertDraftAtCaret: a snippet between two halves gets separating newlines on both sides', async () => {

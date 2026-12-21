@@ -256,8 +256,10 @@ const BUDGETS = {
   //                rounds              rounds        upstream requests
   //                to content          until quiet   before content (cold)   in all (cold)
   //                cold  warm           cold  warm
-  'chat':          { rounds: [1, 0], settled: [3, 2], before: 15, total: 17 },
-  'chat+thread':   { rounds: [2, 0], settled: [3, 1], before: 16, total: 17 },
+  'chat':          { rounds: [1, 0], settled: [2, 1], before: 15, total: 17 },
+  // chat+thread counts one more request "before content" than at first measure: the
+  // reactions request moved from after the comments to alongside /thread.
+  'chat+thread':   { rounds: [2, 0], settled: [2, 1], before: 17, total: 17 },
   'branches':      { rounds: [1, 1], settled: [1, 1], before: 1,  total: 1 },
   'members':       { rounds: [1, 1], settled: [1, 1], before: 3,  total: 3 },
   'inbox':         { rounds: [0, 0], settled: [1, 1], before: 0,  total: 2 },

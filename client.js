@@ -3182,7 +3182,7 @@ a.rl-btn-mini { text-decoration: none; }
     const REPLY_PAGE = 10
     const PR_FILE_PAGE = 12
 
-    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask }) {
+    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
       const scrollRef = useRef(null)
       const draftRef = useRef(null)
       const menuRef = useRef(null)
@@ -3422,14 +3422,33 @@ a.rl-btn-mini { text-decoration: none; }
       }
 
       // Reactions are GitHub-only (Gitee has no reactions API).
-      useEffect(() => {
-        if (!detail || !reactionsEnabled || !repo) { setReactions({}); return undefined }
+      // The open thread's number, known before its detail arrives, so the
+      // reactions load in the same round as the thread. A direct mount without
+      // `number` falls back to the detail's number.
+      const openNumber = number != null ? number : (detail ? detail.number : null)
+      const loadReactions = () => {
         let cancelled = false
-        api('/reactions?repo=' + encodeURIComponent(repo) + '&number=' + encodeURIComponent(detail.number))
+        api('/reactions?repo=' + encodeURIComponent(repo) + '&number=' + encodeURIComponent(openNumber))
           .then((d) => { if (!cancelled) setReactions((d && d.reactions) || {}) })
           .catch(() => { if (!cancelled) setReactions({}) })
         return () => { cancelled = true }
-      }, [repo, reactionsEnabled, detail ? detail.number : null, comments.map((c) => c.id + ':' + c.body).join('|')])
+      }
+      useEffect(() => {
+        if (openNumber == null || !reactionsEnabled || !repo) { setReactions({}); return undefined }
+        return loadReactions()
+      }, [repo, reactionsEnabled, openNumber])
+      // New, edited or deleted comments change what the pills show. The thread's
+      // own first arrival (null → its comments) does not: the request above is
+      // for it already.
+      const commentsKey = detail ? comments.map((c) => c.id + ':' + c.body).join('|') : null
+      const detailSeen = useRef(false)
+      useEffect(() => {
+        if (commentsKey === null) return undefined
+        const firstArrival = !detailSeen.current
+        detailSeen.current = true
+        if (firstArrival || openNumber == null || !reactionsEnabled || !repo) return undefined
+        return loadReactions()
+      }, [commentsKey])
 
       const doReact = (commentId, content) => {
         if (!repo || !detail || busyId) return
@@ -7532,7 +7551,7 @@ a.rl-btn-mini { text-decoration: none; }
                       detail, loading: detailLoading, error: detailError, draft, setDraft, sending, onSend: send, onWake: wake, wakeNote,
                       wakeOffer, onProjectChoice: answerProjectOffer, projectBusy,
                       draftNote,
-                      repo, repoInfo, reactionsEnabled: repoProvider(repo, status.provider) === 'github', viewerLogin: currentViewer && currentViewer.login,
+                      repo, repoInfo, number: selected, reactionsEnabled: repoProvider(repo, status.provider) === 'github', viewerLogin: currentViewer && currentViewer.login,
                       members, providerBase: repoProvider(repo, status.provider) === 'gitee' ? 'https://gitee.com' : 'https://github.com',
                       onRefresh: () => { const r = repo; const n = selected; return api('/thread?repo=' + encodeURIComponent(r) + '&number=' + n).then((d) => { if (repoRef.current === r && sameSelection(selectedRef.current, n)) setDetail(d) }).catch(() => {}) },
                       onLoadEarlier: (page) => api('/thread/comments?repo=' + encodeURIComponent(repo) + '&number=' + selected + '&page=' + encodeURIComponent(page)),
