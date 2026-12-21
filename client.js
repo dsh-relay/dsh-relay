@@ -7952,6 +7952,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [loading, setLoading] = useState(true)
       const [error, setError] = useState('')
       const [tick, setTick] = useState(0)
+      const [netTick, setNetTick] = useState(0)
       // Newer npm release? The Host asks the registry (cached 6h); only a real update shows a notice.
       const [updateInfo, setUpdateInfo] = useState(null)
       const [updateBusy, setUpdateBusy] = useState(false)
@@ -8052,6 +8053,10 @@ a.rl-btn-mini { text-decoration: none; }
         return () => clearInterval(timer)
       }, [])
       useEffect(() => {
+        const timer = setInterval(() => { if (activeRef.current) setNetTick(v => v + 1) }, 60000)
+        return () => clearInterval(timer)
+      }, [])
+      useEffect(() => {
         let cancelled = false
         // The inbox/followups file is local and fast. Invitations, tasks and
         // activity hit GitHub/Gitee and can take seconds on a cold cache; do
@@ -8065,6 +8070,12 @@ a.rl-btn-mini { text-decoration: none; }
         }).catch((e) => {
           if (!cancelled) { setError(String((e && e.message) || e)); setLoading(false) }
         })
+        return () => { cancelled = true }
+      }, [tick])
+      useEffect(() => {
+        let cancelled = false
+        // Remote-backed sections refresh on their own slower clock; they never
+        // block the local inbox and do not repeat every 12 seconds.
         api('/agent-activity').then((act) => {
           if (!cancelled) setActivity((act && act.entries) || [])
         }).catch(() => {})
@@ -8078,7 +8089,7 @@ a.rl-btn-mini { text-decoration: none; }
           if (!cancelled) setWaiting((tk && tk.tasks) || [])
         }).catch(() => {})
         return () => { cancelled = true }
-      }, [tick])
+      }, [netTick])
       const openEntry = (e) => {
         if (!e || !e.repo || e.number == null) return
         track('inbox.open_thread')
@@ -8146,7 +8157,7 @@ a.rl-btn-mini { text-decoration: none; }
               onClick: () => setSection(section === 'add' ? '' : 'add') }, '新建跟进'),
             h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', disabled: busy, 'aria-expanded': section === 'alerts' ? 'true' : 'false',
               onClick: () => setSection(section === 'alerts' ? '' : 'alerts') }, '通知设置'),
-            h('button', { type: 'button', className: 'rl-icon-btn', onClick: () => setTick((v) => v + 1), title: '刷新', 'aria-label': '刷新' }, h(RefreshIcon)),
+            h('button', { type: 'button', className: 'rl-icon-btn', onClick: () => { setTick((v) => v + 1); setNetTick((v) => v + 1) }, title: '刷新', 'aria-label': '刷新' }, h(RefreshIcon)),
           ],
         }),
         h('div', { className: 'rl-inbox-body' },
