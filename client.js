@@ -463,6 +463,9 @@ window.__ModuleLoader__.load({
       "代码贡献": "Code contributions",
       "未关联 GitHub 账号": "Unlinked GitHub account",
       "{n} 次提交": "{n} commits",
+      "{n} 条评论": "{n} comments",
+      "更新于 {when}": "Updated {when}",
+      "显示其余 {n} 个": "Show {n} more",
       "打开公会频道": "Open guild channel",
       "还没有公会频道": "No guild channels yet",
       "在公会仓库新建频道": "Create a channel in the guild repository",
@@ -2404,7 +2407,15 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rl-item-title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-item-time { flex: 0 0 auto; color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rl-thread-list .rl-item-title { align-items: flex-start; }
+.rl-thread-list .rl-item-title-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; overflow-wrap: anywhere; }
+.rl-thread-list { gap: 3px; }
+.rl-thread-list .rl-item { padding-top: 5px; padding-bottom: 5px; border-radius: var(--rl-r-row); background: var(--rl-surface); color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 400; line-height: 1.5; }
+.rl-thread-list .rl-item:hover { background: var(--rl-hover); }
+.rl-thread-list .rl-item.is-active { background: var(--rl-rail-active); font-weight: 500; }
+.rl-thread-list .rl-item.is-unread .rl-item-title-text { color: color-mix(in srgb, var(--rl-ink) 78%, var(--rl-muted)); font-weight: 500; }
+.rl-thread-list .rl-item.is-active .rl-item-title-text { color: var(--rl-ink); }
+.rl-project-children .rl-thread-list .rl-show-more { margin-left: 36px; }
 .rl-item.is-unsubscribed .rl-item-title-text, .rl-item.is-archived .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-closed .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-unread .rl-item-title-text { color: var(--rl-ink); font-weight: 700; }
@@ -2472,14 +2483,14 @@ a.rl-menu-item { text-decoration: none; }
 
 /* Project document: the persistent Markdown at the top of its dedicated
    channel. Selection is handed to the DSH composer; there is no edit form. */
-.rl-channel-doc { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0 0 12px; padding: 2px 0 14px; border-bottom: 1px solid var(--rl-rule-strong); }
-.rl-doc-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
+.rl-channel-doc { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0 0 12px; padding: 2px 0 16px; border-bottom: 1px solid var(--rl-rule); }
+.rl-doc-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; }
 .rl-doc-heading { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 .rl-doc-heading > svg { flex: 0 0 auto; color: var(--rl-muted); }
 .rl-doc-title { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.35; }
-.rl-doc-version { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); background: var(--rl-surface-2); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl-doc-version { color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rl-doc-history-toggle { flex: 0 0 auto; white-space: nowrap; }
-.rl-doc-meta { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.rl-doc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .rl-doc-kind { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); font-weight: 700; line-height: 1; white-space: nowrap; }
 .rl-doc-kind.is-agent { background: var(--rl-tint); color: var(--rl-accent-ink); }
 .rl-doc-kind.is-human { background: var(--rl-surface-2); color: var(--rl-muted); }
@@ -3183,12 +3194,27 @@ a.rl-btn-mini { text-decoration: none; }
     }
 
     function ThreadList({ threads, selected, onSelect, loading, error, emptyText = '这个仓库还没有 issue 或 PR。', showPullBadge = true }) {
+      const [showAll, setShowAll] = useState(false)
       if (loading) return h(SkeletonList)
       if (error) return h('div', { className: 'rl-empty rl-error' }, error)
       if (!threads.length) return h('div', { className: 'rl-empty' }, emptyText)
       const isSelectedRow = (t) => selected === t.number
-      return h('div', { className: 'rl-list' },
-        threads.map((t) => h('button', {
+      const FOLD_AFTER = 5
+      const selectedIndex = threads.findIndex(isSelectedRow)
+      const keepSelectedVisible = selectedIndex >= FOLD_AFTER
+      const visibleThreads = showAll || keepSelectedVisible ? threads : threads.slice(0, FOLD_AFTER)
+      const hiddenCount = Math.max(0, threads.length - FOLD_AFTER)
+      const hoverDetail = (t) => {
+        const lines = [String(t.title ?? ''), '#' + t.number + ' · ' + (t.isPull ? 'PR' : 'Issue') + (t.state && t.state !== 'open' ? ' · ' + t.state : '')]
+        const meta = []
+        if (t.author) meta.push('@' + t.author)
+        if (t.comments !== undefined && t.comments !== null && Number.isFinite(Number(t.comments))) meta.push(tr('{n} 条评论', { n: Number(t.comments) }))
+        if (t.updatedAt) meta.push(tr('更新于 {when}', { when: relativeWhen(t.updatedAt) }))
+        if (meta.length) lines.push(meta.join(' · '))
+        return lines.join('\n')
+      }
+      return h('div', { className: 'rl-list rl-thread-list' },
+        visibleThreads.map((t) => h('button', {
           key: t.number, type: 'button',
           className: 'rl-item'
             + (isSelectedRow(t) ? ' is-active' : '')
@@ -3196,18 +3222,22 @@ a.rl-btn-mini { text-decoration: none; }
             + (t.archived ? ' is-archived' : '')
             + (t.state && t.state !== 'open' ? ' is-closed' : ''),
           'aria-current': isSelectedRow(t) ? 'true' : undefined,
-          onClick: () => onSelect(t.number), title: raw(t.title),
+          onClick: () => onSelect(t.number), title: raw(hoverDetail(t)),
         },
-          // One line per thread: the title is the thing to scan. #number and
-          // the word "Issue" on every row said nothing (all but a few are
-          // issues); a PR tag and a closed tag are the exceptions worth a mark.
+          // The title is the thing to scan; it may wrap to two lines. Detailed
+          // issue metadata lives in the hover tooltip instead of crowding rows.
           h('div', { className: 'rl-item-title' },
             h('span', { className: 'rl-grow rl-item-title-text' }, raw(t.title)),
             showPullBadge && t.isPull ? h('span', { className: 'rl-badge' }, 'PR') : null,
             t.state && t.state !== 'open' ? h('span', { className: 'rl-badge' }, t.state) : null,
-            t.updatedAt ? h('span', { className: 'rl-item-time', title: when(t.updatedAt) }, relativeWhen(t.updatedAt)) : null,
           ),
         )),
+        hiddenCount > 0 && !keepSelectedVisible
+          ? h('button', {
+              type: 'button', className: 'rl-show-more', 'aria-expanded': showAll ? 'true' : 'false',
+              onClick: () => setShowAll((v) => !v),
+            }, showAll ? tr('收起') : tr('显示其余 {n} 个', { n: hiddenCount }))
+          : null,
       )
     }
 
@@ -3396,10 +3426,19 @@ a.rl-btn-mini { text-decoration: none; }
       const prNumber = detail && detail.thread && detail.thread.isPull && detail.number != null ? detail.number : null
       const threadKey = detail ? repoRefKeyForContext(repo) + '#' + detail.number : ''
       const prFilesKey = prNumber != null ? repoRefKeyForContext(repo) + '#' + prNumber : ''
+      const documentKey = detail?.channelDocument?.kind === 'project-document'
+        ? detail.channelDocument.revision + ':' + detail.channelDocument.hash
+        : ''
       useEffect(() => {
         setDocSelection(null)
         setDocHistoryOpen(false)
       }, [threadKey])
+      // A selection belongs to the revision it was made on. If an Agent or
+      // another person writes a newer version, do not quote old text under the
+      // new revision and hash.
+      useEffect(() => {
+        setDocSelection(null)
+      }, [threadKey, documentKey])
       useEffect(() => {
         if (prNumber == null) { setPrInfo(null); setPrOpen(false); setPrConfirm(false); setPrNote(''); return undefined }
         // Another PR is not this PR: never show its intent card while loading.
@@ -3836,10 +3875,13 @@ a.rl-btn-mini { text-decoration: none; }
         if (!full) { setDocSelection(null); return }
         const root = (event && event.currentTarget) || docBodyRef.current
         const anchor = selection && selection.anchorNode
-        if (root && anchor && typeof root.contains === 'function') {
-          const node = anchor.nodeType === 1 ? anchor : anchor.parentNode
-          if (node && !root.contains(node)) return
+        const focus = (selection && selection.focusNode) || anchor
+        const within = (node) => {
+          if (!root || !node || typeof root.contains !== 'function') return true
+          const element = node.nodeType === 1 ? node : node.parentNode
+          return Boolean(element && root.contains(element))
         }
+        if (!within(anchor) || !within(focus)) return
         const text = full.length > 4000 ? full.slice(0, 4000).trimEnd() : full
         setDocSelection({ text, totalChars: full.length, truncated: full.length > 4000 })
       }
@@ -3855,7 +3897,7 @@ a.rl-btn-mini { text-decoration: none; }
           revision: channelDoc.revision,
           hash: channelDoc.hash,
         })
-        clearDocumentSelection()
+        if (inserted) clearDocumentSelection()
         say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
       }
       const docHistoryRows = Array.isArray(channelDoc?.history) ? channelDoc.history.slice().reverse() : []
@@ -3863,10 +3905,14 @@ a.rl-btn-mini { text-decoration: none; }
         className: 'rl-channel-doc', 'aria-label': tr('项目文档'),
       },
         h('div', { className: 'rl-doc-head' },
-          h('div', { className: 'rl-doc-heading' },
-            h(NoteIcon, { size: 15 }),
-            h('span', { className: 'rl-doc-title' }, '项目文档'),
+          h('div', { className: 'rl-doc-meta' },
             h('span', { className: 'rl-doc-version' }, tr('第 {revision} 版', { revision: channelDoc.revision })),
+            channelDoc.updatedBy ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
+            channelDoc.updatedBy ? h('span', null, raw('@' + channelDoc.updatedBy)) : null,
+            channelDoc.updatedAt ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
+            channelDoc.updatedAt ? h('time', { dateTime: channelDoc.updatedAt, title: when(channelDoc.updatedAt) }, relativeWhen(channelDoc.updatedAt)) : null,
+            channelDoc.updatedKind ? h('span', { className: 'rl-doc-kind ' + (channelDoc.updatedKind === 'agent' ? 'is-agent' : 'is-human') },
+              channelDoc.updatedKind === 'agent' ? 'Agent' : 'Human') : null,
           ),
           h('span', { className: 'rl-grow' }),
           docHistoryRows.length ? h('button', {
@@ -3875,14 +3921,6 @@ a.rl-btn-mini { text-decoration: none; }
             onClick: () => setDocHistoryOpen((open) => !open),
           }, docHistoryOpen ? '收起历史' : tr('历史记录 {count}', { count: docHistoryRows.length })) : null,
         ),
-        channelDoc.updatedBy || channelDoc.updatedAt || channelDoc.updatedKind ? h('div', { className: 'rl-doc-meta' },
-          h('span', { className: 'rl-doc-kind ' + (channelDoc.updatedKind === 'agent' ? 'is-agent' : 'is-human') },
-            channelDoc.updatedKind === 'agent' ? 'Agent' : 'Human'),
-          channelDoc.updatedBy ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
-          channelDoc.updatedBy ? h('span', null, raw('@' + channelDoc.updatedBy)) : null,
-          channelDoc.updatedAt ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
-          channelDoc.updatedAt ? h('time', { dateTime: channelDoc.updatedAt, title: when(channelDoc.updatedAt) }, relativeWhen(channelDoc.updatedAt)) : null,
-        ) : null,
         channelDoc.body
           ? h('div', {
               ref: docBodyRef,
@@ -4316,7 +4354,7 @@ a.rl-btn-mini { text-decoration: none; }
                 h('div', { className: 'rl-body-text rl-md' }, renderMarkdown(t.body, 'topic-', { mention: mentionNode })),
               ) : null,
           // An empty channel invites the first post below its topic/document.
-          channelActions && !loading && roots.length === 0
+          channelActions && !channelDoc && !loading && roots.length === 0
             ? h('div', { className: 'rl-channel-intro' },
                 h('p', { className: 'rl-channel-intro-hint' }, '还没有帖子，来发第一条。'),
               )
@@ -6688,6 +6726,7 @@ a.rl-btn-mini { text-decoration: none; }
                 topic: out.document?.topic || '',
               }
               setChannels((prev) => [row, ...prev.filter((c) => String(c.number) !== String(row.number))])
+              return null
             }
             return api('/channels?repo=' + encodeURIComponent(repo))
           })
