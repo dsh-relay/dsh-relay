@@ -371,6 +371,7 @@
     const result = await call('relay_read', { number: String(number), ...(target ? { repo: target } : {}) });
     if (current && !current()) return;
     setState({
+      view: 'channels',
       thread: result,
       scrollToBottom: true,
       ...(options.keepDocEditor ? {} : { docEditor: emptyDocEditor(), docConfirmId: null, expandedDiffs: {} }),
@@ -1259,11 +1260,11 @@
     root.querySelectorAll('[data-view]').forEach((node) => node.addEventListener('click', () => switchView(node.dataset.view)));
     root.querySelectorAll('[data-repo]').forEach((node) => node.addEventListener('click', () => {
       const repo = node.dataset.repo;
-      if (repo === state.repo && state.data) {
-        run((current) => loadChannels(repo, current), '刷新频道…');
-      } else {
-        run((current) => loadChannels(repo, current), '读取频道…');
-      }
+      const refresh = repo === state.repo && state.data;
+      run(async (current) => {
+        await loadChannels(repo, current);
+        if (current()) setState({ view: 'channels', thread: null, error: '', notice: '', flash: '' });
+      }, refresh ? '刷新频道…' : '读取频道…');
     }));
     root.querySelector('#relay-open-side')?.addEventListener('click', () => {
       requestDisplayMode('fullscreen')
