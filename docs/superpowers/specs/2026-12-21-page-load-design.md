@@ -70,7 +70,7 @@
 
 三件事改的是 `client.js`、`lib/http-api.js`、`index.js` 和各自的测试。`client.js` 和 `lib/http-api.js` 另一个会话此刻有未提交的改动。所以批准后先登记一个 issue，等这两个文件空出来再做，或者把 issue 交给它（它手里正有这两份文件的改动）。
 
-另外：main 从 `fad646c` 起就有红的用例（2 个），`3e3e039` 起是 5 个（`chat-panel` 1 个、`coverage-projects-invites` 2 个、`coverage-views` 2 个；在 `b7383f9` 上两种跑法都红）。度量测试不依赖它们。
+另外：main 在 `2516344`（12-21 上午）整套测试是绿的；到 `b7383f9` 有 16 个红用例（`render` 10、`coverage-views` 2、`coverage-projects-invites` 2、`plugin-entry` 1、`chat-panel` 1），`space-switch-cache` 还在同一处断言崩溃，三种跑法都一样。这些是之后的提交带进来的，度量测试不依赖它们。
 
 ## 6. 验证
 

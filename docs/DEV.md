@@ -72,7 +72,7 @@ bash test/run.sh
   - **协作路由/草稿**：`requests.json`、`thread-sessions.json`、`task-proposals.json`、`conventions-proposals.json`；
   - **本机统计**：`usage.json`；
   - **进程内临时态**（不落盘）：`AgentActivity`、权限临时授权、只读窗口；
-  - **DSH / 浏览器侧**：插件配置在 `~/.dsh/profiles/<profile>/cordis.patch.yml`，令牌在 DSH 凭据存储；未读标记、项目折叠/顺序、每 workspace 上次打开的仓库在浏览器 `localStorage`。
+  - **DSH / 浏览器侧**：插件配置在 `~/.dsh/profiles/<profile>/cordis.patch.yml`，令牌在 DSH 凭据存储；未读标记、项目折叠/顺序、每 workspace 上次打开的仓库、上次取到的列表（频道、帖子详情、分支、成员）在浏览器 `localStorage`。
   - **远端共享**：频道、Issue/PR、评论、任务元数据、请求标记和已确认约定在 GitHub / Gitee 仓库里；换设备重连仓库后会回来，个人文件与 UI 状态不会。
 
 ## 4. 代码地图
@@ -111,6 +111,8 @@ bash test/run.sh
 ### test/
 
 `test/load-client.mjs` 用带 `sourceURL` 的 loader 加载 `client.js`；`test/register-dsh-hook.mjs` 解析 `@deepseek-ai/*`；多数测试用一个自带的 React 小替身 + 假 `fetch` + mock HTTP server（见 `test/plugin-entry.test.mjs` 的 `makeCtx()`、`test/chat-panel.test.mjs`）。
+
+`test/load-budget.test.mjs` 是加载预算：每个页面「内容几轮、收尾几轮、上游请求数」的上限，只能降不能升。一轮 = 等 GitHub / Gitee 一次，`/me` 这类 Host 本地就答的接口不算。哪个改动让页面多发请求、或晚一轮才出内容，这里会红；`RELAY_BUDGET_REPORT=1` 打印逐轮的请求链。
 
 ## 5. 协议与数据格式（Host 之间就靠这些说话）
 
