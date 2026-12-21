@@ -43,13 +43,21 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   assert.equal(initialized.result.serverInfo.title, '接力 Relay')
   assert.match(initialized.result.serverInfo.icons?.[0]?.src, /^data:image\/svg\+xml;base64,/)
   const listed = await request('tools/list', {})
-  assert.equal(listed.result.tools.length, 19)
+  assert.equal(listed.result.tools.length, 20)
   assert.equal(listed.result.tools[0].name, 'relay_panel')
   assert.equal(listed.result.tools[0].title, '接力 Relay')
   assert.match(listed.result.tools[0].icons?.[0]?.src, /^data:image\/svg\+xml;base64,/)
   assert.equal(listed.result.tools[0]._meta.ui.resourceUri, 'ui://relay/panel.html')
   assert.deepEqual(listed.result.tools[0]._meta['openai/ui'].entrypoints, [{ type: 'thread' }])
   assert.equal(listed.result.tools[0]._meta['openai/iconStyle'], 'color')
+  const inboxPanel = listed.result.tools.find((tool) => tool.name === 'relay_inbox_panel')
+  assert.ok(inboxPanel)
+  assert.equal(inboxPanel.title, '接力收件箱')
+  assert.match(inboxPanel.icons?.[0]?.src, /^data:image\/svg\+xml;base64,/)
+  assert.equal(inboxPanel._meta.ui.resourceUri, 'ui://relay/inbox.html')
+  assert.deepEqual(inboxPanel._meta['openai/ui'].entrypoints, [{ type: 'global' }])
+  assert.equal(inboxPanel._meta['openai/iconStyle'], 'color')
+  assert.equal(inboxPanel._meta['openai/outputTemplate'], 'ui://relay/inbox.html')
   assert.ok(listed.result.tools.some((tool) => tool.name === 'relay_request'))
   assert.ok(listed.result.tools.some((tool) => tool.name === 'relay_inbox'))
   for (const tool of listed.result.tools) {
@@ -67,10 +75,18 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   assert.match(channelTool.description, /document_propose/)
 
   const resources = await request('resources/list', {})
+  assert.equal(resources.result.resources.length, 2)
   assert.equal(resources.result.resources[0].uri, 'ui://relay/panel.html')
   assert.deepEqual(resources.result.resources[0]._meta['openai/ui'], {
     availableDisplayModes: ['inline', 'fullscreen'],
     preferredDisplayMode: 'fullscreen',
+  })
+  const inboxListed = resources.result.resources.find((resource) => resource.uri === 'ui://relay/inbox.html')
+  assert.ok(inboxListed)
+  assert.equal(inboxListed.title, '接力收件箱')
+  assert.deepEqual(inboxListed._meta['openai/ui'], {
+    availableDisplayModes: ['inline', 'fullscreen'],
+    preferredDisplayMode: 'inline',
   })
   const resource = await request('resources/read', { uri: 'ui://relay/panel.html' })
   assert.match(resource.result.contents[0].text, /relay-shell/)
@@ -88,10 +104,28 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
     availableDisplayModes: ['inline', 'fullscreen'],
     preferredDisplayMode: 'fullscreen',
   })
+  const inboxResource = await request('resources/read', { uri: 'ui://relay/inbox.html' })
+  const inboxHtml = inboxResource.result.contents[0].text
+  assert.match(inboxHtml, /relay-shell/)
+  assert.match(inboxHtml, /window\.relayMcp/)
+  assert.match(inboxHtml, /window\.__RELAY_PANEL_CONFIG__/)
+  assert.match(inboxHtml, /"defaultView":"inbox"/)
+  assert.match(inboxHtml, /"initialTool":"relay_inbox_panel"/)
+  assert.match(inboxHtml, /"autoPollSeconds":20/)
+  assert.match(inboxHtml, /"autoFullscreen":false/)
+  assert.doesNotMatch(inboxHtml, /\/\*__RELAY_PANEL_CSS__\*\/|\/\*__RELAY_PANEL_JS__\*\//)
 
   const panel = await request('tools/call', { name: 'relay_panel', arguments: {} })
   assert.equal(panel.result.structuredContent.repo, '')
   assert.ok(Array.isArray(panel.result.structuredContent.inbox))
+  assert.equal(panel.result._meta['openai/outputTemplate'], 'ui://relay/panel.html')
+  const inboxPanelResult = await request('tools/call', { name: 'relay_inbox_panel', arguments: {} })
+  assert.equal(inboxPanelResult.result._meta['openai/outputTemplate'], 'ui://relay/inbox.html')
+  assert.ok(Array.isArray(inboxPanelResult.result.structuredContent.inbox))
+  assert.ok(Array.isArray(inboxPanelResult.result.structuredContent.followups))
+  assert.ok(Array.isArray(inboxPanelResult.result.structuredContent.tasks))
+  assert.equal(typeof inboxPanelResult.result.structuredContent.polledAt, 'string')
+  assert.equal(typeof inboxPanelResult.result.structuredContent.connectionError, 'string')
 
   await call('relay_memory_write', {
     scope: 'personal', slot: 'collab_rules', content: '公开评论前先给本人看原文。',

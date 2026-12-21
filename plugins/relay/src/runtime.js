@@ -1154,6 +1154,56 @@ export class RelayRuntime {
     }
   }
 
+  async inboxPanelData(args = {}) {
+    await this.init()
+    await this.connect()
+    const status = await this.setup({ action: 'status' })
+    const repos = Array.isArray(status.config.repos) ? status.config.repos : []
+    let repo = ''
+    try {
+      repo = args.repo ? this.resolveRepo(args.repo) : this.resolveRepo('', { optional: true })
+    } catch { repo = repos[0] || status.config.chatRepo || '' }
+    let pollError = ''
+    if (this.service) {
+      const polled = await this.pollInbox().catch((error) => ({ error: String(error?.message || error) }))
+      const error = polled?.error || polled?.github?.error || polled?.gitee?.error || ''
+      if (error) pollError = String(error)
+    }
+    let channels = []
+    let channelError = ''
+    if (repo && this.service) {
+      try {
+        channels = (await this.service.listChannels({ repo })).channels || []
+      } catch (error) {
+        channelError = String(error?.message || error)
+      }
+    }
+    let tasks = []
+    let taskError = ''
+    if (this.service) {
+      try {
+        tasks = await this.tasksFor().list({ repo, project: args.project || '' })
+      } catch (error) {
+        taskError = String(error?.message || error)
+      }
+    }
+    await this.followups.tick().catch(() => {})
+    const followups = (await this.followups.list().catch(() => [])).map(summarizeFollowup)
+    const errors = [...new Set([status.connectionError, pollError, channelError, taskError].filter(Boolean))]
+    return {
+      login: Object.values(this.viewers).map((viewer) => viewer?.login).find(Boolean) || '',
+      repos,
+      chatRepo: status.config.chatRepo || '',
+      repo,
+      channels,
+      inbox: this.inbox.list(),
+      followups,
+      tasks,
+      connectionError: errors.join(' · '),
+      polledAt: new Date().toISOString(),
+    }
+  }
+
   async close() {
     this.inboxClosed = true
     if (this.timer) clearInterval(this.timer)

@@ -1706,6 +1706,15 @@ html[data-relay-can-fullscreen]:not([data-relay-display-mode="fullscreen"]) .rel
   gap: 20px;
 }
 
+.rl-workbench-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .rl-workbench-tabs {
   display: flex;
   align-self: flex-start;
@@ -1713,6 +1722,13 @@ html[data-relay-can-fullscreen]:not([data-relay-display-mode="fullscreen"]) .rel
   padding: 3px;
   border-radius: var(--rl-r-action);
   background: var(--rl-surface);
+}
+
+.rl-page-meta {
+  color: var(--rl-muted);
+  font-size: var(--rl-fs-11-5);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 
 .rl-workbench-tab {

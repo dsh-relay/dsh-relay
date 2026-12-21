@@ -324,7 +324,7 @@ async function inspectMcp(pluginDir, version) {
 
     const listed = await request('tools/list')
     const tools = listed?.tools || []
-    check(tools.length === 19, `expected 19 MCP tools, found ${tools.length}`)
+    check(tools.length === 20, `expected 20 MCP tools, found ${tools.length}`)
     check(new Set(tools.map((tool) => tool.name)).size === tools.length, 'MCP tool names must be unique')
     for (const tool of tools) {
       for (const key of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) {
@@ -341,23 +341,47 @@ async function inspectMcp(pluginDir, version) {
     const panelEntrypoints = panel?._meta?.['openai/ui']?.entrypoints
     check(Array.isArray(panelEntrypoints) && panelEntrypoints.length === 1 && panelEntrypoints[0]?.type === 'thread', 'relay_panel must register one thread side-panel entrypoint')
     check(panel?._meta?.['openai/iconStyle'] === 'color', 'relay_panel must request a color icon')
+    const inboxPanel = byName.get('relay_inbox_panel')
+    check(inboxPanel?._meta?.ui?.resourceUri === 'ui://relay/inbox.html', 'relay_inbox_panel must link ui://relay/inbox.html')
+    check(inboxPanel?.title === '接力收件箱', 'relay_inbox_panel title must be 接力收件箱')
+    check(inboxPanel?.icons?.[0]?.src?.startsWith('data:image/svg+xml'), 'relay_inbox_panel must include the Relay SVG icon')
+    const inboxEntrypoints = inboxPanel?._meta?.['openai/ui']?.entrypoints
+    check(Array.isArray(inboxEntrypoints) && inboxEntrypoints.length === 1 && inboxEntrypoints[0]?.type === 'global', 'relay_inbox_panel must register one global entrypoint')
+    check(inboxPanel?._meta?.['openai/iconStyle'] === 'color', 'relay_inbox_panel must request a color icon')
+    check(inboxPanel?._meta?.['openai/outputTemplate'] === 'ui://relay/inbox.html', 'relay_inbox_panel must use the inbox output template')
     check(byName.get('relay_list')?.annotations?.readOnlyHint === true, 'relay_list must be readOnlyHint: true')
     check(byName.get('relay_reply')?.annotations?.readOnlyHint === false, 'relay_reply must be readOnlyHint: false')
     check(byName.get('relay_pull')?.annotations?.destructiveHint === true, 'relay_pull must be destructiveHint: true')
     check(byName.get('relay_memory_read')?.annotations?.openWorldHint === false, 'relay_memory_read must be openWorldHint: false')
 
     const resources = await request('resources/list')
-    const resource = resources?.resources?.[0]
-    check(resources?.resources?.length === 1, 'expected exactly one MCP App resource')
+    check(resources?.resources?.length === 2, `expected 2 MCP App resources, found ${resources?.resources?.length ?? 0}`)
+    const resource = resources?.resources?.find((item) => item.uri === 'ui://relay/panel.html')
     check(resource?.uri === 'ui://relay/panel.html', 'MCP App resource URI must be ui://relay/panel.html')
     check(resource?.mimeType === 'text/html;profile=mcp-app', 'MCP App resource MIME type is wrong')
     check(resource?._meta?.['openai/ui']?.preferredDisplayMode === 'fullscreen', 'MCP App resource must prefer fullscreen')
+    const inboxListed = resources?.resources?.find((item) => item.uri === 'ui://relay/inbox.html')
+    check(inboxListed?.uri === 'ui://relay/inbox.html', 'inbox MCP App resource URI must be ui://relay/inbox.html')
+    check(inboxListed?.title === '接力收件箱', 'inbox MCP App resource title must be 接力收件箱')
+    check(inboxListed?._meta?.['openai/ui']?.preferredDisplayMode === 'inline', 'inbox MCP App resource must stay inline in the global page')
 
     const read = await request('resources/read', { uri: 'ui://relay/panel.html' })
     const html = read?.contents?.[0]?.text || ''
     check(html.includes('Quiet Rail') && html.includes('rl-sidebar-brandline'), 'panel HTML is missing the Quiet Rail stylesheet or layout')
     check(html.includes('window.relayMcp') && html.includes('relay-shell'), 'panel HTML is missing the MCP Apps bridge')
     check(!html.includes('/*__RELAY_PANEL_CSS__*/') && !html.includes('/*__RELAY_PANEL_JS__*/'), 'panel HTML still has unreplaced template placeholders')
+    const inboxRead = await request('resources/read', { uri: 'ui://relay/inbox.html' })
+    const inboxHtml = inboxRead?.contents?.[0]?.text || ''
+    check(inboxHtml.includes('window.__RELAY_PANEL_CONFIG__') && inboxHtml.includes('"defaultView":"inbox"'), 'inbox HTML must default to the inbox view')
+    check(inboxHtml.includes('"initialTool":"relay_inbox_panel"') && inboxHtml.includes('"autoPollSeconds":20'), 'inbox HTML must load relay_inbox_panel and poll while open')
+    check(inboxHtml.includes('window.relayMcp') && inboxHtml.includes('relay-shell'), 'inbox HTML is missing the MCP Apps bridge')
+    check(!inboxHtml.includes('/*__RELAY_PANEL_CSS__*/') && !inboxHtml.includes('/*__RELAY_PANEL_JS__*/'), 'inbox HTML still has unreplaced template placeholders')
+
+    const inboxCall = await request('tools/call', { name: 'relay_inbox_panel', arguments: {} })
+    check(inboxCall?._meta?.['openai/outputTemplate'] === 'ui://relay/inbox.html', 'relay_inbox_panel call must return the inbox output template')
+    const inboxData = inboxCall?.structuredContent
+    check(Boolean(inboxData && Array.isArray(inboxData.inbox) && Array.isArray(inboxData.followups) && Array.isArray(inboxData.tasks)), 'relay_inbox_panel must return inbox, followups and tasks arrays')
+    check(typeof inboxData?.polledAt === 'string', 'relay_inbox_panel must report polledAt')
 
     const status = await request('tools/call', { name: 'relay_setup', arguments: { action: 'status' } })
     const text = status?.content?.[0]?.text || ''

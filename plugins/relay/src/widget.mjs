@@ -5,7 +5,23 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
 export const PANEL_URI = 'ui://relay/panel.html'
+export const INBOX_URI = 'ui://relay/inbox.html'
 export const PANEL_MIME = 'text/html;profile=mcp-app'
+
+const PANEL_CONFIG = {
+  defaultView: 'channels',
+  initialTool: 'relay_panel',
+  autoPollSeconds: 0,
+  autoFullscreen: true,
+  globalPage: false,
+}
+const INBOX_CONFIG = {
+  defaultView: 'inbox',
+  initialTool: 'relay_inbox_panel',
+  autoPollSeconds: 20,
+  autoFullscreen: false,
+  globalPage: true,
+}
 
 let cachedBundle = ''
 
@@ -34,12 +50,13 @@ function browserBundle() {
   return cachedBundle
 }
 
-function bridge() {
+function bridge({ autoFullscreen = true } = {}) {
   return `(() => {
   'use strict';
   const apps = globalThis.__RELAY_MCP_APPS__;
   if (!apps || typeof apps.App !== 'function') return;
   const api = window.relayMcp = window.relayMcp || {};
+  const autoFullscreen = ${autoFullscreen ? 'true' : 'false'};
   let app;
 
   function syncHostDisplay(context) {
@@ -104,7 +121,7 @@ function bridge() {
 
   try {
     app = new apps.App(
-      { name: 'relay-panel', version: '0.1.6' },
+      { name: 'relay-panel', version: '0.1.7' },
       { availableDisplayModes: ['inline', 'fullscreen'] },
       { autoResize: true },
     );
@@ -116,7 +133,7 @@ function bridge() {
         applyContext(app.getHostContext?.());
         const context = app.getHostContext?.() || {};
         const modes = Array.isArray(context.availableDisplayModes) ? context.availableDisplayModes : [];
-        if (context.displayMode !== 'fullscreen' && (modes.length === 0 || modes.includes('fullscreen'))) {
+        if (autoFullscreen && context.displayMode !== 'fullscreen' && (modes.length === 0 || modes.includes('fullscreen'))) {
           app.requestDisplayMode({ mode: 'fullscreen' }).catch(() => {});
         }
         notifyResize();
@@ -131,22 +148,34 @@ function bridge() {
 })();`
 }
 
-export function panelHtml() {
+function safeConfig(config) {
+  return JSON.stringify(config)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029')
+}
+
+export function panelHtml(config = PANEL_CONFIG) {
   const html = readFileSync(join(root, 'src', 'widget', 'panel.html'), 'utf8')
   const css = readFileSync(join(root, 'assets', 'panel.css'), 'utf8')
   const js = readFileSync(join(root, 'src', 'widget', 'panel.js'), 'utf8')
+  const configTag = `<script id="relayPanelConfig">window.__RELAY_PANEL_CONFIG__=${safeConfig(config)};</script>`
   const bridgeTag = [
     '<script id="relayMcpAppsBundle">',
     escapeInlineScript(browserBundle()),
     '</script>',
     '<script id="relayMcpHostBridge">',
-    escapeInlineScript(bridge()),
+    escapeInlineScript(bridge({ autoFullscreen: config.autoFullscreen !== false })),
     '</script>',
   ].join('\n')
   return html
     .replace('/*__RELAY_PANEL_CSS__*/', () => css)
     .replace('/*__RELAY_PANEL_JS__*/', () => js)
-    .replace('</head>', () => `${bridgeTag}\n</head>`)
+    .replace('</head>', () => `${configTag}\n${bridgeTag}\n</head>`)
+}
+
+export function inboxHtml() {
+  return panelHtml(INBOX_CONFIG)
 }
 
 export function panelResource() {
@@ -164,6 +193,27 @@ export function panelResource() {
         preferredDisplayMode: 'fullscreen',
       },
       'openai/widgetDescription': '接力 Relay 的频道、频道文档、收件箱、我的跟进和共享任务面板。',
+      'openai/widgetPrefersBorder': false,
+      'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
+    },
+  }
+}
+
+export function inboxResource() {
+  return {
+    uri: INBOX_URI,
+    mimeType: PANEL_MIME,
+    text: inboxHtml(),
+    _meta: {
+      ui: {
+        prefersBorder: false,
+        csp: { connectDomains: [], resourceDomains: [] },
+      },
+      'openai/ui': {
+        availableDisplayModes: ['inline', 'fullscreen'],
+        preferredDisplayMode: 'inline',
+      },
+      'openai/widgetDescription': '接力收件箱：需要你处理的通知、我的跟进和共享任务。页面打开期间自动检查新通知。',
       'openai/widgetPrefersBorder': false,
       'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
     },

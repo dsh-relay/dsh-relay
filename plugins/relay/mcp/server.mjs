@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { RelayRuntime } from '../src/runtime.js'
-import { PANEL_MIME, PANEL_URI, panelResource } from '../src/widget.mjs'
+import { INBOX_URI, PANEL_MIME, PANEL_URI, inboxResource, panelResource } from '../src/widget.mjs'
 
 const SERVER_NAME = 'relay'
-const SERVER_VERSION = '0.1.6'
+const SERVER_VERSION = '0.1.7'
 const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const RELAY_ICONS = [{
   src: `data:image/svg+xml;base64,${readFileSync(join(PLUGIN_ROOT, 'assets', 'icon.svg')).toString('base64')}`,
@@ -46,6 +46,30 @@ const TOOLS = [
       'openai/toolInvocation/invoked': '接力已打开',
     },
     run: (args) => runtime.panelData(args),
+  },
+  {
+    name: 'relay_inbox_panel',
+    title: '接力收件箱',
+    description: 'Open the Relay inbox as a standalone Codex destination: notifications waiting for you, personal follow-ups and shared tasks. Opening the page checks GitHub / Gitee notifications and refreshes counts; the page rechecks while visible.',
+    icons: RELAY_ICONS,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true, idempotentHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: 'Optional repository whose channels and tasks to show.' },
+      },
+      additionalProperties: false,
+    },
+    _meta: {
+      ui: { resourceUri: INBOX_URI, visibility: ['model', 'app'] },
+      'openai/ui': { entrypoints: [{ type: 'global' }] },
+      'openai/iconStyle': 'color',
+      'openai/outputTemplate': INBOX_URI,
+      'openai/widgetAccessible': true,
+      'openai/toolInvocation/invoking': '打开收件箱…',
+      'openai/toolInvocation/invoked': '收件箱已打开',
+    },
+    run: (args) => runtime.inboxPanelData(args),
   },
   {
     name: 'relay_setup',
@@ -432,25 +456,29 @@ async function handleRequest(request) {
     return
   }
   if (method === 'resources/list') {
-    const resource = panelResource()
+    const resources = [
+      { resource: panelResource(), name: 'relay-panel', title: '接力 Relay 面板' },
+      { resource: inboxResource(), name: 'relay-inbox', title: '接力收件箱' },
+    ]
     sendResult(id, {
-      resources: [{
+      resources: resources.map(({ resource, name, title }) => ({
         uri: resource.uri,
-        name: 'relay-panel',
-        title: '接力 Relay 面板',
+        name,
+        title,
         description: resource._meta['openai/widgetDescription'],
         mimeType: PANEL_MIME,
         _meta: resource._meta,
-      }],
+      })),
     })
     return
   }
   if (method === 'resources/read') {
-    if (params.uri !== PANEL_URI) {
+    const resource = [panelResource(), inboxResource()].find((item) => item.uri === params.uri)
+    if (!resource) {
       sendError(id, -32602, `Unknown resource: ${params.uri}`)
       return
     }
-    sendResult(id, { contents: [panelResource()] })
+    sendResult(id, { contents: [resource] })
     return
   }
   if (method === 'tools/call') {
@@ -461,11 +489,14 @@ async function handleRequest(request) {
     }
     try {
       const value = await tool.run(params.arguments || {})
-      if (tool.name === 'relay_panel') {
+      const template = tool.name === 'relay_panel'
+        ? PANEL_URI
+        : (tool.name === 'relay_inbox_panel' ? INBOX_URI : '')
+      if (template) {
         sendResult(id, {
           content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
           structuredContent: value,
-          _meta: { 'openai/outputTemplate': PANEL_URI },
+          _meta: { 'openai/outputTemplate': template },
         })
       } else {
         sendResult(id, textResult(value))

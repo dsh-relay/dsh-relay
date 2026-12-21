@@ -1,9 +1,17 @@
 (function () {
   'use strict';
 
+  const panelConfig = window.__RELAY_PANEL_CONFIG__ && typeof window.__RELAY_PANEL_CONFIG__ === 'object'
+    ? window.__RELAY_PANEL_CONFIG__
+    : {};
+  const DEFAULT_VIEW = ['channels', 'inbox', 'followups', 'tasks'].includes(panelConfig.defaultView) ? panelConfig.defaultView : 'channels';
+  const INITIAL_TOOL = typeof panelConfig.initialTool === 'string' && panelConfig.initialTool ? panelConfig.initialTool : 'relay_panel';
+  const AUTO_POLL_SECONDS = Number(panelConfig.autoPollSeconds) > 0 ? Number(panelConfig.autoPollSeconds) : 0;
+  const GLOBAL_PAGE = panelConfig.globalPage === true;
+
   const root = document.getElementById('relay-app');
   const state = {
-    view: 'channels',
+    view: DEFAULT_VIEW,
     data: null,
     repo: '',
     channels: [],
@@ -11,6 +19,7 @@
     inbox: [],
     followups: [],
     tasks: [],
+    polledAt: '',
     busy: false,
     error: '',
     notice: '',
@@ -383,7 +392,7 @@
   async function loadInbox(poll, current) {
     const result = await call('relay_inbox', { action: poll ? 'poll' : 'list' });
     if (current && !current()) return;
-    setState({ inbox: result.items || [] });
+    setState({ inbox: result.items || [], ...(poll ? { polledAt: new Date().toISOString() } : {}) });
   }
 
   async function loadFollowups(current) {
@@ -408,7 +417,7 @@
     }
     if (state.view === view) return;
     setState({ view, thread: null, error: '', notice: '', flash: '', ...(view === 'tasks' ? { tasks: [] } : {}) });
-    if (view === 'inbox') run((current) => loadInbox(false, current), '加载收件箱…', { replace: true });
+    if (view === 'inbox') run((current) => loadInbox(AUTO_POLL_SECONDS > 0, current), '加载收件箱…', { replace: true });
     if (view === 'followups') run((current) => loadFollowups(current), '加载跟进…', { replace: true });
     if (view === 'tasks') run((current) => loadTasks(current), '加载任务…', { replace: true });
   }
@@ -539,7 +548,7 @@
         <div class="rl-sidebar-brandline">
           <span class="rl-team-mark" aria-hidden="true">${relayMark(22)}</span>
           <span class="rl-sidebar-wordmark">接力</span>
-          <button class="rl-sidebar-partner relay-open-side" id="relay-open-side" type="button" title="在侧栏打开接力面板">在侧栏打开</button>
+          ${GLOBAL_PAGE ? '' : `<button class="rl-sidebar-partner relay-open-side" id="relay-open-side" type="button" title="在侧栏打开接力面板">在侧栏打开</button>`}
         </div>
         ${notice ? `<div class="rl-notice-sidebar">${notice}</div>` : ''}
         <nav class="rl-sidebar-nav" aria-label="收件箱与跟进">
@@ -910,6 +919,11 @@
 
   function inboxBodyHtml() {
     const items = state.inbox || [];
+    const emptyHint = state.data?.connectionError
+      ? '先按上方提示处理连接问题，再检查新通知。'
+      : (AUTO_POLL_SECONDS > 0
+        ? `页面打开期间每 ${AUTO_POLL_SECONDS} 秒自动检查一次；有新通知会出现在这里。`
+        : '点「检查新通知」现场拉一次 GitHub 通知。');
     return `<section class="rl-inbox-section">
       <div class="rl-section-head">
         <span class="rl-section-title">需要你处理 · ${items.length}</span>
@@ -917,7 +931,7 @@
       </div>
       ${items.length
         ? `<div class="rl-inbox-list">${items.map(inboxRowHtml).join('')}</div>`
-        : `<div class="rl-empty"><span class="rl-empty-title">现在没有需要你处理的事。</span><span class="rl-empty-hint">点「检查新通知」现场拉一次 GitHub 通知。</span></div>`}
+        : `<div class="rl-empty"><span class="rl-empty-title">${state.data?.connectionError ? '还没连上接力。' : '现在没有需要你处理的事。'}</span><span class="rl-empty-hint">${escapeHtml(emptyHint)}</span></div>`}
     </section>`;
   }
 
@@ -1043,6 +1057,9 @@
     const badge = currentCount
       ? `<span class="rl-inbox-badge" aria-label="${currentCount} 条待处理">${currentCount > 99 ? '99+' : currentCount}</span>`
       : '';
+    const pollNote = AUTO_POLL_SECONDS > 0
+      ? `本页打开时每 ${AUTO_POLL_SECONDS} 秒自动检查新通知${state.polledAt ? ` · 上次 ${clockTime(state.polledAt)}` : ''}`
+      : '';
     let body = '';
     if (state.view === 'inbox') body = inboxBodyHtml();
     else if (state.view === 'followups') body = followupsBodyHtml();
@@ -1058,8 +1075,11 @@
         </div>
       </div>
       <div class="rl-inbox-body">
-        <div class="rl-workbench-tabs" role="tablist" aria-label="跟进视图">
-          ${tabs.map(([key, label, tabCount]) => `<button class="rl-workbench-tab ${state.view === key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${state.view === key ? 'true' : 'false'}" data-view="${key}">${label}${tabCount ? `<span class="rl-tab-count">${tabCount > 99 ? '99+' : tabCount}</span>` : ''}</button>`).join('')}
+        <div class="rl-workbench-head">
+          <div class="rl-workbench-tabs" role="tablist" aria-label="跟进视图">
+            ${tabs.map(([key, label, tabCount]) => `<button class="rl-workbench-tab ${state.view === key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${state.view === key ? 'true' : 'false'}" data-view="${key}">${label}${tabCount ? `<span class="rl-tab-count">${tabCount > 99 ? '99+' : tabCount}</span>` : ''}</button>`).join('')}
+          </div>
+          ${pollNote ? `<span class="rl-page-meta">${escapeHtml(pollNote)}</span>` : ''}
         </div>
         ${body}
       </div>
@@ -1115,7 +1135,7 @@
 
   /* ---- events ---- */
   function refreshCurrentPage() {
-    if (state.view === 'inbox') run((current) => loadInbox(false, current), '刷新收件箱…');
+    if (state.view === 'inbox') run((current) => loadInbox(AUTO_POLL_SECONDS > 0, current), '刷新收件箱…');
     else if (state.view === 'followups') run((current) => loadFollowups(current), '刷新跟进…');
     else if (state.view === 'tasks') run((current) => loadTasks(current), '刷新任务…');
   }
@@ -1252,7 +1272,7 @@
     });
     root.querySelector('#relay-retry')?.addEventListener('click', () => {
       run(async () => {
-        const payload = await call('relay_panel', state.repo ? { repo: state.repo } : {});
+        const payload = await call(INITIAL_TOOL, state.repo ? { repo: state.repo } : {});
         await boot(payload);
       }, '重新打开接力…');
     });
@@ -1409,12 +1429,24 @@
 
   /* ---- boot + host bridge compatibility ---- */
   let booted = false;
+  let autoPollTimer = null;
+  let autoPollInFlight = false;
+  let lastAutoPollAt = 0;
 
   function isPanelPayload(payload) {
     if (!payload || typeof payload !== 'object') return false;
     if (payload.error) return true;
     return ['login', 'repos', 'chatRepo', 'repo', 'channels', 'inbox', 'followups']
       .some((key) => key in payload);
+  }
+
+  function snapshotIdentity(payload, previous = {}) {
+    const data = {};
+    for (const key of ['login', 'repos', 'chatRepo', 'repo']) {
+      data[key] = payload[key] !== undefined ? payload[key] : previous[key];
+    }
+    data.connectionError = payload.connectionError ? String(payload.connectionError) : '';
+    return data;
   }
 
   async function boot(payload) {
@@ -1426,15 +1458,67 @@
       render();
       return;
     }
-    state.data = payload;
+    state.data = snapshotIdentity(payload);
     state.repo = payload.repo || payload.repos?.[0] || payload.chatRepo || '';
     state.inbox = payload.inbox || [];
     state.followups = payload.followups || [];
     state.channels = payload.channels || [];
-    state.tasks = [];
+    state.tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+    state.polledAt = payload.polledAt || '';
     state.busy = false;
     state.error = payload.connectionError ? String(payload.connectionError) : '';
+    lastAutoPollAt = Date.now();
     render();
+    startAutoPoll();
+  }
+
+  function applySnapshot(payload) {
+    if (!isPanelPayload(payload) || payload.error) return;
+    const previousConnectionError = state.data?.connectionError || '';
+    const identity = snapshotIdentity(payload, state.data || {});
+    const patch = {
+      data: identity,
+      inbox: Array.isArray(payload.inbox) ? payload.inbox : state.inbox,
+      followups: Array.isArray(payload.followups) ? payload.followups : state.followups,
+      channels: Array.isArray(payload.channels) ? payload.channels : state.channels,
+      tasks: Array.isArray(payload.tasks) ? payload.tasks : state.tasks,
+      polledAt: payload.polledAt || state.polledAt,
+    };
+    if (identity.connectionError) patch.error = identity.connectionError;
+    else if (state.error && state.error === previousConnectionError) patch.error = '';
+    setState(patch);
+  }
+
+  function autoPollActive() {
+    return AUTO_POLL_SECONDS > 0 && booted && ['inbox', 'followups', 'tasks'].includes(state.view);
+  }
+
+  async function autoPollTick() {
+    if (!autoPollActive() || autoPollInFlight || !window.relayMcp) return;
+    if (document.visibilityState === 'hidden' || state.busy) return;
+    if (Date.now() - lastAutoPollAt < 4000) return;
+    const seq = runSeq;
+    autoPollInFlight = true;
+    lastAutoPollAt = Date.now();
+    try {
+      await window.relayMcp.ready;
+      const payload = await call(INITIAL_TOOL, state.repo ? { repo: state.repo } : {});
+      if (seq !== runSeq || state.busy || !autoPollActive()) return;
+      applySnapshot(payload);
+    } catch (_) {
+      // Background refresh stays quiet; manual buttons report errors.
+    } finally {
+      autoPollInFlight = false;
+    }
+  }
+
+  function startAutoPoll() {
+    if (AUTO_POLL_SECONDS <= 0 || autoPollTimer) return;
+    autoPollTimer = setInterval(() => { void autoPollTick(); }, AUTO_POLL_SECONDS * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden') void autoPollTick();
+    });
+    window.addEventListener('focus', () => { void autoPollTick(); });
   }
 
   async function initialLoad() {
@@ -1451,11 +1535,11 @@
     if (!hasBridgeRequest && context.displayMode !== 'fullscreen' && (modes.length === 0 || modes.includes('fullscreen'))) {
       requestDisplayMode('fullscreen').catch(() => {});
     }
-    if (!booted) setState({ busy: true, notice: '正在打开接力…' });
+    if (!booted) setState({ busy: true, notice: GLOBAL_PAGE ? '正在检查新通知…' : '正在打开接力…' });
     await new Promise((resolve) => setTimeout(resolve, 180));
     if (booted) return;
     try {
-      const payload = await call('relay_panel', state.repo ? { repo: state.repo } : {});
+      const payload = await call(INITIAL_TOOL, state.repo ? { repo: state.repo } : {});
       if (!booted) await boot(payload);
     } catch (error) {
       if (!booted) setState({ busy: false, notice: '', error: String(error?.message || error) });
@@ -1463,7 +1547,9 @@
   }
 
   window.addEventListener('relay:payload', (event) => {
-    void boot(event.detail || {});
+    const payload = event.detail || {};
+    if (booted) applySnapshot(payload);
+    else void boot(payload);
   });
 
   window.relayMcp?.app?.addEventListener?.('hostcontextchanged', syncDisplayMode);

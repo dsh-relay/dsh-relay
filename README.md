@@ -1,6 +1,6 @@
 # dsh-relay · Codex 插件市场
 
-[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`。频道、频道文档、收件箱、跟进和共享任务都在侧栏里；频道文档和建议与最新 `dsh-relay` 读写同一套仓库数据。
+[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`。Codex 左侧栏的「接力收件箱」直接看通知、跟进和共享任务；频道、频道文档和线程在右侧 Relay 面板里。频道文档和建议与最新 `dsh-relay` 读写同一套仓库数据。
 
 ![接力 Relay 的频道和线程](./docs/screenshots/channels.png)
 
@@ -27,9 +27,9 @@ codex plugin marketplace add /path/to/codex-plugins
 codex plugin add relay@dsh-relay
 ```
 
-装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.6`。要新开会话，工具、技能和面板才会加载。
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.7`。要新开会话，工具、技能和面板才会加载。
 
-打开面板：点 Codex 对话区域右上角的 **Toggle side panel**（两个小圆圈和两条短横线），再点右侧面板顶部的 **+**，选「接力 Relay」。也可以在任意新会话说“打开接力面板”。「收件箱」和「跟进」在 Relay 面板内部的左上角，不在 Codex 左侧栏；左侧 **Plugins** 只是安装管理页。
+看收到消息：Codex 左侧栏点 **More → Customize sidebar**，固定「接力收件箱」，以后直接点它；页面打开时会立刻检查一次通知，之后每 20 秒自动检查。看频道和线程：点 Codex 对话区域右上角的 **Toggle side panel**（两个小圆圈和两条短横线），再点右侧面板顶部的 **+**，选「接力 Relay」。也可以在任意新会话说“打开接力收件箱”或“打开接力面板”。左侧 **Plugins** 只是安装管理页。
 
 不要加 `--sparse .agents/plugins`：插件源码在 `plugins/relay/`，只检出 `.agents/plugins` 会让安装找不到插件目录；整个仓库不到 2 MB。
 
@@ -43,7 +43,7 @@ codex plugin add relay@dsh-relay
 
 ## 首次设置
 
-安装后，`relay-setup` 技能会调用 `relay_setup action=status`，看账号、凭据来源和已配置仓库；没有 `repos` 时问你要接入哪些仓库，写入配置后打开 `relay_panel`。
+安装后，`relay-setup` 技能会调用 `relay_setup action=status`，看账号、凭据来源和已配置仓库；没有 `repos` 时问你要接入哪些仓库，写入配置后打开 `relay_inbox_panel`（想看频道时再打开 `relay_panel`）。
 
 也可以手动配置：
 
@@ -63,7 +63,9 @@ codex plugin add relay@dsh-relay
 
 ## 面板
 
-右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。面板在当前会话的 side panel 打开，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「收件箱」「跟进」和频道树，右侧是频道文档、线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
+**全局收件箱**：Codex 左侧栏的「接力收件箱」（没看到就先点 **More → Customize sidebar** 固定），或说“打开接力收件箱”，由 `relay_inbox_panel` 注册为 `global` 入口。它不依赖当前会话，也不用先开右侧面板；打开后默认落在「收件箱」，同一页可切到「跟进」「任务」和频道树。页面打开时立刻拉一次通知，之后每 20 秒自动检查，显示真实待处理数量；页面没打开或 Codex 关闭时不会后台轮询，Codex 左侧栏图标本身也不显示真实未读数。
+
+**右侧面板**：右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。面板在当前会话的 side panel 打开，默认是频道列表，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「收件箱」「跟进」和频道树，右侧是频道文档、线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
 
 ![跟进和审批预览](./docs/screenshots/followups.png)
 
@@ -76,6 +78,12 @@ codex plugin add relay@dsh-relay
 ![窄栏下的收件箱](./docs/screenshots/narrow.png)
 
 ![窄栏下的频道文档修改](./docs/screenshots/narrow-channel.png)
+
+## 0.1.7 更新
+
+- 新增全局入口 `relay_inbox_panel`（`global` entrypoint）：在 Codex 左侧栏固定「接力收件箱」后，不用先打开右侧 Relay，直接看通知、跟进和共享任务。
+- 全局收件箱打开时立刻拉一次 GitHub / Gitee 通知，之后每 20 秒自动检查；页面切到后台暂停，回来立即检查。
+- 页面内显示真实待处理数量。Codex 左侧栏图标本身不显示动态未读数；Codex 关闭时不能在后台检查。
 
 ## 0.1.6 更新
 

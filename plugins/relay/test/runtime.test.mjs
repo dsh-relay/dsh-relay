@@ -193,6 +193,53 @@ test('inbox parks polled notifications and accepts one without auto-reading ever
   assert.equal(runtime.inbox.size, 0)
 })
 
+test('inbox panel data polls notifications and returns follow-ups and tasks', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  mock.state.notifications.push({
+    id: 'n1',
+    reason: 'mention',
+    updated_at: '2026-12-21T12:00:00Z',
+    repository: { full_name: 'acme/demo' },
+    subject: { title: '#后端', url: 'https://api.github.com/repos/acme/demo/issues/1', type: 'Issue' },
+  })
+  const future = new Date(Date.now() + 3600_000).toISOString()
+  await runtime.followup({ action: 'add', kind: 'remind', title: '看收件箱', at: future })
+  await runtime.task({ action: 'create', repo: 'acme/demo', title: '接通登录接口', owner: 'alice' })
+
+  const first = await runtime.inboxPanelData({})
+  assert.equal(first.repo, 'acme/demo')
+  assert.equal(first.login, 'alice')
+  assert.equal(first.connectionError, '')
+  assert.ok(Date.parse(first.polledAt))
+  assert.equal(first.inbox.length, 1)
+  assert.equal(first.inbox[0].reason, 'mention')
+  assert.equal(first.followups.length, 1)
+  assert.equal(first.followups[0].title, '看收件箱')
+  assert.equal(first.tasks.length, 1)
+  assert.equal(first.tasks[0].title, '接通登录接口')
+
+  mock.state.notifications.push({
+    id: 'n2',
+    reason: 'review_requested',
+    updated_at: '2026-12-21T12:05:00Z',
+    repository: { full_name: 'acme/demo' },
+    subject: { title: '登录页', url: 'https://api.github.com/repos/acme/demo/pulls/4', type: 'PullRequest' },
+  })
+  const second = await runtime.inboxPanelData({ repo: 'acme/demo' })
+  assert.equal(second.inbox.length, 2)
+  assert.equal(second.tasks.length, 1)
+})
+
+test('inbox panel opens offline with an empty inbox and a connection error', async (t) => {
+  const { runtime } = await fixture(t)
+  const panel = await runtime.inboxPanelData()
+  assert.equal(panel.repo, '')
+  assert.deepEqual(panel.inbox, [])
+  assert.deepEqual(panel.followups, [])
+  assert.deepEqual(panel.tasks, [])
+  assert.match(panel.connectionError, /credentials/i)
+})
+
 test('channel documents read legacy channels, propose comments and merge only after confirmation', async (t) => {
   const { runtime, mock } = await fixture(t, true)
   const legacy = await runtime.readThread({ number: '1' })
