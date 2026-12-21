@@ -729,8 +729,20 @@ window.__ModuleLoader__.load({
       "收起历史": "Hide history",
       "版本历史": "Version history",
       "还没有文档内容": "No document yet",
-      "让 Agent 结合当前项目和这段对话，起草第一版。": "Have the Agent draft a first version from this project and conversation.",
+      "让 Agent 在新对话里读完项目，直接写回第一版。": "Have the Agent read the project in a new conversation and write v1 straight back.",
       "让 Agent 起草首版": "Draft v1 with Agent",
+      "正在打开新对话…": "Opening a new conversation…",
+      "Agent 正在起草…": "Agent is drafting…",
+      "当前 DSH 对话不可用": "DSH conversation navigation is unavailable",
+      "已由新对话写回第 {revision} 版": "Written back as version {revision} from the new conversation",
+      "查看对话": "View conversation",
+      "没有写回：{error}": "Not written back: {error}",
+      "Agent 已结束": "The Agent finished",
+      "无法开始起草": "Could not start drafting",
+      "无法读取起草进度：": "Could not read drafting progress: ",
+      "起草任务创建失败": "Could not create the drafting job",
+      "这个项目文档已有一次起草在进行": "A draft is already running for this project document",
+      "添加到对话": "Add to chat",
       "已选中的文字": "Selected text",
       "已选 {count} 字": "{count} characters selected",
       "只带入前 4000 字": "Only the first 4,000 characters are included",
@@ -1110,19 +1122,6 @@ window.__ModuleLoader__.load({
       } catch { return false }
     }
 
-    function insertDocumentDraftRequest(actions, repo, number, meta = {}) {
-      const target = documentRequestTarget(repo, number, meta)
-      if (!actions || typeof actions.captureInsertion !== 'function' || typeof actions.insertText !== 'function' || !target) return false
-      const { ref, revision, hash } = target
-      const prompt = activeLang() === 'en'
-        ? `Use relay_document to read the project document at ${ref} (revision ${revision}, baseHash ${hash}).\nRead the full document and the current DSH project, then use this conversation to help me draft its first version. Check the draft with me before writing back. After I confirm, use relay_document update with baseRevision and baseHash; do not overwrite on conflict.`
-        : `请用 relay_document 读取 ${ref} 的项目文档（第 ${revision} 版，baseHash：${hash}）。\n先读完整文档和当前 DSH 项目，再结合这段对话帮我起草第一版；写回前先和我确认。确认后请用 relay_document update 写回，并带上 baseRevision 和 baseHash，冲突时不要覆盖。`
-      try {
-        const span = actions.captureInsertion()
-        return actions.insertText((span.start > 0 ? '\n' : '') + prompt, span)
-      } catch { return false }
-    }
-
     /**
      * Pinned-channel list toggle. Pure: takes the current list and a key,
      * returns the next list. Keys are `owner/repo#number`, scoped per repo so
@@ -1391,6 +1390,161 @@ window.__ModuleLoader__.load({
         throw err
       }
       return data
+    }
+
+    /**
+     * One-click project-document drafting lives outside the document view: the
+     * click opens a new conversation (which unmounts the old sidebar pane), so
+     * only the plugin-level controller can follow the job and bring the user
+     * back to the same document when it finishes.
+     */
+    function createDocumentDraftController({ ctx, api: callApi, jumpTo, openRelayView, storage, pollMs = 600 } = {}) {
+      const uiWorkspace = ctx?.uiWorkspace || ctx?.get?.('uiWorkspace')
+      const ls = storage !== undefined ? storage : (typeof localStorage !== 'undefined' ? localStorage : null)
+      const STORE_KEY = 'dsh-relay/document-drafts'
+      const active = new Map()
+      const results = new Map()
+      const listeners = new Map()
+      const timers = new Map()
+      const failures = new Map()
+      const starting = new Set()
+      let disposed = false
+      const keyOf = (repo, number) => String(repo ?? '').toLowerCase() + '#' + String(number ?? '')
+      const later = (fn, delay) => typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(fn)
+        : setTimeout(fn, delay)
+      const persist = () => {
+        if (!ls) return
+        try { ls.setItem(STORE_KEY, JSON.stringify([...active.values()])) } catch { /* private mode / quota */ }
+      }
+      const current = (repo, number) => {
+        const key = keyOf(repo, number)
+        for (const job of active.values()) {
+          if (keyOf(job.repo, job.number) === key) return { ...job }
+        }
+        const result = results.get(key)
+        return result ? { ...result } : null
+      }
+      const emit = (repo, number) => {
+        const value = current(repo, number)
+        for (const fn of [...(listeners.get(keyOf(repo, number)) || [])]) {
+          try { fn(value) } catch { /* a listener must not stop the job */ }
+        }
+      }
+      const schedule = (jobId, delay = pollMs) => {
+        if (disposed) return
+        const timer = setTimeout(async () => {
+          timers.delete(jobId)
+          if (disposed || !active.has(jobId)) return
+          const job = active.get(jobId)
+          try {
+            const status = await callApi('/project/document/draft/status?jobId=' + encodeURIComponent(jobId))
+            if (disposed || !active.has(jobId)) return
+            if (!status || typeof status !== 'object' || !status.status) throw new Error('invalid draft status')
+            failures.delete(jobId)
+            if (status.status === 'running') { schedule(jobId); return }
+            finish({ ...job, ...status })
+          } catch (err) {
+            if (disposed || !active.has(jobId)) return
+            const failCount = (failures.get(jobId) || 0) + 1
+            failures.set(jobId, failCount)
+            if (failCount >= 4) finish({ ...job, status: 'failed', error: '无法读取起草进度：' + String(err?.message || err) })
+            else schedule(jobId, Math.min(pollMs * failCount, 2000))
+          }
+        }, Math.max(1, Number(delay) || pollMs))
+        timers.set(jobId, timer)
+      }
+      const returnToDocument = (job) => {
+        try { if (typeof jumpTo === 'function') jumpTo({ repo: job.repo, number: job.number }) } catch { /* navigation is best-effort */ }
+        try { uiWorkspace.openSession(job.ownerSessionId) } catch { return }
+        const mounted = ctx?.sidebarRight?.mounted
+        let tries = 0
+        const tick = () => {
+          if (disposed) return
+          let on
+          try { on = mounted?.getSnapshot?.() } catch { on = undefined }
+          if (!mounted || on === job.ownerSessionId || ++tries >= 120) {
+            try { if (typeof openRelayView === 'function') openRelayView('chat') } catch { /* layout may be changing */ }
+            return
+          }
+          later(tick, 16)
+        }
+        tick()
+      }
+      const finish = (job) => {
+        if (disposed || !job || !job.id) return
+        const prior = active.get(job.id) || job
+        active.delete(job.id)
+        const result = { ...prior, ...job, status: job.status === 'done' ? 'done' : 'failed' }
+        results.set(keyOf(result.repo, result.number), result)
+        persist()
+        emit(result.repo, result.number)
+        let on
+        try { on = ctx?.sidebarRight?.mounted?.getSnapshot?.() } catch { on = undefined }
+        if (on === result.sessionId) returnToDocument(result)
+      }
+      return {
+        start: async ({ ownerSessionId, repo, number, revision, hash } = {}) => {
+          if (!uiWorkspace || typeof uiWorkspace.openSession !== 'function') throw new Error('当前 DSH 对话不可用')
+          const key = keyOf(repo, number)
+          if (starting.has(key) || [...active.values()].some((job) => keyOf(job.repo, job.number) === key)) {
+            throw new Error('这个项目文档已有一次起草在进行')
+          }
+          starting.add(key)
+          try {
+            const job = await callApi('/project/document/draft', {
+              method: 'POST',
+              body: { sessionId: ownerSessionId, repo, number, baseRevision: revision, baseHash: hash },
+            })
+            if (!job || !job.id || !job.sessionId) throw new Error('起草任务创建失败')
+            const stored = { ...job, status: job.status || 'running' }
+            active.set(stored.id, stored)
+            results.set(key, stored)
+            failures.delete(stored.id)
+            persist()
+            emit(stored.repo, stored.number)
+            try { uiWorkspace.openSession(stored.sessionId) } catch { /* the job keeps running; its result still lands */ }
+            if (stored.status === 'running') schedule(stored.id)
+            else finish(stored)
+            return { ...stored }
+          } finally {
+            starting.delete(key)
+          }
+        },
+        current,
+        subscribe(repo, number, fn) {
+          const key = keyOf(repo, number)
+          if (!listeners.has(key)) listeners.set(key, new Set())
+          listeners.get(key).add(fn)
+          try { fn(current(repo, number)) } catch { /* initial render must continue */ }
+          return () => { listeners.get(key)?.delete(fn) }
+        },
+        openConversation(sessionId) {
+          if (sessionId && uiWorkspace && typeof uiWorkspace.openSession === 'function') uiWorkspace.openSession(sessionId)
+        },
+        restore() {
+          let rows = []
+          try { rows = JSON.parse(ls?.getItem(STORE_KEY) || '[]') } catch { rows = [] }
+          if (!Array.isArray(rows)) return 0
+          let count = 0
+          for (const row of rows) {
+            if (!row || typeof row !== 'object' || row.status !== 'running' || !row.id || !row.sessionId || !row.ownerSessionId) continue
+            const job = { ...row }
+            active.set(job.id, job)
+            results.set(keyOf(job.repo, job.number), job)
+            schedule(job.id)
+            count++
+          }
+          return count
+        },
+        dispose() {
+          disposed = true
+          for (const timer of timers.values()) {
+            try { clearTimeout(timer) } catch { /* ignore */ }
+          }
+          timers.clear()
+        },
+      }
     }
 
     /** Fire-and-forget local usage counter (Host stores only action names + timestamps). */
@@ -1894,6 +2048,15 @@ window.__ModuleLoader__.load({
      *     push on the repo (`canWrite`). Never offered for a channel, where
      *     closing the underlying issue would just make it vanish for everyone.
      */
+    /** Whether the signed-in viewer may write to this repository. Unknown fails closed. */
+    function canWriteRepo(repoInfo, viewerLogin, members) {
+      if (repoInfo && typeof repoInfo.viewerCanWrite === 'boolean') return repoInfo.viewerCanWrite
+      const me = viewerLogin && Array.isArray(members)
+        ? members.find((member) => member && member.login === viewerLogin)
+        : null
+      return Boolean(me && (me.role === 'admin' || me.role === 'write'))
+    }
+
     /**
      * Tooltip for the thread's "open on the provider" link. A private repo
      * 404s in a browser that is not signed in (GitHub hides private repos
@@ -2545,6 +2708,11 @@ a.rl-menu-item { text-decoration: none; }
 .rl-doc-empty-hint { margin-top: 2px; color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; }
 .rl-doc-empty-note { margin-top: 4px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.45; }
 .rl-doc-empty-action { align-self: center; }
+.rl-doc-draft-error { color: var(--rl-danger-ink); }
+.rl-doc-draft-result { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--rl-r-row); background: var(--rl-surface-2); color: var(--rl-muted); font-size: var(--rl-fs-12); line-height: 1.5; }
+.rl-doc-draft-result.is-failed { background: var(--rl-danger-tint); color: var(--rl-danger-ink); }
+.rl-doc-draft-result-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rl-doc-draft-result .rl-btn { flex: 0 0 auto; }
 .rl-doc-selection { position: fixed; z-index: 40; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-action); background: var(--rl-surface); box-shadow: var(--rl-shadow); }
 .rl-doc-history { display: flex; flex-direction: column; min-width: 0; border-top: 1px solid var(--rl-rule); }
 .rl-doc-history-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 2px; border-bottom: 1px solid var(--rl-rule); }
@@ -3411,7 +3579,7 @@ a.rl-btn-mini { text-decoration: none; }
     const REPLY_PAGE = 10
     const PR_FILE_PAGE = 12
 
-    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, onDocumentRequest, onDocumentDraft, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
+    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, onDocumentRequest, onDocumentDraft, onOpenDocumentDraft, documentDraft, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
       const scrollRef = useRef(null)
       const draftRef = useRef(null)
       const docBodyRef = useRef(null)
@@ -3469,6 +3637,8 @@ a.rl-btn-mini { text-decoration: none; }
       const [mentionIndex, setMentionIndex] = useState(0)
       const [docSelection, setDocSelection] = useState(null)
       const [docHistoryOpen, setDocHistoryOpen] = useState(false)
+      const [docDraftOpening, setDocDraftOpening] = useState(false)
+      const [docDraftStartError, setDocDraftStartError] = useState('')
       const nearBottomRef = useRef(true)
       const lastThreadRef = useRef('')
       const lastCountRef = useRef(null)
@@ -3524,9 +3694,10 @@ a.rl-btn-mini { text-decoration: none; }
         })
         return () => { cancelled = true; stop() }
       }, [repo, prNumber])
+      const repoWritable = canWriteRepo(repoInfo, viewerLogin, members)
       // The one human decision: the intent is right → merge. Code details are the Agent's job.
       const mergePr = async () => {
-        if (!prInfo || prMerging) return
+        if (!prInfo || prMerging || !repoWritable) return
         setPrMerging(true); setPrConfirm(false); setPrNote('')
         try {
           const r = await api('/pr/merge', { method: 'POST', body: { repo, number: prNumber } })
@@ -3959,15 +4130,25 @@ a.rl-btn-mini { text-decoration: none; }
         if (inserted) clearDocumentSelection()
         say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
       }
-      const startDocumentDraft = () => {
-        if (!channelDoc || typeof onDocumentDraft !== 'function') return
-        const inserted = onDocumentDraft({
-          revision: channelDoc.revision,
-          hash: channelDoc.hash,
-        })
-        say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
+      const startDocumentDraft = async () => {
+        if (!channelDoc || typeof onDocumentDraft !== 'function' || docDraftOpening) return
+        setDocDraftOpening(true)
+        setDocDraftStartError('')
+        try {
+          const out = await onDocumentDraft({
+            revision: channelDoc.revision,
+            hash: channelDoc.hash,
+          })
+          if (out && out.ok === false) setDocDraftStartError(String(out.error || '无法开始起草'))
+        } catch (err) {
+          setDocDraftStartError(String((err && err.message) || err))
+        } finally {
+          setDocDraftOpening(false)
+        }
       }
       const canDraftDocument = typeof onDocumentDraft === 'function'
+      const draftRunning = Boolean(documentDraft && documentDraft.status === 'running')
+      const draftBusy = draftRunning || docDraftOpening
       const docHistoryRows = Array.isArray(channelDoc?.history) ? channelDoc.history.slice().reverse() : []
       const channelDocSection = channelDoc ? h('section', {
         className: 'rl-channel-doc', 'aria-label': tr('项目文档'),
@@ -4000,16 +4181,31 @@ a.rl-btn-mini { text-decoration: none; }
               h('span', { className: 'rl-doc-empty-mark', 'aria-hidden': 'true' }, h(NoteIcon, { size: 16 })),
               h('div', { className: 'rl-doc-empty-copy' },
                 h('div', { className: 'rl-doc-empty-title' }, '还没有文档内容'),
-                h('div', { className: 'rl-doc-empty-hint' }, '让 Agent 结合当前项目和这段对话，起草第一版。'),
-                canDraftDocument ? null : h('div', { className: 'rl-doc-empty-note', role: 'status' }, '当前 DSH 输入框不可用'),
+                h('div', { className: 'rl-doc-empty-hint' }, '让 Agent 在新对话里读完项目，直接写回第一版。'),
+                canDraftDocument ? null : h('div', { className: 'rl-doc-empty-note', role: 'status' }, '当前 DSH 对话不可用'),
+                docDraftStartError ? h('div', { className: 'rl-doc-empty-note rl-doc-draft-error', role: 'alert' }, docDraftStartError) : null,
               ),
               h('button', {
                 type: 'button', className: 'rl-btn rl-btn-primary rl-doc-empty-action',
-                disabled: !canDraftDocument,
-                title: canDraftDocument ? undefined : tr('当前 DSH 输入框不可用'),
+                disabled: !canDraftDocument || draftBusy,
+                title: !canDraftDocument ? tr('当前 DSH 对话不可用') : draftBusy ? tr('Agent 正在起草…') : undefined,
                 onClick: startDocumentDraft,
-              }, h(SparkIcon, { size: 13 }), '让 Agent 起草首版'),
+              }, h(SparkIcon, { size: 13 }),
+                docDraftOpening ? tr('正在打开新对话…') : draftRunning ? tr('Agent 正在起草…') : tr('让 Agent 起草首版')),
             ),
+        documentDraft && documentDraft.status === 'done'
+          ? h('div', { className: 'rl-doc-draft-result is-done', role: 'status' },
+              h('span', { className: 'rl-doc-draft-result-text' }, tr('已由新对话写回第 {revision} 版', { revision: documentDraft.revision })),
+              documentDraft.sessionId && typeof onOpenDocumentDraft === 'function'
+                ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenDocumentDraft(documentDraft.sessionId) }, tr('查看对话'))
+                : null)
+          : documentDraft && documentDraft.status === 'failed'
+            ? h('div', { className: 'rl-doc-draft-result is-failed', role: 'alert' },
+                h('span', { className: 'rl-doc-draft-result-text' }, tr('没有写回：{error}', { error: documentDraft.error || tr('Agent 已结束') })),
+                documentDraft.sessionId && typeof onOpenDocumentDraft === 'function'
+                  ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenDocumentDraft(documentDraft.sessionId) }, tr('查看对话'))
+                  : null)
+            : null,
         docSelection ? (() => {
           const anchor = docSelection.anchor
           const vw = typeof window !== 'undefined' ? (window.innerWidth || 0) : 0
@@ -4244,6 +4440,7 @@ a.rl-btn-mini { text-decoration: none; }
         const merged = pr ? pr.merged || pr.state === 'merged' : false
         const closed = pr ? pr.state === 'closed' : false
         const blocked = pr ? Boolean(pr.draft) || pr.mergeable === false : false
+        const canMerge = repoWritable && !blocked
         return h('section', { className: 'rl-pr' + (merged ? ' is-merged' : ''), 'aria-label': 'Pull request 意图' },
           h('div', { className: 'rl-pr-head' },
             h('span', { className: 'rl-pr-eyebrow' }, '意图'),
@@ -4272,7 +4469,7 @@ a.rl-btn-mini { text-decoration: none; }
                     ? h('button', { key: 'files', type: 'button', className: 'rl-pr-more', 'aria-expanded': prOpen ? 'true' : 'false', onClick: () => setPrOpen((v) => !v) },
                         prOpen ? '收起细节' : '看细节')
                     : null,
-                  pr.state === 'open'
+                  pr.state === 'open' && repoWritable
                     ? h('button', {
                         key: 'merge', type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', disabled: prMerging || blocked, onClick: () => setPrConfirm(true),
                         title: blocked ? (pr.draft ? '草稿 PR 不能合并' : '有冲突或检查未过，不能合并') : '合并这个 PR',
@@ -4281,7 +4478,7 @@ a.rl-btn-mini { text-decoration: none; }
                 ]
               : h('span', { className: 'rl-meta' }, '正在读取 PR…'),
           ),
-          prConfirm && prInfo && prInfo.pr ? h('div', { className: 'rl-pr-confirm', role: 'group', 'aria-label': tr('确认合并 PR') },
+          prConfirm && prInfo && prInfo.pr && canMerge ? h('div', { className: 'rl-pr-confirm', role: 'group', 'aria-label': tr('确认合并 PR') },
             h('span', { className: 'rl-pr-confirm-text' }, tr('确认把 PR #{number} 合并到 {base}？', { number: prInfo.pr.number, base: prInfo.pr.baseRef || 'base' })),
             h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => setPrConfirm(false) }, '取消'),
             h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', disabled: prMerging, onClick: () => { void mergePr() } }, prMerging ? '合并中…' : '确认合并'),
@@ -6182,7 +6379,7 @@ a.rl-btn-mini { text-decoration: none; }
         go('chat')
       }
       const viewPane = (v) => v === 'chat'
-        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), openRecruit: () => go('recruit'), onOpenView: go })
+        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, documentDrafts: props?.documentDrafts, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), openRecruit: () => go('recruit'), onOpenView: go })
         : v === 'branches' ? h(BranchesPanel, { onBack: back, active: v === view })
           : v === 'members' ? h(MembersPanel, { onBack: back, active: v === view })
             : v === 'inbox' ? h(InboxPanel, { sessionId: props && props.sessionId, active: v === view, onOpenView: go, onBack: back, openThread })
@@ -6437,6 +6634,19 @@ a.rl-btn-mini { text-decoration: none; }
       const [detail, setDetail] = useState(null)
       const [detailLoading, setDetailLoading] = useState(false)
       const [detailError, setDetailError] = useState('')
+      const [documentDraft, setDocumentDraft] = useState(null)
+      const [documentDraftEpoch, setDocumentDraftEpoch] = useState(0)
+      useEffect(() => {
+        const drafts = props?.documentDrafts
+        setDocumentDraft(null)
+        if (!drafts || typeof drafts.subscribe !== 'function' || !repo || selected == null) return undefined
+        let first = true
+        return drafts.subscribe(repo, selected, (job) => {
+          setDocumentDraft(job || null)
+          if (!first && job && job.status !== 'running') setDocumentDraftEpoch((n) => n + 1)
+          first = false
+        })
+      }, [props?.documentDrafts, repo, selected])
 
       const [draft, setDraft] = useState('')
       const [sending, setSending] = useState(false)
@@ -6891,7 +7101,7 @@ a.rl-btn-mini { text-decoration: none; }
         load(true)
         const timer = setInterval(() => { if (activeRef.current) load(false) }, 7000)
         return () => { cancelled = true; clearInterval(timer) }
-      }, [repo, selected])
+      }, [repo, selected, documentDraftEpoch])
 
       // Mirror every successful local mutation (send, subscribe, rename, …)
       // into the caches too. The listsForRef guard stops the previous repo's
@@ -7292,8 +7502,12 @@ a.rl-btn-mini { text-decoration: none; }
         }).catch(() => {})
         }
         refresh(true)
+        // Never drop the optimistic row on a timer: list indexes can lag for
+        // several seconds. Keep retrying (still keeping it in the list) until
+        // a server list actually includes the new channel.
         refreshTimersRef.current.push(setTimeout(() => { refresh(true) }, 1200))
-        refreshTimersRef.current.push(setTimeout(() => { refresh(false) }, 4000))
+        refreshTimersRef.current.push(setTimeout(() => { refresh(true) }, 4000))
+        refreshTimersRef.current.push(setTimeout(() => { refresh(true) }, 8000))
       }, [repo])
 
       const togglePin = (num) => setPinned((prev) => {
@@ -8088,8 +8302,13 @@ a.rl-btn-mini { text-decoration: none; }
                         ? commentId => insertDraftRequest(props.inputActions, repo, selected, commentId) : null,
                       onDocumentRequest: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
                         ? (excerpt, meta) => insertDocumentRequest(props.inputActions, repo, selected, excerpt, meta) : null,
-                      onDocumentDraft: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
-                        ? meta => insertDocumentDraftRequest(props.inputActions, repo, selected, meta) : null,
+                      onDocumentDraft: props?.documentDrafts && typeof props.documentDrafts.start === 'function'
+                        ? meta => props.documentDrafts.start({
+                            ownerSessionId: sessionId, repo, number: selected, revision: meta.revision, hash: meta.hash,
+                          }) : null,
+                      onOpenDocumentDraft: props?.documentDrafts && typeof props.documentDrafts.openConversation === 'function'
+                        ? sessionId => props.documentDrafts.openConversation(sessionId) : null,
+                      documentDraft,
                       onProposeTask: proposeTask,
                       detail, loading: detailLoading, error: detailError, draft, setDraft, sending, onSend: send, onWake: wake, wakeNote,
                       wakeOffer, onProjectChoice: answerProjectOffer, projectBusy,
@@ -8107,10 +8326,7 @@ a.rl-btn-mini { text-decoration: none; }
                         // fall back to the collaborators list already fetched
                         // for the user card. Unknown fails safe — a hidden
                         // button beats one that 403s.
-                        const me = myLogin && Array.isArray(members) ? members.find((m) => m.login === myLogin) : null
-                        const canWrite = repoInfo && typeof repoInfo.viewerCanWrite === 'boolean'
-                          ? repoInfo.viewerCanWrite
-                          : Boolean(me && (me.role === 'admin' || me.role === 'write'))
+                        const canWrite = canWriteRepo(repoInfo, myLogin, members)
                         const a = threadActions(mode, th, {
                           onEdit: () => { track('channel.edit'); setEditingChannel(true) },
                           onInvite: (login) => inviteToChannel(th, login),
@@ -9166,7 +9382,7 @@ a.rl-btn-mini { text-decoration: none; }
       openLinkTitle,
       migrateStoragePrefix,
       insertDocumentRequest,
-      insertDocumentDraftRequest,
+      createDocumentDraftController,
       threadActions,
       userCardFacts,
       messageMarks,
@@ -9203,7 +9419,7 @@ a.rl-btn-mini { text-decoration: none; }
       // body lives in `sidebar.right.pane.tab` keyed by the definition id. The
       // chat then sits BESIDE the conversation instead of replacing it, so the
       // DSH composer stays visible while you read GitHub threads.
-      inject: ['layout', 'slots', 'sidebarRightTabs', 'sidebarRight'],
+      inject: ['layout', 'slots', 'sidebarRightTabs', 'sidebarRight', 'uiWorkspace'],
       apply(ctx) {
         // Before any store reads: bring the former prefix's local state along.
         migrateStoragePrefix()
@@ -9229,6 +9445,18 @@ a.rl-btn-mini { text-decoration: none; }
           }
           schedule(retry)
         }
+        // A draft outlives this pane: opening the new conversation unmounts it.
+        // Restore unfinished jobs after a page reload and stop polling on unload.
+        const documentDrafts = createDocumentDraftController({
+          ctx,
+          api,
+          jumpTo: (target) => inboxJumpStore.set(target),
+          openRelayView,
+        })
+        ctx.effect(() => {
+          try { documentDrafts.restore() } catch { /* corrupt resume data never blocks the plugin */ }
+          return () => documentDrafts.dispose()
+        })
         // Alerts open the pane and ask for the inbox view inside it.
         ctx.effect(() => watchAlerts(() => openRelayView('inbox')))
         // Scoped stylesheet for this plugin's UI (tokens from the host theme).
@@ -9255,6 +9483,7 @@ a.rl-btn-mini { text-decoration: none; }
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',
           key: TAB_ID,
+          inject: () => ({ documentDrafts }),
         }, RelayShell)))
         // Global 收件箱 row in DSH's left navigation, right below Automation
         // tasks: Plugins is order 0, Automation tasks 10, Inbox 20. The row
