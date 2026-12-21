@@ -304,7 +304,7 @@ await t('helpers: paneChrome, spacesOf fallbacks, pickDefaultSelection, project 
     [{ name: 'S', orgs: ['a'] }, { name: '', orgs: ['x'] }], 'spaces normalized and empties dropped')
   const repo = 'acme/chat'
   const th = (number, state, updated) => ({ number, state, updatedAt: updated })
-  const readMap = { 'acme/chat#1': Date.parse('2026-12-20T08:30:00Z') }
+  const readMap = { 'github:acme/chat#1': Date.parse('2026-12-20T08:30:00Z') }
   assert.deepEqual(mod.pickDefaultSelection({ repo, last: { mode: 'channels', number: 2 }, channels: [th(1, 'open', '2026-12-20T08:00:00Z'), th(2, 'open', '2026-12-20T08:00:00Z')], threads: [] }),
     { mode: 'channels', number: 2 }, 'last opened channel is restored')
   assert.deepEqual(mod.pickDefaultSelection({ repo, last: { mode: 'threads', number: 9 }, channels: [], threads: [th(9, 'open', 'x')] }),
@@ -313,7 +313,7 @@ await t('helpers: paneChrome, spacesOf fallbacks, pickDefaultSelection, project 
     { mode: 'channels', number: 2 }, 'the unread channel outranks the read one')
   assert.deepEqual(mod.pickDefaultSelection({ repo, channels: [th(1, 'open', 'x'), th(2, 'closed', 'x')], threads: [] }),
     { mode: 'channels', number: 1 }, 'closed channels are skipped')
-  assert.deepEqual(mod.pickDefaultSelection({ repo, channels: [th(1, 'open', 'x')], threads: [th(5, 'open', 'x')], archived: [repo + '#1'] }),
+  assert.deepEqual(mod.pickDefaultSelection({ repo, channels: [th(1, 'open', 'x')], threads: [th(5, 'open', 'x')], archived: ['github:' + repo + '#1'] }),
     { mode: 'threads', number: 5 }, 'archived channels are skipped')
   assert.deepEqual(mod.pickDefaultSelection({ repo, channels: [th(1, 'open', 'x')], threads: [th(2, 'open', 'x')] }),
     { mode: 'channels', number: 1 }, 'channels outrank threads')
@@ -770,8 +770,8 @@ await t('cached thread body renders at once on return, before its refresh lands;
   assert(/Project bug body/.test(flat(tree)), 'a failed refresh keeps the cached body on screen')
   // the persisted list cache has both repos' lists
   const saved = JSON.parse(storage['dsh-relay/list-cache-v2'] || '{}')
-  assert(Array.isArray(saved.channels && saved.channels['acme/chat']) && saved.channels['acme/chat'].length === 2, 'the space channels are cached: ' + JSON.stringify(saved).slice(0, 200))
-  assert(Array.isArray(saved.threads && saved.threads['proj/app']) && saved.threads['proj/app'].length === 1, 'the project threads are cached')
+  assert(Array.isArray(saved.channels && saved.channels['github:acme/chat']) && saved.channels['github:acme/chat'].length === 2, 'the space channels are cached: ' + JSON.stringify(saved).slice(0, 200))
+  assert(Array.isArray(saved.threads && saved.threads['github:proj/app']) && saved.threads['github:proj/app'].length === 1, 'the project threads are cached')
 })
 
 // ---- EventSource live refresh ----------------------------------------------------
@@ -883,7 +883,7 @@ await t('pin, subscribe, send and archive on an open channel: 归档 keys the st
   tree = await settle(base, 2)
   clickText(tree, /置顶/)
   tree = await settle(base, 2)
-  assert(JSON.parse(storage['dsh-relay/pinned'] || '[]').includes('acme/chat#11'), 'pinning persists the repo#number key')
+  assert(JSON.parse(storage['dsh-relay/pinned'] || '[]').includes('github:acme/chat#11'), 'pinning persists the repo#number key')
   clickText(tree, /更多/)
   tree = await settle(base, 2)
   const pinItem = findButton(tree, /置顶/)
@@ -896,7 +896,7 @@ await t('pin, subscribe, send and archive on an open channel: 归档 keys the st
   tree = await settle(base, 2)
   clickText(tree, /^归档$/)
   tree = await settle(base, 4)
-  assert.equal(storage['dsh-relay/archived'], '["acme/chat#11"]', 'archiving persists the repo#number key, never a bare number: ' + storage['dsh-relay/archived'])
+  assert.equal(storage['dsh-relay/archived'], '["github:acme/chat#11"]', 'archiving persists the repo#number key, never a bare number: ' + storage['dsh-relay/archived'])
   // The open thread is left; the next readable channel opens instead.
   let f = flat(tree)
   assert(/#产品/.test(f), 'the panel falls back to the sibling channel: ' + around(f, 'rl-main-slot', 300))
@@ -930,7 +930,7 @@ await t('archiving a project channel removes it from the project channel list an
   tree = await settle(base, 2)
   clickText(tree, /^归档$/)
   tree = await settle(base, 4)
-  assert.equal(storage['dsh-relay/archived'], '["proj/app#40"]', 'the archived store holds the project channel key: ' + storage['dsh-relay/archived'])
+  assert.equal(storage['dsh-relay/archived'], '["github:proj/app#40"]', 'the archived store holds the project channel key: ' + storage['dsh-relay/archived'])
   assert(!rowByText(tree, '项目频道'), 'the archived channel disappears from the project channel list')
   assert(/Project bug body/.test(flat(tree)), 'the thread was left and the project issue opened instead')
   assert(/创建第一个频道/.test(flat(tree)), 'the channel section shows its empty state')

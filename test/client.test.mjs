@@ -679,17 +679,17 @@ await t('pickDefaultSelection: last opened → first unread channel → first ch
     { number: 2, state: 'open', updatedAt: '2026-12-20T11:00:00Z' },
   ]
   const threads = [{ number: 3, state: 'open' }, { number: 4, state: 'closed' }]
-  const read = { 'acme/chat#1': Date.parse('2026-12-20T12:00:00Z'), 'acme/chat#2': Date.parse('2026-12-20T12:00:00Z') }
+  const read = { 'github:acme/chat#1': Date.parse('2026-12-20T12:00:00Z'), 'github:acme/chat#2': Date.parse('2026-12-20T12:00:00Z') }
   // The last opened item wins when it still exists and is open.
   assert.deepEqual(mod.pickDefaultSelection({ repo, last: { mode: 'channels', number: 1 }, channels, threads, readMap: read, archived: [] }), { mode: 'channels', number: 1 })
   // No last → first unread channel.
-  assert.deepEqual(mod.pickDefaultSelection({ repo, last: null, channels, threads, readMap: { 'acme/chat#1': read['acme/chat#1'] }, archived: [] }), { mode: 'channels', number: 2 })
+  assert.deepEqual(mod.pickDefaultSelection({ repo, last: null, channels, threads, readMap: { 'github:acme/chat#1': read['github:acme/chat#1'] }, archived: [] }), { mode: 'channels', number: 2 })
   // Everything read → first channel.
   assert.deepEqual(mod.pickDefaultSelection({ repo, last: null, channels, threads, readMap: read, archived: [] }), { mode: 'channels', number: 1 })
   // No open channels → first open thread (closed skipped).
   assert.deepEqual(mod.pickDefaultSelection({ repo, last: null, channels: [], threads, readMap: {}, archived: [] }), { mode: 'threads', number: 3 })
   // Last points at an archived or closed item → falls through.
-  assert.deepEqual(mod.pickDefaultSelection({ repo, last: { mode: 'channels', number: 2 }, channels, threads, readMap: read, archived: ['acme/chat#2'] }), { mode: 'channels', number: 1 })
+  assert.deepEqual(mod.pickDefaultSelection({ repo, last: { mode: 'channels', number: 2 }, channels, threads, readMap: read, archived: ['github:acme/chat#2'] }), { mode: 'channels', number: 1 })
   // Nothing to open → null (the one-line empty state).
   assert.equal(mod.pickDefaultSelection({ repo, last: null, channels: [], threads: [], readMap: {}, archived: [] }), null)
   assert.equal(mod.pickDefaultSelection({ repo, last: { mode: 'channels', number: 99 }, channels: [], threads: [], readMap: {}, archived: [] }), null, 'a stale last does not invent a selection')
@@ -942,7 +942,7 @@ await t('isChannelUnread: unread when never read or updated after the last read;
 await t('teamUnreadCount: counts unread team channels by their repo-scoped key', () => {
   const upd = '2026-12-19T10:00:00Z'
   const list = [{ number: 1, updatedAt: upd }, { number: 2, updatedAt: upd }, { number: 3, updatedAt: '' }]
-  assert.equal(mod.teamUnreadCount(list, 'acme/chat', { 'acme/chat#1': Date.parse(upd) }), 1, 'only #2 is unread; #3 has no updatedAt')
+  assert.equal(mod.teamUnreadCount(list, 'acme/chat', { 'github:acme/chat#1': Date.parse(upd) }), 1, 'only #2 is unread; #3 has no updatedAt')
   assert.equal(mod.teamUnreadCount(list, 'acme/chat', {}), 2)
   assert.equal(mod.teamUnreadCount([], 'acme/chat', {}), 0)
 })

@@ -2321,10 +2321,10 @@ await t('exported thread helpers: grouping, card facts, actions, reply/wake bodi
   assert.equal(mod.pickDefaultSelection(), null, 'nothing to open')
   assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', last: { mode: 'channels', number: 12 }, channels: ch, threads: th }), { mode: 'channels', number: 12 }, 'the last channel wins if it still exists')
   assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', last: { mode: 'threads', number: 5 }, channels: ch, threads: th }), { mode: 'threads', number: 5 }, 'the last thread wins if it still exists')
-  assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', last: { mode: 'channels', number: 99 }, channels: ch, threads: th, readMap: { 'a/b#11': Date.now() } }), { mode: 'channels', number: 12 }, 'a vanished last falls to the first unread')
-  assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', channels: ch, threads: th, readMap: { 'a/b#11': 9e15, 'a/b#12': 9e15 } }), { mode: 'channels', number: 11 }, 'all read → the first open channel')
+  assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', last: { mode: 'channels', number: 99 }, channels: ch, threads: th, readMap: { 'github:a/b#11': Date.now() } }), { mode: 'channels', number: 12 }, 'a vanished last falls to the first unread')
+  assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', channels: ch, threads: th, readMap: { 'github:a/b#11': 9e15, 'github:a/b#12': 9e15 } }), { mode: 'channels', number: 11 }, 'all read → the first open channel')
   assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', channels: [], threads: th }), { mode: 'threads', number: 5 }, 'no channels → the first thread')
-  assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', channels: ch, threads: th, archived: ['a/b#11'] }), { mode: 'channels', number: 12 }, 'archived channels are never picked')
+  assert.deepEqual(mod.pickDefaultSelection({ repo: 'a/b', channels: ch, threads: th, archived: ['github:a/b#11'] }), { mode: 'channels', number: 12 }, 'archived channels are never picked')
   assert.equal(mod.pickDefaultSelection({ repo: 'a/b', channels: [{ number: 9, state: 'closed' }], threads: [{ number: 5, state: 'closed' }] }), null, 'closed things are never picked')
   // dayDividers: a pill only marks a transition between calendar days
   const now = new Date(2026, 11, 20, 15, 0).getTime()

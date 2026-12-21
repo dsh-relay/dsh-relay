@@ -1354,7 +1354,7 @@ await t('pin and archive from the thread menu: the pin persists, archiving also 
   menuItem(tree, '置顶').props.onClick()
   tree = await settlePanel(6)
   const pinnedRaw = localStorage.getItem('dsh-relay/pinned')
-  assert.ok(pinnedRaw && JSON.parse(pinnedRaw).map(String).includes('acme/team#11'), 'pinning writes the pinned store')
+  assert.ok(pinnedRaw && JSON.parse(pinnedRaw).map(String).includes('github:acme/team#11'), 'pinning writes the pinned store')
   tree = await headMenu(tree)
   assert.equal(menuItem(tree, '置顶').props['aria-checked'], 'true', 'the menu reflects the pinned state')
   // archive the open issue thread. NOTE: the handler is expected to record
@@ -1410,7 +1410,7 @@ await t('edit channel: the form POSTs /channel/update and the head shows the new
   findNode(tree, (n) => n.type === 'button' && deepText(n).join('') === '保存').props.onClick()
   tree = await settlePanel(8)
   const post = calls.find((c) => c.method === 'POST' && c.u.includes('/channel/update'))
-  assert.deepEqual(post.body, { repo: 'acme/team', number: 11, title: '新名字', topic: '随便聊' }, 'the update POSTs the new name and topic')
+  assert.deepEqual(post.body, { repo: 'acme/team', number: 11, title: '新名字' }, 'the update POSTs only the new name')
   assert.ok(/新名字/.test(flat(tree)), 'the thread head reflects the rename')
 })
 
