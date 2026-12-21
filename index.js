@@ -379,6 +379,14 @@ export async function resolveSecret(ctx, name) {
   return String(process.env[name] ?? '').trim()
 }
 
+/**
+ * How long startup waits for the Harness credential service before reading
+ * the tokens without it. The service is invisible to `ctx.get()` until the
+ * store file has loaded, so a startup read that does not wait finds none of
+ * the stored tokens. A host that mounts no store loses at most this much time.
+ */
+const CREDENTIALS_START_GRACE_MS = 2000
+
 /** Validate the config's repo list at start so a typo fails loudly. */
 function validRepoRef(raw) {
   const bare = String(raw ?? '').replace(/^(?:github|gitee):/i, '')
@@ -2496,6 +2504,7 @@ export function apply(ctx, config) {
     for (const agent of existing) if (registry.register(agent)) adopted++
     if (adopted) log('relay: adopted', adopted, 'existing session(s)')
 
+    await storeAtStartup
     await connectProviders()
   }
 
@@ -2677,6 +2686,30 @@ export function apply(ctx, config) {
         zh: `Relay：远程 Agent ${from} 请求执行 ${exec.name}（${behaviour}）。允许这次工具调用吗？`,
       },
     }
+  })
+
+  // The Harness credential service stays invisible to `ctx.get()` until the
+  // store file has loaded, a few hundred ms after apply(). Startup reads the
+  // tokens once, so a read that does not wait races the service's own startup
+  // and finds none of them whenever the store loads a few ms slower than the
+  // plugin's own files: a provider the user already signed in to then shows as
+  // not connected for the rest of the run. `ctx.inject` runs its body once the
+  // service is active. A host that mounts no store is not held back: startup
+  // goes on when the grace period ends. A store that shows up only then gets
+  // the same response as the setup wizard saving a token: connect again.
+  let gaveUpWaiting = false
+  const storeAtStartup = new Promise((resolve) => {
+    const grace = setTimeout(() => { gaveUpWaiting = true; resolve() }, CREDENTIALS_START_GRACE_MS)
+    grace.unref?.()
+    ctx.inject(['credentials'], () => {
+      clearTimeout(grace)
+      resolve()
+      if (!gaveUpWaiting) return
+      gaveUpWaiting = false
+      void state.ready.then(() => connectProviders()).catch((err) => {
+        warn(`relay: connecting after a late credential store failed: ${err?.message ?? err}`)
+      })
+    })
   })
 
   state.ready = start().catch((err) => {

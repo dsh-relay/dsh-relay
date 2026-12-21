@@ -52,6 +52,7 @@ bash test/run.sh
 |---|---|
 | `lib/github.js` / Gitee 适配 / provider 路由 / 读缓存 | `github-client`、`gitee`、`multi-provider`、`read-cache`、`gitee-watcher`、`watcher` |
 | `lib/chat-service.js`、`index.js` 的工具/路由接线、整个插件入口 | `chat-service`、`plugin-entry`、`http-api`、`lib-edges` |
+| 启动时读取令牌（凭据存储就绪时机、启动宽限期） | `credential-store-startup` |
 | 任务 / 请求 / 权限 / 约定 / 摘要 / 依赖监控 | `collaboration`、`conventions`、`readonly-guard`、`task-proposals` |
 | 两个 Host 端到端（请求往返、交接、权限隔离） | `two-hosts` |
 | 记忆 / 跟进 / 用法 / 项目匹配 | `memory`、`followups`、`usage`、`project`、`workspace-match` |

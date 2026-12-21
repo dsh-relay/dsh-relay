@@ -289,7 +289,7 @@ refs:
   GITHUB_TOKEN: '...'       # 可选；留空则用 gh auth login
 ```
 
-读取顺序：`giteeToken`/`token` 配置（兼容旧配置，应留空）→ 凭据存储 `refs` → 环境变量 → GitHub 再回退 `gh auth token`。
+读取顺序：`giteeToken`/`token` 配置（兼容旧配置，应留空）→ 凭据存储 `refs` → 环境变量 → GitHub 再回退 `gh auth token`。启动时先等凭据存储就绪再读（它在宿主启动后才加载完，最多等 2 秒），所以存在凭据存储里的令牌重启后照样连上；存储更晚才就绪的话，就绪后会再连一次。
 
 面板仓库下拉框会同时列出两边；当前仓库属于哪个 provider，就用该 provider 的登录身份（`/me` 返回 `viewers` 映射）。
 项目关联会同时探测 github.com 与 gitee.com 的 git remote，并按默认 provider 决定是否加前缀。
