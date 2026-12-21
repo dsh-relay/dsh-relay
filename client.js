@@ -718,51 +718,22 @@ window.__ModuleLoader__.load({
       "招搭子：一起把「接力」做成 DSH 里的开源协作层": "Looking for partners: build Relay into the open collaboration layer for DSH",
       "连不上代码托管 —— 检查网络后再点重试。": "Can’t reach the code host — check your connection and try again.",
       "项目仓库": "Project repository",
-      "频道文档": "Channel document",
+      "项目文档": "Project document",
       "第 {revision} 版": "Version {revision}",
-      "建议修改": "Suggest edit",
-      "建议修改文档": "Suggest a document edit",
-      "按最新版重新提出": "Rebase on latest version",
-      "按第 {revision} 版重新提出": "Rebase on version {revision}",
-      "重新提出": "Rebase and post",
-      "修改方式": "Edit type",
-      "修改内容": "Proposed changes",
-      "文档修改建议": "Document edit suggestion",
-      "补充": "Add",
-      "替换": "Replace",
-      "补充文档": "Add to document",
-      "替换文档": "Replace in document",
-      "补充内容": "Added content",
-      "要改的原文": "Text to replace",
-      "改成": "Replace with",
-      "支持 Markdown": "Markdown supported",
-      "从当前文档中复制一段原文": "Copy a passage from the current document",
-      "留空会删除原文，支持 Markdown": "Leave empty to delete the passage; Markdown supported",
-      "写点要补充的内容。": "Write something to add.",
-      "填上要修改的原文。": "Enter the text to replace.",
-      "发布中…": "Publishing…",
-      "发布建议": "Post suggestion",
-      "合入中…": "Merging…",
-      "确认合入": "Confirm merge",
-      "确认合入文档": "Confirm document merge",
-      "确认把这条建议合入第 {revision} 版？": "Merge this suggestion into version {revision}?",
-      "修改建议已发到评论": "Suggested edit posted to comments",
-      "已按最新版重新提出": "Rebased and posted",
-      "文档已更新到第 {revision} 版，请按最新版再提交": "Document is now version {revision}. Review it and submit again.",
-      "已合入第 {revision} 版": "Merged into version {revision}",
-      "合入第 {revision} 版": "Merge into version {revision}",
-      "基于第 {revision} 版": "Based on version {revision}",
-      "基于第 {base} 版，当前是第 {current} 版": "Based on version {base}; current is version {current}",
-      "展开其余 {count} 行": "Show {count} more lines",
-      "收起差异": "Collapse diff",
-      "文档内容已经变化，不能直接合入": "Document content changed; merge is no longer safe",
-      "要替换的原文已不在当前文档中": "The text to replace is no longer in the current document",
-      "要替换的原文在当前文档中出现多次": "The text to replace appears more than once in the current document",
-      "合入后会超过文档长度上限": "Merging would exceed the document length limit",
-      "这条建议已经失效": "This suggestion is no longer valid",
-      "等待有写权限的成员合入": "Waiting for someone with write access to merge",
-      "还没有文档。可以先写一段这个频道在做什么。": "No document yet. Start by describing what this channel is for.",
-      "初始文档": "Initial document",
+      "历史记录 {count}": "History {count}",
+      "收起历史": "Hide history",
+      "版本历史": "Version history",
+      "还没有文档内容。让 Agent 开始整理这个项目。": "No document yet. Ask the Agent to organize this project.",
+      "已选中的文字": "Selected text",
+      "已选 {count} 字": "{count} characters selected",
+      "只带入前 4000 字": "Only the first 4,000 characters are included",
+      "当前 DSH 输入框不可用": "The current DSH composer is unavailable",
+      "带入 Agent 对话": "Bring into Agent chat",
+      "已带入当前 DSH 输入框": "Added to the current DSH composer",
+      "未能插入当前 DSH 输入框": "Could not insert into the current DSH composer",
+      "话题": "Topic",
+      "这个频道在讨论什么": "What is this channel about?",
+      "文档": "Document",
       "打开接力侧栏": "Open Relay sidebar",
       "还没有登录 ": "Not signed in as ",
       "去设置里连接 ": "Connect in Settings to ",
@@ -1099,6 +1070,27 @@ window.__ModuleLoader__.load({
       } catch { return false }
     }
 
+    function insertDocumentRequest(actions, repo, number, excerpt, meta = {}) {
+      const text = String(excerpt ?? '').replace(/\r\n?/g, '\n').trim()
+      const revision = Number(meta.revision)
+      const hash = String(meta.hash ?? '').trim()
+      if (!actions || typeof actions.captureInsertion !== 'function' || typeof actions.insertText !== 'function'
+        || !/^(?:(?:github|gitee):)?[\w.-]+\/[\w.-]+$/.test(String(repo ?? ''))
+        || !/^[A-Za-z0-9_-]{1,40}$/.test(String(number ?? ''))
+        || !Number.isSafeInteger(revision) || revision < 1
+        || !/^[a-f0-9]{64}$/i.test(hash)
+        || !text || text.length > 4000) return false
+      const ref = repo + '#' + number
+      const quoted = text.split('\n').map((line) => '> ' + line).join('\n')
+      const prompt = activeLang() === 'en'
+        ? `Use relay_document to read the project document at ${ref} (revision ${revision}, baseHash ${hash}).\nRead the full document first, then discuss this selected passage with me. If I explicitly ask for a change, use relay_document update with baseRevision and baseHash; do not overwrite on conflict.\n\n${quoted}`
+        : `请用 relay_document 读取 ${ref} 的项目文档（第 ${revision} 版，baseHash：${hash}）。\n先读完整文档，再和我讨论这段内容；如果我明确要求修改，请用 relay_document update 写回，并带上 baseRevision 和 baseHash，冲突时不要覆盖。\n\n${quoted}`
+      try {
+        const span = actions.captureInsertion()
+        return actions.insertText((span.start > 0 ? '\n' : '') + prompt, span)
+      } catch { return false }
+    }
+
     /**
      * Pinned-channel list toggle. Pure: takes the current list and a key,
      * returns the next list. Keys are `owner/repo#number`, scoped per repo so
@@ -1218,11 +1210,11 @@ window.__ModuleLoader__.load({
      * archived last (when the archive is shown at all). Stable within a tier.
      */
     /**
-     * Channel lists (project + Space) share one order: pinned first, then by
-     * most recent activity. No unread/subscribed tiers — those are state, not position.
+     * Channel lists (project + Space) share one order: pinned first, then the
+     * project document, then by most recent activity, with archived last.
      */
     function sortChannels(rows, isPinned, isArchived) {
-      const tier = (r) => (isArchived(r.number) ? 2 : isPinned(r.number) ? 0 : 1)
+      const tier = (r) => (isArchived(r.number) ? 3 : isPinned(r.number) ? 0 : r.isDocument ? 1 : 2)
       const when = (r) => Date.parse(r.updatedAt) || 0
       return rows.map((r, i) => [r, i])
         .sort((a, b) => tier(a[0]) - tier(b[0]) || when(b[0]) - when(a[0]) || a[1] - b[1])
@@ -2406,6 +2398,8 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-privacy-lock-header { margin-left: 0; opacity: .75; }
 .rl-channel-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rl-channel-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; }
+.rl-channel-kind { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; min-height: 18px; padding: 0 5px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.rl-channel-kind svg { display: block; flex: 0 0 auto; }
 .rl-channel-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -2476,60 +2470,31 @@ a.rl-menu-item { text-decoration: none; }
 .rl-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px var(--rl-gutter) 18px; scroll-behavior: smooth; }
 .rl-topic-body { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--rl-r-card); background: var(--rl-tint); font-size: var(--rl-fs-13-5); white-space: normal; overflow: visible; }
 
-/* Channel document: the standing text above the conversation. It stays in
-   the reading flow, with a rule separating it from comments below. */
+/* Project document: the persistent Markdown at the top of its dedicated
+   channel. Selection is handed to the DSH composer; there is no edit form. */
 .rl-channel-doc { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0 0 12px; padding: 2px 0 14px; border-bottom: 1px solid var(--rl-rule-strong); }
 .rl-doc-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
 .rl-doc-heading { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 .rl-doc-heading > svg { flex: 0 0 auto; color: var(--rl-muted); }
 .rl-doc-title { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.35; }
 .rl-doc-version { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); background: var(--rl-surface-2); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl-doc-history-toggle { flex: 0 0 auto; white-space: nowrap; }
 .rl-doc-meta { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.rl-doc-body { min-width: 0; padding: 2px 1px 0; color: var(--rl-ink); font-size: var(--rl-fs-13-5); line-height: 1.65; }
+.rl-doc-kind { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); font-weight: 700; line-height: 1; white-space: nowrap; }
+.rl-doc-kind.is-agent { background: var(--rl-tint); color: var(--rl-accent-ink); }
+.rl-doc-kind.is-human { background: var(--rl-surface-2); color: var(--rl-muted); }
+.rl-doc-body { min-width: 0; padding: 2px 1px 0; color: var(--rl-ink); font-size: var(--rl-fs-13-5); line-height: 1.65; user-select: text; -webkit-user-select: text; }
 .rl-doc-body .rl-md-heading:first-child { margin-top: 0; }
 .rl-doc-empty { padding: 6px 1px 2px; color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; }
-.rl-doc-edit-btn { flex: 0 0 auto; }
-.rl-doc-editor { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin-top: 2px; padding: 12px; border: 1px solid var(--rl-rule-strong); border-radius: var(--rl-r-action); background: var(--rl-surface); }
-.rl-doc-editor.is-rebase { margin-top: 8px; background: var(--rl-surface-2); }
-.rl-doc-editor-top { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
-.rl-doc-editor-title { color: var(--rl-ink); font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1.4; }
-.rl-doc-op-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--rl-r-action); background: var(--rl-surface-2); }
-.rl-doc-editor.is-rebase .rl-doc-op-tabs { background: var(--rl-bg); }
-.rl-doc-op-tab { appearance: none; min-height: 24px; padding: 0 9px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
-.rl-doc-op-tab:hover { color: var(--rl-ink); }
-.rl-doc-op-tab.is-active { background: var(--rl-bg); color: var(--rl-accent-ink); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
-.rl-doc-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
-.rl-doc-fields.is-replace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rl-doc-field-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.rl-doc-field-label { color: var(--rl-ink); font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.35; }
-.rl-doc-editor .rl-doc-field { min-height: 88px; resize: vertical; background: var(--rl-bg); font-family: inherit; font-size: var(--rl-fs-12-5); line-height: 1.55; }
-.rl-doc-editor.is-rebase .rl-doc-field { background: var(--rl-surface); }
-.rl-doc-editor-error, .rl-doc-proposal-error { color: var(--rl-danger-ink); font-size: var(--rl-fs-11-5); line-height: 1.5; overflow-wrap: anywhere; }
-.rl-doc-editor-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-/* Suggested edits are ordinary comments with a compact before/after view. */
-.rl-doc-proposal { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 4px 0 2px; padding: 10px 12px 9px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-action); background: var(--rl-surface); }
-.rl-doc-proposal.is-ready { border-color: color-mix(in srgb, var(--rl-accent) 32%, var(--rl-rule)); }
-.rl-doc-proposal.is-stale, .rl-doc-proposal.is-changed, .rl-doc-proposal.is-target-missing, .rl-doc-proposal.is-target-ambiguous, .rl-doc-proposal.is-too-large, .rl-doc-proposal.is-invalid { border-color: color-mix(in srgb, var(--rl-danger) 34%, var(--rl-rule)); }
-.rl-doc-proposal.is-merged { background: var(--rl-surface-2); }
-.rl-doc-proposal-head { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.rl-doc-proposal-kind { color: var(--rl-ink); font-size: var(--rl-fs-11-5); font-weight: 700; line-height: 1.4; }
-.rl-doc-proposal-base { color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.rl-doc-proposal-state { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; white-space: nowrap; }
-.rl-doc-proposal-state.is-merged { background: var(--rl-tint); color: var(--rl-accent-ink); }
-.rl-doc-proposal-state.is-conflict { background: var(--rl-danger-tint); color: var(--rl-danger-ink); }
-.rl-doc-diff { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-action); background: var(--rl-bg); }
-.rl-doc-diff-line { display: flex; align-items: flex-start; gap: 6px; min-width: 0; margin: 0; padding: 3px 8px; font-family: var(--rl-mono); font-size: var(--rl-fs-11-5); line-height: 1.55; text-decoration: none; white-space: pre-wrap; }
-.rl-doc-diff-line.is-del { background: var(--rl-danger-tint); color: var(--rl-danger-ink); }
-.rl-doc-diff-line.is-add { background: var(--rl-tint); color: var(--rl-ink); }
-.rl-doc-diff-sign { flex: 0 0 12px; width: 12px; font-weight: 700; text-align: center; user-select: none; }
-.rl-doc-diff-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.rl-doc-diff-more { appearance: none; align-self: flex-start; min-height: 26px; padding: 3px 8px; border: 0; border-top: 1px solid var(--rl-rule); border-radius: 0; background: transparent; color: var(--rl-accent-ink); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; cursor: pointer; }
-.rl-doc-diff-more:hover { background: var(--rl-hover); }
-.rl-doc-proposal-conflict { color: var(--rl-danger-ink); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.5; }
-.rl-doc-proposal-actions { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.rl-doc-confirm { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; flex-wrap: wrap; padding: 6px 8px; border-radius: var(--rl-r-action); background: var(--rl-surface-2); }
-.rl-doc-confirm-text { flex: 1 1 180px; min-width: 0; color: var(--rl-ink); font-size: var(--rl-fs-11-5); line-height: 1.45; }
+.rl-doc-selection { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--rl-accent) 26%, var(--rl-rule)); border-radius: var(--rl-r-action); background: var(--rl-tint); }
+.rl-doc-selection-count { color: var(--rl-accent-ink); font-size: var(--rl-fs-11-5); font-weight: 700; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl-doc-selection-note { color: var(--rl-muted); font-size: var(--rl-fs-11); line-height: 1.4; }
+.rl-doc-history { display: flex; flex-direction: column; min-width: 0; border-top: 1px solid var(--rl-rule); }
+.rl-doc-history-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 2px; border-bottom: 1px solid var(--rl-rule); }
+.rl-doc-history-row:last-child { border-bottom: 0; }
+.rl-doc-history-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.45; }
+.rl-doc-history-revision { color: var(--rl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rl-doc-history-summary { min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.5; overflow-wrap: anywhere; }
 
 /* PR intent card: the one thing a human reads before merging — intent, size, action. */
 .rl-pr { margin: 0 0 14px; padding: 12px 14px 10px; border-radius: var(--rl-r-card); background: var(--rl-tint); display: flex; flex-direction: column; gap: 8px; }
@@ -3060,8 +3025,9 @@ a.rl-btn-mini { text-decoration: none; }
 @container rl (max-width: 520px) {
   .rl-project-context-path { display: none; }
   .rl-project-context-session { max-width: 120px; }
-  .rl-doc-fields.is-replace { grid-template-columns: minmax(0, 1fr); }
-  .rl-doc-proposal-head { align-items: flex-start; }
+  .rl-doc-head { align-items: flex-start; }
+  .rl-doc-selection .rl-grow { display: none; }
+  .rl-doc-selection-note { flex-basis: 100%; }
 }
 @container rl (max-width: 380px) {
   .rl-project-context-session { display: none; }
@@ -3363,12 +3329,11 @@ a.rl-btn-mini { text-decoration: none; }
     const MESSAGE_PAGE = 30
     const REPLY_PAGE = 10
     const PR_FILE_PAGE = 12
-    const DOC_DIFF_LINES = 12
-    const EMPTY_DOC_EDITOR = { open: false, rebaseId: null, op: 'append', target: '', replacement: '', error: '' }
 
-    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
+    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, onDocumentRequest, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
       const scrollRef = useRef(null)
       const draftRef = useRef(null)
+      const docBodyRef = useRef(null)
       const menuRef = useRef(null)
       const imageInputRef = useRef(null)
       const [reactions, setReactions] = useState({})
@@ -3421,12 +3386,8 @@ a.rl-btn-mini { text-decoration: none; }
       const [prFilesShown, setPrFilesShown] = useState({ key: '', count: PR_FILE_PAGE })
       const [newBelow, setNewBelow] = useState(false)
       const [mentionIndex, setMentionIndex] = useState(0)
-      const [docEditor, setDocEditor] = useState(EMPTY_DOC_EDITOR)
-      const [docBusy, setDocBusy] = useState('')
-      const [docConfirmId, setDocConfirmId] = useState(null)
-      const [docConflict, setDocConflict] = useState({})
-      const [expandedDiffs, setExpandedDiffs] = useState({})
-      const [liveDoc, setLiveDoc] = useState(null)
+      const [docSelection, setDocSelection] = useState(null)
+      const [docHistoryOpen, setDocHistoryOpen] = useState(false)
       const nearBottomRef = useRef(true)
       const lastThreadRef = useRef('')
       const lastCountRef = useRef(null)
@@ -3436,18 +3397,9 @@ a.rl-btn-mini { text-decoration: none; }
       const threadKey = detail ? repoRefKeyForContext(repo) + '#' + detail.number : ''
       const prFilesKey = prNumber != null ? repoRefKeyForContext(repo) + '#' + prNumber : ''
       useEffect(() => {
-        setDocEditor(EMPTY_DOC_EDITOR)
-        setDocBusy('')
-        setDocConfirmId(null)
-        setDocConflict({})
-        setExpandedDiffs({})
-        setLiveDoc(null)
+        setDocSelection(null)
+        setDocHistoryOpen(false)
       }, [threadKey])
-      useEffect(() => {
-        if (!liveDoc || liveDoc.key !== threadKey) return
-        const incoming = detail && detail.channelDocument
-        if (incoming && Number(incoming.revision) >= Number(liveDoc.doc.revision)) setLiveDoc(null)
-      }, [threadKey, detail])
       useEffect(() => {
         if (prNumber == null) { setPrInfo(null); setPrOpen(false); setPrConfirm(false); setPrNote(''); return undefined }
         // Another PR is not this PR: never show its intent card while loading.
@@ -3811,17 +3763,12 @@ a.rl-btn-mini { text-decoration: none; }
         ))
       if (!detail) return h('div', { className: 'rl-main' }, backButton, h('div', { className: 'rl-empty' }, '选择一个频道'))
       const t = detail.thread
-      const channelDoc = channelActions
-        ? (liveDoc && liveDoc.key === threadKey ? liveDoc.doc : (detail.channelDocument || {
-            revision: 1,
-            body: t.body || '',
-            hash: '',
-            topic: '',
-            updatedBy: '',
-            updatedAt: '',
-            history: [],
-          }))
+      const channelDoc = channelActions && detail.channelDocument?.kind === 'project-document'
+        ? detail.channelDocument
         : null
+      const channelTopic = channelActions && !channelDoc
+        ? String(t.body || '').replace(/\s+/g, ' ').trim()
+        : ''
       const sourceUrl = !channelActions && t.url
       const sourceProvider = repoProvider(repo, providerBase === 'https://gitee.com' ? 'gitee' : 'github')
       // A channel's tag takes its pastel from the name, the way an avatar does from its author.
@@ -3878,302 +3825,100 @@ a.rl-btn-mini { text-decoration: none; }
         if (draftRef.current && typeof draftRef.current.focus === 'function') draftRef.current.focus()
       }
 
-      const updateDocEditor = (patch) => setDocEditor((prev) => ({ ...prev, ...patch }))
-      const openDocEditor = () => {
-        setDocConfirmId(null)
-        if (docEditor.open && docEditor.rebaseId == null) setDocEditor(EMPTY_DOC_EDITOR)
-        else setDocEditor({ ...EMPTY_DOC_EDITOR, open: true })
+      const captureDocumentSelection = (event) => {
+        let selection = null
+        try {
+          selection = typeof window !== 'undefined' && typeof window.getSelection === 'function'
+            ? window.getSelection()
+            : null
+        } catch { /* some embedded webviews deny selection access */ }
+        const full = String(selection?.toString?.() ?? '').replace(/\r\n?/g, '\n').trim()
+        if (!full) { setDocSelection(null); return }
+        const root = (event && event.currentTarget) || docBodyRef.current
+        const anchor = selection && selection.anchorNode
+        if (root && anchor && typeof root.contains === 'function') {
+          const node = anchor.nodeType === 1 ? anchor : anchor.parentNode
+          if (node && !root.contains(node)) return
+        }
+        const text = full.length > 4000 ? full.slice(0, 4000).trimEnd() : full
+        setDocSelection({ text, totalChars: full.length, truncated: full.length > 4000 })
       }
-      const startDocRebase = (comment) => {
-        const proposal = comment && comment.docProposal
-        if (!proposal) return
-        setDocConfirmId(null)
-        setDocEditor({
-          open: true,
-          rebaseId: comment.id,
-          op: proposal.op,
-          target: proposal.target || '',
-          replacement: proposal.replacement || '',
-          error: '',
+      const clearDocumentSelection = () => {
+        setDocSelection(null)
+        try {
+          if (typeof window !== 'undefined' && typeof window.getSelection === 'function') window.getSelection()?.removeAllRanges?.()
+        } catch { /* selection support is optional */ }
+      }
+      const bringDocumentSelectionToAgent = () => {
+        if (!channelDoc || !docSelection || typeof onDocumentRequest !== 'function') return
+        const inserted = onDocumentRequest(docSelection.text, {
+          revision: channelDoc.revision,
+          hash: channelDoc.hash,
         })
-        setExpandedDiffs((prev) => ({ ...prev, [comment.id]: true }))
+        clearDocumentSelection()
+        say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
       }
-      const docConflictText = (reason, baseRevision, currentRevision) => {
-        if (reason === 'stale') return tr('基于第 {base} 版，当前是第 {current} 版', { base: baseRevision, current: currentRevision })
-        if (reason === 'changed') return tr('文档内容已经变化，不能直接合入')
-        if (reason === 'target-missing') return tr('要替换的原文已不在当前文档中')
-        if (reason === 'target-ambiguous') return tr('要替换的原文在当前文档中出现多次')
-        if (reason === 'too-large') return tr('合入后会超过文档长度上限')
-        if (reason === 'invalid') return tr('这条建议已经失效')
-        return ''
-      }
-      const submitDocProposal = async (event) => {
-        if (event && typeof event.preventDefault === 'function') event.preventDefault()
-        if (docBusy) return
-        const rebasing = docEditor.rebaseId != null
-        const op = docEditor.op === 'replace' ? 'replace' : 'append'
-        const target = op === 'replace' ? String(docEditor.target || '') : ''
-        const replacement = String(docEditor.replacement || '')
-        if (op === 'append' && !replacement.trim()) {
-          updateDocEditor({ error: tr('写点要补充的内容。') })
-          return
-        }
-        if (op === 'replace' && !target.trim()) {
-          updateDocEditor({ error: tr('填上要修改的原文。') })
-          return
-        }
-        setDocBusy('propose')
-        track(rebasing ? 'channel.doc.rebase' : 'channel.doc.propose')
-        try {
-          const r = await api('/channel/document/propose', {
-            method: 'POST',
-            body: {
-              repo,
-              number: detail.number,
-              op,
-              target,
-              replacement,
-              baseRevision: Number(channelDoc.revision) || 1,
-              baseHash: channelDoc.hash,
-            },
-          })
-          if (r && r.document) setLiveDoc({ key: threadKey, doc: r.document })
-          if (docEditor.rebaseId != null) {
-            setDocConflict((prev) => {
-              if (!(docEditor.rebaseId in prev)) return prev
-              const next = { ...prev }
-              delete next[docEditor.rebaseId]
-              return next
-            })
-          }
-          setDocEditor(EMPTY_DOC_EDITOR)
-          if (typeof onRefresh === 'function') await onRefresh()
-          say(rebasing ? tr('已按最新版重新提出') : tr('修改建议已发到评论'))
-        } catch (e) {
-          if (e && e.status === 409 && e.payload && e.payload.document) {
-            setLiveDoc({ key: threadKey, doc: e.payload.document })
-            if (typeof onRefresh === 'function') await onRefresh()
-            const reason = e.payload.reason || 'stale'
-            const message = reason === 'stale'
-              ? tr('文档已更新到第 {revision} 版，请按最新版再提交', { revision: e.payload.document.revision })
-              : (docConflictText(reason, channelDoc.revision, e.payload.document.revision) || tr('这条建议已经失效'))
-            updateDocEditor({ error: message })
-          } else {
-            updateDocEditor({ error: String((e && e.message) || e) })
-          }
-        } finally {
-          setDocBusy('')
-        }
-      }
-      const mergeDocProposal = async (comment) => {
-        if (!comment || !comment.docProposal || docBusy) return
-        setDocBusy('merge:' + comment.id)
-        track('channel.doc.merge')
-        try {
-          const r = await api('/channel/document/merge', {
-            method: 'POST',
-            body: { repo, number: detail.number, proposalCommentId: comment.id, confirmed: true },
-          })
-          if (r && r.document) setLiveDoc({ key: threadKey, doc: r.document })
-          setDocConfirmId(null)
-          setDocConflict((prev) => {
-            if (!(comment.id in prev)) return prev
-            const next = { ...prev }
-            delete next[comment.id]
-            return next
-          })
-          const revision = r && r.document ? r.document.revision : Number(channelDoc.revision) + 1
-          say(tr('已合入第 {revision} 版', { revision }))
-          if (typeof onRefresh === 'function') await onRefresh()
-        } catch (e) {
-          if (e && e.status === 409 && e.payload && e.payload.document) {
-            setLiveDoc({ key: threadKey, doc: e.payload.document })
-            setDocConflict((prev) => ({ ...prev, [comment.id]: { reason: e.payload.reason || 'stale' } }))
-            setDocConfirmId(null)
-            if (typeof onRefresh === 'function') await onRefresh()
-          } else {
-            setDocConflict((prev) => ({ ...prev, [comment.id]: { reason: 'error', error: String((e && e.message) || e) } }))
-            setDocConfirmId(null)
-          }
-        } finally {
-          setDocBusy('')
-        }
-      }
-      const proposalStatus = (comment) => {
-        const proposal = comment.docProposal
-        if (proposal.status === 'merged' || proposal.mergedRevision) return 'merged'
-        if ((channelDoc.history || []).some((row) => row.proposal != null && String(row.proposal) === String(comment.id))) return 'merged'
-        const local = docConflict[comment.id]
-        if (local && local.reason && local.reason !== 'error') return local.reason
-        if (Number(proposal.baseRevision) !== Number(channelDoc.revision)) return 'stale'
-        if (proposal.baseHash && channelDoc.hash && proposal.baseHash !== channelDoc.hash) return 'changed'
-        return proposal.status || 'ready'
-      }
-      const mergedRevisionFor = (comment) => {
-        const proposal = comment.docProposal || {}
-        const row = (channelDoc.history || []).find((entry) => entry.proposal != null && String(entry.proposal) === String(comment.id))
-        return proposal.mergedRevision || (row && row.revision) || channelDoc.revision
-      }
-      const proposalConflictText = (comment, status) => {
-        const proposal = comment.docProposal
-        return docConflictText(status, proposal.baseRevision, channelDoc.revision)
-      }
-      const docDiffRows = (proposal) => {
-        const lines = (value) => String(value ?? '').replace(/\r\n?/g, '\n').split('\n')
-        const rows = []
-        if (proposal.op === 'replace') {
-          for (const text of lines(proposal.target)) rows.push({ kind: 'del', text })
-        }
-        if (String(proposal.replacement ?? '') !== '') {
-          for (const text of lines(proposal.replacement)) rows.push({ kind: 'add', text })
-        }
-        return rows
-      }
-      const renderDocEditor = (inline = false) => {
-        const replacing = docEditor.op === 'replace'
-        const canSubmit = replacing ? Boolean(String(docEditor.target || '').trim()) : Boolean(String(docEditor.replacement || '').trim())
-        return h('form', {
-          className: 'rl-doc-editor' + (inline ? ' is-rebase' : ''),
-          onSubmit: submitDocProposal,
-          'aria-label': inline ? tr('按最新版重新提出') : tr('建议修改文档'),
-        },
-          inline ? h('div', { className: 'rl-doc-editor-title' }, tr('按第 {revision} 版重新提出', { revision: channelDoc.revision })) : null,
-          h('div', { className: 'rl-doc-editor-top' },
-            h('div', { className: 'rl-doc-op-tabs', role: 'group', 'aria-label': tr('修改方式') },
-              h('button', {
-                type: 'button', className: 'rl-doc-op-tab' + (!replacing ? ' is-active' : ''), 'aria-pressed': !replacing ? 'true' : 'false',
-                onClick: () => updateDocEditor({ op: 'append', error: '' }),
-              }, '补充'),
-              h('button', {
-                type: 'button', className: 'rl-doc-op-tab' + (replacing ? ' is-active' : ''), 'aria-pressed': replacing ? 'true' : 'false',
-                onClick: () => updateDocEditor({ op: 'replace', error: '' }),
-              }, '替换'),
-            ),
-            h('span', { className: 'rl-meta' }, tr('基于第 {revision} 版', { revision: channelDoc.revision })),
-          ),
-          h('div', { className: 'rl-doc-fields' + (replacing ? ' is-replace' : '') },
-            replacing ? h('label', { className: 'rl-doc-field-wrap' },
-              h('span', { className: 'rl-doc-field-label' }, '要改的原文'),
-              h('textarea', {
-                className: 'rl-textarea rl-doc-field', 'aria-label': '要改的原文',
-                value: docEditor.target, placeholder: '从当前文档中复制一段原文',
-                onChange: (e) => updateDocEditor({ target: e.target.value, error: '' }),
-              }),
-            ) : null,
-            h('label', { className: 'rl-doc-field-wrap' },
-              h('span', { className: 'rl-doc-field-label' }, replacing ? '改成' : '补充内容'),
-              h('textarea', {
-                className: 'rl-textarea rl-doc-field', 'aria-label': replacing ? '改成' : '补充内容',
-                value: docEditor.replacement, placeholder: replacing ? '留空会删除原文，支持 Markdown' : '支持 Markdown',
-                onChange: (e) => updateDocEditor({ replacement: e.target.value, error: '' }),
-              }),
-            ),
-          ),
-          docEditor.error ? h('div', { className: 'rl-doc-editor-error', role: 'alert' }, raw(docEditor.error)) : null,
-          h('div', { className: 'rl-doc-editor-actions' },
-            h('span', { className: 'rl-grow' }),
-            h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', disabled: Boolean(docBusy), onClick: () => setDocEditor(EMPTY_DOC_EDITOR) }, '取消'),
-            h('button', {
-              type: 'submit', className: 'rl-btn rl-btn-primary rl-btn-mini', disabled: Boolean(docBusy) || !canSubmit,
-            }, docBusy === 'propose' ? '发布中…' : (inline ? '重新提出' : '发布建议')),
-          ),
-        )
-      }
-      const renderDocProposal = (comment, depth = 0) => {
-        const proposal = comment.docProposal
-        const status = proposalStatus(comment)
-        const local = docConflict[comment.id]
-        const rows = docDiffRows(proposal)
-        const expanded = Boolean(expandedDiffs[comment.id])
-        const shown = expanded ? rows : rows.slice(0, DOC_DIFF_LINES)
-        const rebasing = docEditor.open && String(docEditor.rebaseId) === String(comment.id)
-        const nextRevision = Number(channelDoc.revision) + 1
-        const conflictText = proposalConflictText(comment, status)
-        const canMerge = Boolean(channelActions && channelActions.canWrite)
-        return h('div', {
-          className: 'rl-doc-proposal is-' + status + (depth ? ' is-reply' : ''),
-          role: 'group', 'aria-label': tr('文档修改建议'),
-        },
-          h('div', { className: 'rl-doc-proposal-head' },
-            h('span', { className: 'rl-doc-proposal-kind' }, proposal.op === 'append' ? '补充文档' : '替换文档'),
-            h('span', { className: 'rl-doc-proposal-base' }, tr('基于第 {revision} 版', { revision: proposal.baseRevision })),
-            h('span', { className: 'rl-grow' }),
-            status === 'merged'
-              ? h('span', { className: 'rl-doc-proposal-state is-merged' }, tr('已合入第 {revision} 版', { revision: mergedRevisionFor(comment) }))
-              : status !== 'ready' ? h('span', { className: 'rl-doc-proposal-state is-conflict' }, '有冲突') : null,
-          ),
-          h('div', { className: 'rl-doc-diff', 'aria-label': tr('修改内容') },
-            shown.map((row, index) => {
-              const Tag = row.kind === 'del' ? 'del' : 'ins'
-              return h(Tag, {
-                key: row.kind + index,
-                className: 'rl-doc-diff-line is-' + row.kind,
-              },
-                h('span', { className: 'rl-doc-diff-sign', 'aria-hidden': 'true' }, row.kind === 'del' ? '−' : '+'),
-                h('span', { className: 'rl-doc-diff-text' }, raw(row.text || ' ')),
-              )
-            }),
-            rows.length > DOC_DIFF_LINES ? h('button', {
-              type: 'button', className: 'rl-doc-diff-more', 'aria-expanded': expanded ? 'true' : 'false',
-              onClick: () => setExpandedDiffs((prev) => ({ ...prev, [comment.id]: !prev[comment.id] })),
-            }, expanded ? tr('收起差异') : tr('展开其余 {count} 行', { count: rows.length - DOC_DIFF_LINES })) : null,
-          ),
-          conflictText ? h('div', { className: 'rl-doc-proposal-conflict', role: 'status' }, conflictText) : null,
-          local && local.error ? h('div', { className: 'rl-doc-proposal-error', role: 'alert' }, raw(local.error)) : null,
-          status === 'ready'
-            ? h('div', { className: 'rl-doc-proposal-actions' },
-                docConfirmId === comment.id
-                  ? h('div', { className: 'rl-doc-confirm', role: 'group', 'aria-label': tr('确认合入文档') },
-                      h('span', { className: 'rl-doc-confirm-text' }, tr('确认把这条建议合入第 {revision} 版？', { revision: nextRevision })),
-                      h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', disabled: Boolean(docBusy), onClick: () => setDocConfirmId(null) }, '取消'),
-                      h('button', {
-                        type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini',
-                        disabled: Boolean(docBusy), onClick: () => { void mergeDocProposal(comment) },
-                      }, docBusy === 'merge:' + comment.id ? '合入中…' : '确认合入'),
-                    )
-                  : canMerge
-                    ? h('button', {
-                        type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', disabled: Boolean(docBusy),
-                        onClick: () => setDocConfirmId(comment.id),
-                      }, tr('合入第 {revision} 版', { revision: nextRevision }))
-                    : h('span', { className: 'rl-meta' }, '等待有写权限的成员合入'),
-              )
-            : status !== 'merged' && status !== 'invalid' && !rebasing
-              ? h('div', { className: 'rl-doc-proposal-actions' },
-                  h('button', {
-                    type: 'button', className: 'rl-btn rl-btn-soft rl-btn-mini', disabled: Boolean(docBusy),
-                    onClick: () => startDocRebase(comment),
-                  }, h(EditIcon, { size: 13 }), '按最新版重新提出'),
-                )
-              : null,
-          rebasing ? renderDocEditor(true) : null,
-        )
-      }
-      const channelDocSection = channelActions && channelDoc ? h('section', {
-        className: 'rl-channel-doc', 'aria-label': tr('频道文档'),
+      const docHistoryRows = Array.isArray(channelDoc?.history) ? channelDoc.history.slice().reverse() : []
+      const channelDocSection = channelDoc ? h('section', {
+        className: 'rl-channel-doc', 'aria-label': tr('项目文档'),
       },
         h('div', { className: 'rl-doc-head' },
           h('div', { className: 'rl-doc-heading' },
             h(NoteIcon, { size: 15 }),
-            h('span', { className: 'rl-doc-title' }, '频道文档'),
+            h('span', { className: 'rl-doc-title' }, '项目文档'),
             h('span', { className: 'rl-doc-version' }, tr('第 {revision} 版', { revision: channelDoc.revision })),
           ),
           h('span', { className: 'rl-grow' }),
-          h('button', {
-            type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini rl-doc-edit-btn',
-            'aria-expanded': docEditor.open && docEditor.rebaseId == null ? 'true' : 'false',
-            onClick: openDocEditor,
-          }, h(EditIcon, { size: 13 }), docEditor.open && docEditor.rebaseId == null ? '收起' : '建议修改'),
+          docHistoryRows.length ? h('button', {
+            type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini rl-doc-history-toggle',
+            'aria-expanded': docHistoryOpen ? 'true' : 'false',
+            onClick: () => setDocHistoryOpen((open) => !open),
+          }, docHistoryOpen ? '收起历史' : tr('历史记录 {count}', { count: docHistoryRows.length })) : null,
         ),
-        channelDoc.updatedBy || channelDoc.updatedAt ? h('div', { className: 'rl-doc-meta' },
+        channelDoc.updatedBy || channelDoc.updatedAt || channelDoc.updatedKind ? h('div', { className: 'rl-doc-meta' },
+          h('span', { className: 'rl-doc-kind ' + (channelDoc.updatedKind === 'agent' ? 'is-agent' : 'is-human') },
+            channelDoc.updatedKind === 'agent' ? 'Agent' : 'Human'),
+          channelDoc.updatedBy ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
           channelDoc.updatedBy ? h('span', null, raw('@' + channelDoc.updatedBy)) : null,
-          channelDoc.updatedBy && channelDoc.updatedAt ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
+          channelDoc.updatedAt ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
           channelDoc.updatedAt ? h('time', { dateTime: channelDoc.updatedAt, title: when(channelDoc.updatedAt) }, relativeWhen(channelDoc.updatedAt)) : null,
         ) : null,
         channelDoc.body
-          ? h('div', { className: 'rl-doc-body rl-body-text rl-md' }, renderMarkdown(channelDoc.body, 'doc-', { mention: mentionNode }))
-          : h('div', { className: 'rl-doc-empty' }, '还没有文档。可以先写一段这个频道在做什么。'),
-        docEditor.open && docEditor.rebaseId == null ? renderDocEditor(false) : null,
+          ? h('div', {
+              ref: docBodyRef,
+              className: 'rl-doc-body rl-body-text rl-md',
+              onMouseUp: captureDocumentSelection,
+              onKeyUp: captureDocumentSelection,
+            }, renderMarkdown(channelDoc.body, 'doc-', { mention: mentionNode }))
+          : h('div', { className: 'rl-doc-empty' }, '还没有文档内容。让 Agent 开始整理这个项目。'),
+        docSelection ? h('div', { className: 'rl-doc-selection', role: 'group', 'aria-label': tr('已选中的文字') },
+          h('span', { className: 'rl-doc-selection-count' }, tr('已选 {count} 字', { count: docSelection.text.length })),
+          docSelection.truncated ? h('span', { className: 'rl-doc-selection-note' }, '只带入前 4000 字') : null,
+          h('span', { className: 'rl-grow' }),
+          h('button', {
+            type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini',
+            disabled: typeof onDocumentRequest !== 'function',
+            title: typeof onDocumentRequest === 'function' ? undefined : '当前 DSH 输入框不可用',
+            onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
+            onClick: bringDocumentSelectionToAgent,
+          }, h(SparkIcon, { size: 13 }), '带入 Agent 对话'),
+          h('button', {
+            type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini',
+            onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
+            onClick: clearDocumentSelection,
+          }, '取消'),
+        ) : null,
+        docHistoryOpen && docHistoryRows.length ? h('div', { className: 'rl-doc-history', role: 'region', 'aria-label': tr('版本历史') },
+          docHistoryRows.map((row, index) => h('div', { key: String(row.revision ?? index) + ':' + index, className: 'rl-doc-history-row' },
+            h('div', { className: 'rl-doc-history-meta' },
+              h('span', { className: 'rl-doc-history-revision' }, tr('第 {revision} 版', { revision: row.revision })),
+              h('span', { className: 'rl-doc-kind ' + (row.kind === 'agent' ? 'is-agent' : 'is-human') }, row.kind === 'agent' ? 'Agent' : 'Human'),
+              row.by ? h('span', null, raw('@' + row.by)) : null,
+              row.at ? h('time', { dateTime: row.at, title: when(row.at) }, relativeWhen(row.at)) : null,
+            ),
+            row.summary ? h('div', { className: 'rl-doc-history-summary' }, raw(row.summary)) : null,
+          )),
+        ) : null,
       ) : null
 
       // Group flat comments into Slack-like threads using replyTo (hidden marker).
@@ -4216,12 +3961,12 @@ a.rl-btn-mini { text-decoration: none; }
         const siblings = depth === 0 ? roots : (childrenOf.get(rootIdOf.get(c.id)) || [])
         const prev = idx > firstVisible ? siblings[idx - 1] : null
         const deleted = Boolean(c.deleted)
-        const grouped = !deleted && !c.docProposal && shouldGroup(prev, c, { depth })
+        const grouped = !deleted && shouldGroup(prev, c, { depth })
         const tone = avatarTone(c.author)
         const isMine = Boolean(viewerLogin && c.author === viewerLogin)
-        const editing = editingId === c.id && !c.docProposal
-        const canEdit = isMine && !c.docProposal
-        const canDelete = isMine && !(c.docProposal && proposalStatus(c) === 'merged')
+        const editing = editingId === c.id
+        const canEdit = isMine
+        const canDelete = isMine
         const hasOwnActions = canEdit || canDelete
         const items = reactions[c.id] || []
         const marks = messageMarks(c, { grouped })
@@ -4268,9 +4013,7 @@ a.rl-btn-mini { text-decoration: none; }
                     h('button', { type: 'button', className: 'rl-btn rl-btn-mini', disabled: busyId === 'edit:' + c.id || !editDraft.trim(), onClick: () => saveEdit(c) }, busyId === 'edit:' + c.id ? '保存中…' : '保存'),
                   ),
                 )
-              : c.docProposal
-                ? renderDocProposal(c, depth)
-                : h('div', { className: 'rl-body-text rl-md' }, renderMarkdown(c.body, 'm' + c.id + '-', { mention: mentionNode })),
+              : h('div', { className: 'rl-body-text rl-md' }, renderMarkdown(c.body, 'm' + c.id + '-', { mention: mentionNode })),
             // Hover bar stays at ONE level: add-reaction, reply, and a "more"
             // menu. Quick emojis and the long tail of actions live one click
             // deeper so the bar never covers half a line in a 360px column.
@@ -4514,10 +4257,10 @@ a.rl-btn-mini { text-decoration: none; }
               ) : null,
             ) : null,
           ),
-          // A channel's document lives in the reading flow below; issues / PRs
-          // keep their author and age under the title.
+          // Ordinary channels keep their topic under the name. A project
+          // document channel shows its Markdown in the reading flow instead.
           channelActions
-            ? null
+            ? channelTopic ? h('div', { className: 'rl-topic', title: raw(channelTopic) }, raw(channelTopic)) : null
             : h('div', { className: 'rl-meta' }, (t.isPull ? 'PR' : 'Issue') + ' · @' + t.author + ' · ' + when(t.createdAt)),
         ),
         // Invite into this channel. Collaborators are one tap (they already
@@ -4565,15 +4308,14 @@ a.rl-btn-mini { text-decoration: none; }
           channelActions.inviteNote ? h('div', { className: 'rl-invite-note', role: 'status' }, channelActions.inviteNote) : null,
         ) : null,
         h('div', { className: 'rl-scroll', ref: scrollRef, onScroll: onScrollMessages },
-          // Channels lead with their persistent document; comments stay below.
-          // Issues keep the body as a card (it is the report itself).
-          channelActions ? channelDocSection
+          // Only a project's dedicated document channel leads with Markdown.
+          // Ordinary channels have a one-line topic and a comment timeline.
+          channelDocSection ? channelDocSection
             : t.isPull ? prCard
-            : t.body ? h('div', { className: 'rl-topic rl-topic-body' },
+            : !channelActions && t.body ? h('div', { className: 'rl-topic rl-topic-body' },
                 h('div', { className: 'rl-body-text rl-md' }, renderMarkdown(t.body, 'topic-', { mention: mentionNode })),
               ) : null,
-          // An empty channel still gets the document; below it, invite the
-          // first post in the conversation.
+          // An empty channel invites the first post below its topic/document.
           channelActions && !loading && roots.length === 0
             ? h('div', { className: 'rl-channel-intro' },
                 h('p', { className: 'rl-channel-intro-hint' }, '还没有帖子，来发第一条。'),
@@ -4837,8 +4579,9 @@ a.rl-btn-mini { text-decoration: none; }
           const isActive = isSelectedRow(c)
           return h('button', {
             key: (c.repo || '') + '#' + c.number, type: 'button',
-          className: 'rl-item'
+            className: 'rl-item'
               + (isActive ? ' is-active' : '')
+              + (c.isDocument ? ' is-document' : '')
               + (c.unread ? ' is-unread' : '')
               + (c.subscribed === false ? ' is-unsubscribed' : '')
               + (c.archived ? ' is-archived' : ''),
@@ -4850,7 +4593,9 @@ a.rl-btn-mini { text-decoration: none; }
                 // A channel's identity is its colour and its name — no # glyph (that belongs
                 // to issue numbers like #48). The dot is the channel's own colour, the same
                 // pastel that fills its tag in the header.
-                h('span', { className: 'rl-channel-dot', 'aria-hidden': 'true', style: { background: avatarTone(channelName(c.title))[1] } }),
+                c.isDocument
+                  ? h('span', { className: 'rl-channel-kind' }, h(NoteIcon, { size: 12 }), '文档')
+                  : h('span', { className: 'rl-channel-dot', 'aria-hidden': 'true', style: { background: avatarTone(channelName(c.title))[1] } }),
                 h('span', { className: 'rl-channel-name' }, raw(channelName(c.title))),
               ),
             ),
@@ -4862,7 +4607,7 @@ a.rl-btn-mini { text-decoration: none; }
     /** Create a new channel: an issue in chatRepo carrying the channel label. */
     function NewChannelForm({ repo, onDone, onCancel }) {
       const [title, setTitle] = useState('')
-      const [documentBody, setDocumentBody] = useState('')
+      const [topic, setTopic] = useState('')
       const [busy, setBusy] = useState(false)
       const [err, setErr] = useState('')
 
@@ -4872,7 +4617,7 @@ a.rl-btn-mini { text-decoration: none; }
         if (!name) { setErr('频道名不能为空'); return }
         setBusy(true); setErr('')
         try {
-          const r = await api('/channel', { method: 'POST', body: { repo, title: name, document: documentBody } })
+          const r = await api('/channel', { method: 'POST', body: { repo, title: name, topic } })
           if (onDone) onDone(r.issue)
         } catch (e) {
           setErr(String((e && e.message) || e))
@@ -4885,7 +4630,7 @@ a.rl-btn-mini { text-decoration: none; }
         title: '新建频道',
         fields: [
           h(Field, { key: 'name', label: '频道名', control: h('input', { className: 'rl-input rl-input-title', 'aria-label': '频道名', value: title, onChange: (e) => setTitle(e.target.value), autoFocus: true }) }),
-          h(Field, { key: 'document', label: '初始文档', control: h('textarea', { className: 'rl-textarea rl-form-textarea', 'aria-label': '初始文档', value: documentBody, onChange: (e) => setDocumentBody(e.target.value) }) }),
+          h(Field, { key: 'topic', label: '话题', control: h('textarea', { className: 'rl-textarea rl-form-textarea', 'aria-label': '话题', value: topic, placeholder: '这个频道在讨论什么', onChange: (e) => setTopic(e.target.value) }) }),
         ],
         error: err ? h('div', { className: 'rl-form-error', role: 'alert' }, '创建失败：' + err) : null,
         actions: [
@@ -4896,7 +4641,9 @@ a.rl-btn-mini { text-decoration: none; }
     }
 
     function ChannelEditForm({ repo, detail, onDone, onCancel }) {
+      const isDocument = detail?.channelDocument?.kind === 'project-document'
       const [title, setTitle] = useState(channelName(detail.thread.title))
+      const [topic, setTopic] = useState(isDocument ? '' : String(detail.thread.body || ''))
       const [busy, setBusy] = useState(false)
       const [err, setErr] = useState('')
 
@@ -4906,7 +4653,9 @@ a.rl-btn-mini { text-decoration: none; }
         if (!name) { setErr('频道名不能为空'); return }
         setBusy(true); setErr('')
         try {
-          const r = await api('/channel/update', { method: 'POST', body: { repo, number: detail.number, title: name } })
+          const body = { repo, number: detail.number, title: name }
+          if (!isDocument) body.topic = topic
+          const r = await api('/channel/update', { method: 'POST', body })
           if (onDone) onDone(r.issue)
         } catch (e) {
           setErr(String((e && e.message) || e))
@@ -4919,6 +4668,7 @@ a.rl-btn-mini { text-decoration: none; }
         title: '编辑频道',
         fields: [
           h(Field, { key: 'name', label: '频道名', control: h('input', { className: 'rl-input rl-input-title', 'aria-label': '频道名', value: title, onChange: (e) => setTitle(e.target.value) }) }),
+          isDocument ? null : h(Field, { key: 'topic', label: '话题', control: h('textarea', { className: 'rl-textarea rl-form-textarea', 'aria-label': '话题', value: topic, placeholder: '这个频道在讨论什么', onChange: (e) => setTopic(e.target.value) }) }),
         ],
         error: err ? h('div', { className: 'rl-form-error', role: 'alert' }, '保存失败：' + err) : null,
         actions: [
@@ -6566,6 +6316,7 @@ a.rl-btn-mini { text-decoration: none; }
       const channelCacheRef = useRef(null)
       const threadCacheRef = useRef(null)
       const detailCacheRef = useRef(null)
+      const documentEnsureRef = useRef(new Set())
       const DETAIL_CACHE_KEY = 'dsh-relay/detail-cache-v2'
       if (channelCacheRef.current === null || threadCacheRef.current === null || detailCacheRef.current === null) {
         let saved = null
@@ -6910,6 +6661,47 @@ a.rl-btn-mini { text-decoration: none; }
         const timer = setInterval(() => { if (activeRef.current) load(false) }, 5000)
         return () => { cancelled = true; clearInterval(timer) }
       }, [repo, status.phase])
+
+      // Existing projects predate the dedicated document channel. Ensure it
+      // once per repo whenever the panel opens; creation failures stay quiet
+      // and normal channels remain usable.
+      const channelsLoadedForRepo = Boolean(repo) && !channelsLoading && listsForRef.current.channels === repo
+      const projectDocumentRepo = Boolean(repo)
+        && isProjectChannelRepo(repo)
+        && !teamRepos.some((r) => repoRefKey(r) === repoRefKey(repo))
+        && (!status.chatRepo || repoRefKey(repo) !== repoRefKey(status.chatRepo))
+      const hasProjectDocument = channels.some((c) => c && c.isDocument === true)
+      useEffect(() => {
+        if (!projectDocumentRepo || !channelsLoadedForRepo || hasProjectDocument) return undefined
+        const key = repoRefKey(repo)
+        if (documentEnsureRef.current.has(key)) return undefined
+        documentEnsureRef.current.add(key)
+        let cancelled = false
+        api('/project/document/ensure', { method: 'POST', body: { repo } })
+          .then((out) => {
+            if (cancelled || repoRef.current !== repo) return null
+            if (out && out.issue) {
+              const row = {
+                ...out.issue,
+                repo,
+                isDocument: true,
+                topic: out.document?.topic || '',
+              }
+              setChannels((prev) => [row, ...prev.filter((c) => String(c.number) !== String(row.number))])
+            }
+            return api('/channels?repo=' + encodeURIComponent(repo))
+          })
+          .then((d) => {
+            if (cancelled || !d || repoRef.current !== repo) return
+            const list = d.channels || []
+            cacheChannels(repo, list)
+            listsForRef.current.channels = repo
+            setChannels(list)
+          })
+          .catch(() => { /* the project remains usable without its document channel */ })
+        return () => { cancelled = true }
+      }, [repo, projectDocumentRepo, channelsLoadedForRepo, hasProjectDocument])
+
       useEffect(() => {
         if (!repo) { setMembers([]); setRepoInfo(null); return undefined }
         let cancelled = false
@@ -7018,10 +6810,10 @@ a.rl-btn-mini { text-decoration: none; }
           // lands on the right key (and doesn't overwrite another repo's last).
           const lastRepo = repoForLast || repo
           if (num != null && lastRepo && typeof localStorage !== 'undefined') {
-            localStorage.setItem('dsh-relay:last:' + lastRepo, JSON.stringify({ mode: modeRef.current, number: num }))
+            localStorage.setItem('dsh-relay:last:' + repoRefKeyForContext(lastRepo, status.provider), JSON.stringify({ mode: modeRef.current, number: num }))
           }
         } catch { /* storage unavailable */ }
-      }, [repo])
+      }, [repo, status.provider])
 
       // Open a channel (or the new-channel form) inside a Space. The Space
       // defaults to the first one so existing callers keep their shape.
@@ -7116,7 +6908,7 @@ a.rl-btn-mini { text-decoration: none; }
 
       // Remember the last channel/issue per workspace and reopen it on entry.
       // Only once per repo, after both lists for that repo have loaded.
-      const restoreKey = 'dsh-relay:last:' + (repo || '')
+      const restoreKey = 'dsh-relay:last:' + (repo ? repoRefKeyForContext(repo, status.provider) : '')
       // Whenever nothing is selected, fall back to something readable: the last
       // opened item → first unread channel → first channel → first thread.
       // (After 「返回」 in the narrow layout the human asked for the list, not
@@ -7129,7 +6921,8 @@ a.rl-btn-mini { text-decoration: none; }
         if (listsForRef.current.threads !== repo || listsForRef.current.channels !== repo) return
         let last = null
         try {
-          const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(restoreKey) : ''
+          // Legacy bare-repo keys are read as a fallback; the new write always uses the canonical key.
+          const raw = typeof localStorage !== 'undefined' ? (localStorage.getItem(restoreKey) || (repo ? localStorage.getItem('dsh-relay:last:' + repo) : '')) : ''
           if (raw) last = JSON.parse(raw)
         } catch { last = null }
         const pick = pickDefaultSelection({ repo, last, channels, threads, readMap, archived, provider: status.provider })
@@ -8124,6 +7917,8 @@ a.rl-btn-mini { text-decoration: none; }
                       key: repo + '#' + selected,
                       onDraftReply: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
                         ? commentId => insertDraftRequest(props.inputActions, repo, selected, commentId) : null,
+                      onDocumentRequest: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
+                        ? (excerpt, meta) => insertDocumentRequest(props.inputActions, repo, selected, excerpt, meta) : null,
                       onProposeTask: proposeTask,
                       detail, loading: detailLoading, error: detailError, draft, setDraft, sending, onSend: send, onWake: wake, wakeNote,
                       wakeOffer, onProjectChoice: answerProjectOffer, projectBusy,
@@ -9199,6 +8994,7 @@ a.rl-btn-mini { text-decoration: none; }
       conflictWakeNote,
       openLinkTitle,
       migrateStoragePrefix,
+      insertDocumentRequest,
       threadActions,
       userCardFacts,
       messageMarks,
