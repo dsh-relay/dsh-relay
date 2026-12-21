@@ -451,6 +451,12 @@ window.__ModuleLoader__.load({
       "折叠项目": "Collapse Projects",
       "展开公会": "Expand Guild",
       "折叠公会": "Collapse Guild",
+      "展开频道": "Expand channels",
+      "折叠频道": "Collapse channels",
+      "展开 Issue": "Expand issues",
+      "折叠 Issue": "Collapse issues",
+      "展开 Pull Requests": "Expand pull requests",
+      "折叠 Pull Requests": "Collapse pull requests",
       "打开公会频道": "Open guild channel",
       "还没有公会频道": "No guild channels yet",
       "在公会仓库新建频道": "Create a channel in the guild repository",
@@ -2263,6 +2269,8 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-children .rl-empty-cta { min-height: 28px; margin-top: 4px; padding: 0 10px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); box-shadow: none; }
 .rl-section-head { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 6px 1px 24px; }
 .rl-section-head .rl-section-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-11); }
+.rl-section-head .rl-section-toggle { min-width: 0; color: inherit; }
+.rl-section-head .rl-section-toggle:hover .rl-section-title { color: var(--rl-ink); }
 .rl-section-head .rl-btn.rl-icon-btn { flex: 0 0 auto; width: 22px; height: 22px; color: var(--rl-muted); }
 .rl-list { display: flex; flex-direction: column; gap: 1px; }
 /* list rows */
@@ -6077,6 +6085,23 @@ a.rl-btn-mini { text-decoration: none; }
       const [removeProjectError, setRemoveProjectError] = useState('')
       // Each Space folds on its own (index-keyed: names need not be unique).
       const [closedSpaceIdx, setClosedSpaceIdx] = useState(() => new Set())
+      // Each project's Channels / Issues / Pull Requests sections fold
+      // independently and remember their state per repository.
+      const [closedProjectSections, setClosedProjectSections] = useState(() => {
+        try {
+          const raw = JSON.parse(localStorage.getItem('dsh-relay/project-sections') || '[]')
+          return new Set(Array.isArray(raw) ? raw.filter((key) => typeof key === 'string') : [])
+        } catch { return new Set() }
+      })
+      const toggleProjectSection = (r, section) => {
+        const key = repoRefKey(r) + '::' + section
+        setClosedProjectSections((prev) => {
+          const next = new Set(prev)
+          if (next.has(key)) next.delete(key); else next.add(key)
+          try { localStorage.setItem('dsh-relay/project-sections', JSON.stringify([...next])) } catch { /* private mode */ }
+          return next
+        })
+      }
       const toggleSpaceOpen = useCallback((i) => setClosedSpaceIdx((prev) => {
         const next = new Set(prev)
         if (next.has(i)) next.delete(i); else next.add(i)
@@ -7130,43 +7155,61 @@ a.rl-btn-mini { text-decoration: none; }
         const issuesUnread = issues.filter((t) => t.unread).length
         const pullsUnread = pulls.filter((t) => t.unread).length
         const keyFor = (num) => r + '#' + num
+        const sectionKey = (section) => repoRefKey(r) + '::' + section
+        const sectionTitles = {
+          channels: ['折叠频道', '展开频道'],
+          issues: ['折叠 Issue', '展开 Issue'],
+          pulls: ['折叠 Pull Requests', '展开 Pull Requests'],
+        }
+        const channelsOpen = !closedProjectSections.has(sectionKey('channels'))
+        const issuesOpen = !closedProjectSections.has(sectionKey('issues'))
+        const pullsOpen = !closedProjectSections.has(sectionKey('pulls'))
+        const sectionToggle = (section, open, label, badge) => h('button', {
+          type: 'button', className: 'rl-section-toggle',
+          'aria-expanded': open ? 'true' : 'false',
+          title: sectionTitles[section][open ? 0 : 1],
+          onClick: () => toggleProjectSection(r, section),
+        },
+          h('span', { className: 'rl-project-caret' + (open ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
+          h('h3', { className: 'rl-section-title' }, label, badge),
+        )
         return [
           h('section', { key: 'channels', className: 'rl-section rl-channel-section' },
             h('div', { className: 'rl-section-head' },
-              h('h3', { className: 'rl-section-title' }, '频道', ch.unread ? h('span', { className: 'rl-team-unread', 'aria-label': ch.unread + ' 个未读频道', title: ch.unread + ' 个未读频道' }, ch.unread) : null),
-              h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建频道', title: '新建频道', 'aria-expanded': active && newChannelOpen, onClick: () => composeInProject(r, 'channels') }, h(PlusIcon)),
+              sectionToggle('channels', channelsOpen, '频道', ch.unread ? h('span', { className: 'rl-team-unread', 'aria-label': ch.unread + ' 个未读频道', title: ch.unread + ' 个未读频道' }, ch.unread) : null),
+              h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建频道', title: '新建频道', 'aria-expanded': active && newChannelOpen, onClick: () => { if (!channelsOpen) toggleProjectSection(r, 'channels'); composeInProject(r, 'channels') } }, h(PlusIcon)),
             ),
-            h(ChannelList, {
+            channelsOpen ? h(ChannelList, {
               channels: ch.visible, selected: active && mode === 'channels' ? selected : null,
               onSelect: (num) => { track('channel.open'); openProjectThread(r, num, 'channels') },
               loading: active && channelsLoading, error: active ? channelsError : '',
               onPin: (c) => togglePin(keyFor(c.number)),
               onNew: () => composeInProject(r, 'channels'),
-            }),
+            }) : null,
           ),
           h('section', { key: 'issues', className: 'rl-section rl-issue-section' },
             h('div', { className: 'rl-section-head' },
-              h('h3', { className: 'rl-section-title' }, 'Issue', issuesUnread ? h('span', { className: 'rl-team-unread', 'aria-label': issuesUnread + ' 个未读 Issue', title: issuesUnread + ' 个未读 Issue' }, issuesUnread) : null),
-              h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建 Issue', title: '新建 Issue', 'aria-expanded': active && newOpen, onClick: () => composeInProject(r, 'threads') }, h(PlusIcon)),
+              sectionToggle('issues', issuesOpen, 'Issue', issuesUnread ? h('span', { className: 'rl-team-unread', 'aria-label': issuesUnread + ' 个未读 Issue', title: issuesUnread + ' 个未读 Issue' }, issuesUnread) : null),
+              h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建 Issue', title: '新建 Issue', 'aria-expanded': active && newOpen, onClick: () => { if (!issuesOpen) toggleProjectSection(r, 'issues'); composeInProject(r, 'threads') } }, h(PlusIcon)),
             ),
-            h(ThreadList, {
+            issuesOpen ? h(ThreadList, {
               threads: issues, selected: active && mode === 'threads' ? selected : null,
               onSelect: (num) => { track('thread.open'); openProjectThread(r, num, 'threads') },
               loading: active && threadsLoading, error: active ? threadsError : '',
               emptyText: '这个仓库还没有 issue。',
-            }),
+            }) : null,
           ),
           h('section', { key: 'pulls', className: 'rl-section rl-pr-section' },
             h('div', { className: 'rl-section-head' },
-              h('h3', { className: 'rl-section-title' }, 'Pull Requests', pullsUnread ? h('span', { className: 'rl-team-unread', 'aria-label': pullsUnread + ' 个未读 PR', title: pullsUnread + ' 个未读 PR' }, pullsUnread) : null),
+              sectionToggle('pulls', pullsOpen, 'Pull Requests', pullsUnread ? h('span', { className: 'rl-team-unread', 'aria-label': pullsUnread + ' 个未读 PR', title: pullsUnread + ' 个未读 PR' }, pullsUnread) : null),
             ),
-            h(ThreadList, {
+            pullsOpen ? h(ThreadList, {
               threads: pulls, selected: active && mode === 'threads' ? selected : null,
               onSelect: (num) => { track('thread.open'); openProjectThread(r, num, 'threads') },
               loading: active && threadsLoading, error: active ? threadsError : '',
               emptyText: '这个仓库还没有 pull request。',
               showPullBadge: false,
-            }),
+            }) : null,
           ),
         ]
       }
@@ -7220,10 +7263,12 @@ a.rl-btn-mini { text-decoration: none; }
               ? h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', onClick: props.openSettings }, '去设置里连接 ' + provider)
               : null)
         })(),
-        connected && showWelcome && repo ? h('div', { className: 'rl-chat-hint rl-welcome-card' },
+        // Always present (hidden when not applicable) so the tree shape does not
+        // shift siblings when it appears/disappears.
+        h('div', { className: 'rl-chat-hint rl-welcome-card', hidden: !(connected && showWelcome && repo) },
           h('span', { className: 'rl-grow' }, '欢迎用接力：在左侧选一个频道说句话；去 #入门 贴上你的标签；去 #社区 打个招呼。'),
           h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: dismissWelcome }, '知道了'),
-        ) : null,
+        ),
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
           status.error,
           h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', onClick: () => setStatus((s) => ({ ...s, error: '' })) }, '关闭'),
