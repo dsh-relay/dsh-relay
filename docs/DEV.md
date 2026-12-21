@@ -67,7 +67,13 @@ bash test/run.sh
   - `pollSeconds`、`watchSeconds`、`cacheSeconds`；`inbound: 'steer' | 'inbox'`；`memoryFile` / `followupFile` 等。
   - 完整字段见 [docs/DETAIL.md](DETAIL.md) 的「配置」。
 - **改了代码怎么生效**：DSH 的 HMR 会在 profile 重组时重新加载改动过的 linked 插件；最稳的是用 `plugin_manager` 对 `include:relay` 做一次关→开（`set_plugin`），或 `set_bundle`。纯 `client.js` 的改动刷新页面即可。
-- **本机数据**：`~/.dsh/relay/`（`memory.json`、`followups.json`、`requests.json`、`task-proposals.json`、`conventions-proposals.json`、`thread-sessions.json`、`usage.json`、`memory/` 镜像）。
+- **本机数据归置**（默认都在 `~/.dsh/relay/`，除非配置覆盖；v1 平铺存放，不做云同步）：
+  - **个人连续性**：`memory.json`（+ `memory/` Markdown 镜像）、`followups.json`、`inbox.json`；
+  - **协作路由/草稿**：`requests.json`、`thread-sessions.json`、`task-proposals.json`、`conventions-proposals.json`；
+  - **本机统计**：`usage.json`；
+  - **进程内临时态**（不落盘）：`AgentActivity`、权限临时授权、只读窗口；
+  - **DSH / 浏览器侧**：插件配置在 `~/.dsh/profiles/<profile>/cordis.patch.yml`，令牌在 DSH 凭据存储；未读标记、项目折叠/顺序、每 workspace 上次打开的仓库在浏览器 `localStorage`。
+  - **远端共享**：频道、Issue/PR、评论、任务元数据、请求标记和已确认约定在 GitHub / Gitee 仓库里；换设备重连仓库后会回来，个人文件与 UI 状态不会。
 
 ## 4. 代码地图
 
