@@ -1107,6 +1107,44 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The branch and member lists of a former visit, so those pages paint at
+     * once after a reload; the live fetch then replaces them (SWR). One
+     * localStorage entry with a bucket a kind: `branches` and `members` by
+     * repository, `orgMembers` by organization. At most 30 entries a bucket;
+     * a full or unavailable storage only costs the cache.
+     */
+    const VIEW_CACHE_KEY = 'dsh-relay/view-cache'
+    function viewCacheRead() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(VIEW_CACHE_KEY) || 'null')
+        return saved && typeof saved === 'object' ? saved : {}
+      } catch { return {} }
+    }
+    /** The cached value under `key`, or null. Callers check its shape: anything may be in there. */
+    function viewCacheGet(kind, key) {
+      if (!key) return null
+      const bucket = viewCacheRead()[kind]
+      return bucket && typeof bucket === 'object' && bucket[key] !== undefined ? bucket[key] : null
+    }
+    /** A copy of one bucket, for a component's own lookups. */
+    function viewCacheKind(kind) {
+      const bucket = viewCacheRead()[kind]
+      return bucket && typeof bucket === 'object' ? { ...bucket } : {}
+    }
+    function viewCacheSet(kind, key, value) {
+      if (!key || value === undefined || value === null) return
+      try {
+        const all = viewCacheRead()
+        const bucket = all[kind] && typeof all[kind] === 'object' ? all[kind] : {}
+        bucket[key] = value
+        const keys = Object.keys(bucket)
+        if (keys.length > 30) for (const k of keys.slice(0, keys.length - 30)) delete bucket[k]
+        all[kind] = bucket
+        localStorage.setItem(VIEW_CACHE_KEY, JSON.stringify(all))
+      } catch { /* storage full, private mode or corrupt: the page loads from the network */ }
+    }
+
+    /**
      * List order: pinned first, then subscribed, then everything else, then
      * archived last (when the archive is shown at all). Stable within a tier.
      */
@@ -4612,11 +4650,14 @@ a.rl-btn-mini { text-decoration: none; }
       const [facts, setFacts] = useState(repoStore.get())
       const [data, setData] = useState(null)
       const [dataKey, setDataKey] = useState('')
-      const membersCacheRef = useRef({})
+      // This mount's member lists, starting from the last visit's.
+      const membersCacheRef = useRef(viewCacheKind('members'))
       const [channels, setChannels] = useState([])
       const [channelNumber, setChannelNumber] = useState('')
-      // The Space's organization members — who is actually 'in' (not the repo's collaborators).
-      const [orgMembers, setOrgMembers] = useState(null)
+      // The Space's organization members — who is actually 'in' (not the repo's
+      // collaborators) — with the org they belong to: until this org's fetch
+      // lands, its cached list of a former visit is what is shown.
+      const [orgState, setOrgState] = useState({ org: '', list: null })
       const [inviting, setInviting] = useState('')
       const [inviteNote, setInviteNote] = useState('')
       const [membersTick, setMembersTick] = useState(0)
@@ -4662,6 +4703,7 @@ a.rl-btn-mini { text-decoration: none; }
           .then((d) => {
             if (cancelled) return
             membersCacheRef.current[key] = d
+            viewCacheSet('members', key, d)
             setData(d); setDataKey(key); setError('')
           })
           .catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) })
@@ -4676,21 +4718,33 @@ a.rl-btn-mini { text-decoration: none; }
         if (own && (!orgs.length || orgs.includes(own))) return own
         return orgs[0] || ''
       })()
+      const cachedOrg = (org) => { const c = viewCacheGet('orgMembers', org); return Array.isArray(c) ? c : null }
       useEffect(() => {
-        if (!ownerOrg) { setOrgMembers([]); return undefined }
+        if (!ownerOrg) { setOrgState({ org: '', list: [] }); return undefined }
         let cancelled = false
         api('/org-members?org=' + encodeURIComponent(ownerOrg))
-          .then((d) => { if (!cancelled) setOrgMembers(Array.isArray(d && d.members) ? d.members : []) })
-          .catch(() => { if (!cancelled) setOrgMembers([]) })
+          .then((d) => {
+            if (cancelled) return
+            const list = Array.isArray(d && d.members) ? d.members : []
+            viewCacheSet('orgMembers', ownerOrg, list)
+            setOrgState({ org: ownerOrg, list })
+          })
+          // A failed refresh leaves what a former visit brought back.
+          .catch(() => { if (!cancelled) setOrgState({ org: ownerOrg, list: cachedOrg(ownerOrg) || [] }) })
         return () => { cancelled = true }
       }, [ownerOrg])
-      const inOrg = (login) => Array.isArray(orgMembers) && orgMembers.some((m) => m && m.login === login)
+      const orgList = orgState.org === ownerOrg ? orgState.list : (cachedOrg(ownerOrg) || null)
+      const inOrg = (login) => Array.isArray(orgList) && orgList.some((m) => m && m.login === login)
       const inviteToSpace = (login) => {
         if (!ownerOrg || inviting) return
         setInviting(login); setInviteNote('')
         api('/space/invite', { method: 'POST', body: { org: ownerOrg, login } })
           .then((d) => {
-            setOrgMembers((prev) => (Array.isArray(prev) && !prev.some((m) => m && m.login === login) ? prev.concat([{ login, avatarUrl: '', url: '' }]) : prev))
+            setOrgState((prev) => {
+              // The invite joins the list on screen: this org's fresh one, or its cached one.
+              const base = prev.org === ownerOrg && Array.isArray(prev.list) ? prev.list : (cachedOrg(ownerOrg) || [])
+              return { org: ownerOrg, list: base.some((m) => m && m.login === login) ? base : base.concat([{ login, avatarUrl: '', url: '' }]) }
+            })
             setInviteNote(d && d.pending === false ? '@' + login + ' 已经是 ' + ownerOrg + ' 的成员' : '已邀请 @' + login + ' 加入 ' + ownerOrg)
           })
           .catch((e) => setInviteNote('邀请失败：' + String((e && e.message) || e)))
@@ -4736,13 +4790,13 @@ a.rl-btn-mini { text-decoration: none; }
             )
           })(),
           ownerOrg ? h('section', { className: 'rl-col' },
-            h('h3', { className: 'rl-section-title' }, '公会成员 · ' + ownerOrg + (orgMembers ? ' · ' + orgMembers.length : '')),
+            h('h3', { className: 'rl-section-title' }, '公会成员 · ' + ownerOrg + (orgList ? ' · ' + orgList.length : '')),
             h('div', { className: 'rl-member-list' },
-              orgMembers == null
+              orgList == null
                 ? h(SkeletonList)
-                : orgMembers.length === 0
+                : orgList.length === 0
                   ? h('div', { className: 'rl-empty' }, '这个公会还没有成员。')
-                  : orgMembers.map((m) => h('div', { key: m.login, className: 'rl-member' },
+                  : orgList.map((m) => h('div', { key: m.login, className: 'rl-member' },
                       m.avatarUrl ? h('img', { className: 'rl-avatar', src: m.avatarUrl, alt: '' }) : h(InitialAvatar, { name: m.login }),
                       h('span', { className: 'rl-member-name' }, raw('@' + m.login)),
                     )),
@@ -4772,7 +4826,7 @@ a.rl-btn-mini { text-decoration: none; }
                     h('span', { className: 'rl-member-name' }, raw('@' + p.login)),
                     h('span', { className: 'rl-grow' }),
                     h('span', { className: 'rl-meta' }, p.messages + ' 条'),
-                    orgMembers !== null && ownerOrg
+                    orgList !== null && ownerOrg
                       ? (inOrg(p.login)
                           ? h('span', { className: 'rl-badge' }, '公会成员')
                           : h('button', { type: 'button', className: 'rl-btn rl-btn-soft rl-btn-mini', disabled: inviting === p.login, onClick: () => inviteToSpace(p.login) }, inviting === p.login ? '邀请中…' : '邀请进公会'))
@@ -7629,10 +7683,13 @@ a.rl-btn-mini { text-decoration: none; }
       useEffect(() => {
         if (!repo) return undefined
         let cancelled = false
+        // A former visit's branches show at once; the fetch below replaces them.
+        const cached = viewCacheGet('branches', repo)
+        if (cached && Array.isArray(cached.branches)) { setData(cached); setError('') }
         const load = async () => {
           try {
             const d = await api('/branches?repo=' + encodeURIComponent(repo))
-            if (!cancelled) { setData(d); setError('') }
+            if (!cancelled) { viewCacheSet('branches', repo, d); setData(d); setError('') }
           } catch (e) {
             if (!cancelled) setError(String((e && e.message) || e))
           }

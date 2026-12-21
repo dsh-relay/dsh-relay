@@ -1107,10 +1107,11 @@ await t('MembersPanel: repo members, org members, channel participants with org 
   failBtn.props.onClick()
   tree = await settle(props, 4)
   assert(/邀请失败：no seat/.test(flat(tree)), 'the failure note surfaces')
-  // a failed org read shows the empty-org note instead of a member list
+  // a failed org read keeps the last list it fetched instead of claiming the org is empty
   routes['/org-members?org=acme'] = () => fail(500, 'down')
   tree = await mount(mod.MembersPanel, props)
-  assert(/这个公会还没有成员。/.test(flat(tree)), 'a failed org read shows the empty-org note')
+  assert(/公会成员 · acme · 2/.test(flat(tree)) && /@pal/.test(flat(tree)), 'a failed org read keeps the last fetched list: ' + around(flat(tree), '公会成员', 300))
+  assert(!/这个公会还没有成员。/.test(flat(tree)), 'it does not say the org is empty')
   assert(/仓库成员/.test(flat(tree)), 'the repo members still render')
 })
 
@@ -1293,6 +1294,38 @@ await t('InboxPanel extras: update notice + 更新, seen entries skip the seen-p
 })
 
 // ---- RelayShell -------------------------------------------------------------------
+await t('MembersPanel: a former visit\'s lists render at once; the refresh replaces them, a failed refresh keeps them', async () => {
+  storage['dsh-relay/view-cache'] = JSON.stringify({
+    members: { 'acme/chat\n': { repo: 'acme/chat', members: [{ login: 'cached-one', name: 'Cached One', role: 'write', avatarUrl: '', url: '' }], participants: [] } },
+    orgMembers: { acme: [{ login: 'cached-org', avatarUrl: '', url: '' }] },
+  })
+  mod.repoStore.set({ repo: 'acme/chat', repoSource: 'project', projectRepo: 'acme/chat', chatRepo: 'acme/chat' })
+  // a response whose body never arrives
+  const inFlight = () => ({ ok: true, status: 200, json: () => new Promise(() => {}), text: () => new Promise(() => {}) })
+  routes['/members'] = inFlight
+  routes['/org-members?org=acme'] = inFlight
+  const props = { onBack() {} }
+  let tree = await mount(mod.MembersPanel, props)
+  assert(/@cached-one · Cached One/.test(flat(tree)), 'the cached repo members are on screen while the fetch is in flight: ' + flat(tree).slice(0, 200))
+  assert(/@cached-org/.test(flat(tree)), 'the cached org members too')
+  // reopening once the fetch can land: both lists are replaced and written back
+  routes['/members'] = () => ok({ repo: 'acme/chat', members: [{ login: 'fresh-one', role: 'admin' }], participants: [] })
+  routes['/org-members?org=acme'] = () => ok({ members: [{ login: 'fresh-org', avatarUrl: '', url: '' }] })
+  tree = await mount(mod.MembersPanel, props)
+  let f = flat(tree)
+  assert(/@fresh-one/.test(f) && !/cached-one/.test(f), 'the fresh repo members replaced the cached ones')
+  assert(/@fresh-org/.test(f) && !/cached-org/.test(f), 'the fresh org members replaced the cached ones')
+  assert(/"fresh-one"/.test(storage['dsh-relay/view-cache']) && /"fresh-org"/.test(storage['dsh-relay/view-cache']), 'both lists are written back')
+  // a failing refresh keeps what was shown, under the notice
+  routes['/members'] = () => fail(503, 'members down')
+  routes['/org-members?org=acme'] = () => fail(503, 'org down')
+  tree = await mount(mod.MembersPanel, props)
+  f = flat(tree)
+  assert(/members down/.test(f) && /@fresh-one/.test(f), 'the notice sits over the cached repo members: ' + f.slice(0, 200))
+  assert(/@fresh-org/.test(f), 'the cached org members stay')
+  delete routes['/members']; delete routes['/org-members?org=acme']
+})
+
 await t('RelayShell: chat first, switching to members keeps the chat pane mounted (hidden), switching back shows it again', async () => {
   let tree = await mount(mod.RelayShell, { sessionId: 'sess-1' })
   let f = flat(tree)

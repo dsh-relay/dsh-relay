@@ -1928,6 +1928,42 @@ await t('BranchesPanel: retry after a load error; a repo switch keeps old rows u
   assert(repoLine && /Gitee · x\/y/.test(String(repoLine.props.title ?? '')), 'the repo line names Gitee as the provider')
 })
 
+await t('BranchesPanel: a former visit\'s list renders at once; the refresh replaces it, a failed refresh keeps it, another repo shows its own, junk in the cache is ignored', async () => {
+  const cache = (repo, branches) => { store['dsh-relay/view-cache'] = JSON.stringify({ branches: { [repo]: branches } }) }
+  const pick = (repo) => mod.repoStore.set({ repo, repoSource: 'project', projectRepo: repo, chatRepo: 'acme/chat' })
+  const props = { onBack() {} }
+  const me = { connected: true, viewer: { login: 'me' }, repos: ['acme/chat'], chatRepo: 'acme/chat' }
+  const pending = () => new Promise(() => {})
+  try {
+    cache('acme/chat', { defaultBranch: 'main', branches: [{ name: 'from-cache', sha: '1111111', message: 'cached', url: 'u' }] })
+    routes = { '/me': me, '/branches': pending }
+    pick('acme/chat')
+    let tree = await mount(mod.BranchesPanel, props)
+    assert(/from-cache/.test(show(tree)), 'the cached branches are on screen while the fetch is in flight: ' + show(tree).slice(0, 200))
+    // reopening once the fetch can land: the fresh list replaces the rows and the cache
+    routes['/branches'] = ok({ defaultBranch: 'main', branches: [{ name: 'fresh', sha: '2222222', message: 'new', url: 'u' }] })
+    tree = await mount(mod.BranchesPanel, props)
+    assert(/fresh/.test(show(tree)) && !/from-cache/.test(show(tree)), 'the fresh list replaced the cached one')
+    assert(/"name":"fresh"/.test(store['dsh-relay/view-cache']) && !/from-cache/.test(store['dsh-relay/view-cache']), 'the cache now holds the fresh list')
+    // the refresh fails: the cached rows stay under the notice
+    routes['/branches'] = fail(503, 'branches down')
+    tree = await mount(mod.BranchesPanel, props)
+    assert(/branches down/.test(show(tree)) && /fresh/.test(show(tree)), 'the notice sits over the cached rows')
+    // another repo: its own cached rows, never the previous repo's
+    cache('acme/other', { defaultBranch: 'main', branches: [{ name: 'other-cached', sha: '3333333', message: 'c', url: 'u' }] })
+    routes['/branches'] = pending
+    pick('acme/other')
+    tree = await settle(mod.BranchesPanel, props, 1)
+    assert(/other-cached/.test(show(tree)) && !/fresh/.test(show(tree)), 'the new repo\'s own rows, not the old repo\'s: ' + show(tree).slice(0, 200))
+    // junk instead of a list: no crash, the page still renders something sane
+    cache('acme/junk', 'not a list')
+    pick('acme/junk')
+    tree = await settle(mod.BranchesPanel, props, 1)
+    assert(!/undefined|NaN/.test(show(tree)) && /other-cached|rl-skel|无法读取分支/.test(show(tree)), 'junk in the cache does not break the page: ' + show(tree).slice(0, 200))
+    assert(!calls.some((c) => c.u.includes('not%20a%20list')), 'the junk was never sent anywhere')
+  } finally { delete store['dsh-relay/view-cache'] }
+})
+
 // ---- RelayShell ---------------------------------------------------------------------
 
 await t('RelayShell: chat first, gear opens settings, nav rows switch views, back returns, state persists', async () => {

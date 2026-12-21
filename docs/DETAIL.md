@@ -110,7 +110,8 @@ followupProjects:
   - **归档**=「我这边看完了」：线程「⋯」菜单里的「归档」把它从列表收起，频道和 Issue 都能用，
     **不需要仓库写权限**（在别人的仓库里也能归档）。列表底部「已归档 · N」展开查看，归档行灰化，
     菜单里「取消归档」恢复。排序：置顶 › 订阅 › 普通 › 归档。
-  - localStorage 键：`dsh-relay/read`、`dsh-relay/muted`、`dsh-relay/pinned`、`dsh-relay/archived`。
+  - localStorage 键：`dsh-relay/read`、`dsh-relay/muted`、`dsh-relay/pinned`、`dsh-relay/archived`、
+    `dsh-relay/view-cache`（分支、成员、公会成员上次的列表：页面先画它，再后台刷新）。
 - **关闭 ≠ 归档**：「关闭 Issue / PR」是 GitHub 上的真实状态，所有人可见，需要对仓库有 push 权限——
   所以这个菜单项只在你是协作者（admin/write）时出现。它和本地的「归档」是两件事，列表里也分开：
   「已关闭 · N」展开 GitHub 已关闭的 issue，「已归档 · N」展开你归档的。
