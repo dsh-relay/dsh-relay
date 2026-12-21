@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Projects, normalizeProject, readProjectFile, bareRepo, sameRepo } from '../lib/projects.js'
 import {
-  TASK_LABEL, parseTaskMeta, withTaskMarker, cleanTaskMeta, taskFromIssue, blockedTasks, Tasks, TASK_STATUSES,
+  TASK_LABEL, parseTaskMeta, withTaskMarker, cleanTaskMeta, taskFromIssue, blockedTasks, Tasks, TASK_STATUSES, normalizeTaskParent,
 } from '../lib/tasks.js'
 import {
   newRequestId, normalizeRequestMeta, buildRequestBody, parseRequestBody, visibleBody, splitRequests, RequestBook, describeRequest,
@@ -276,6 +276,20 @@ await t('requests: id, meta validation and the comment body round-trip', () => {
   assert.deepEqual(parseRequestBody(body), meta)
   assert.equal(visibleBody(body), '@chen 登录接口的返回结构确定了吗？')
   assert.equal(parseRequestBody('a normal comment'), null)
+  // A marker shown as example text inside a code block is not a live request.
+  assert.equal(parseRequestBody('example:\n```\n' + body + '\n```'), null)
+  assert.deepEqual(parseRequestBody(body).to, 'chen')
+})
+
+await t('tasks: parent refs keep provider prefixes; digest matches bare and prefixed dependency ids', () => {
+  assert.equal(normalizeTaskParent('github:acme/api#12').repo, 'github:acme/api')
+  assert.equal(normalizeTaskParent('github:acme/api#12').ref, 'github:acme/api#12')
+  assert.equal(normalizeTaskParent('gitee:acme/api#7').repo, 'gitee:acme/api')
+  const d = buildWorkDigest({ tasks: [
+    { id: 'github:acme/api#1', repo: 'github:acme/api', title: 'api', status: 'done', deps: [] },
+    { id: 'acme/frontend#2', repo: 'acme/frontend', title: 'web', status: 'waiting', owner: 'a', deps: ['acme/api#1'] },
+  ] })
+  assert.equal(d.tasks.blocked.length, 0, 'bare dep matches a provider-prefixed done task')
 })
 
 await t('requests: splitRequests links replies (replyTo) to the request they answer', () => {
@@ -361,7 +375,7 @@ await t('permissions: tools are classified conservatively for the remote-turn ha
   assert.equal(behaviourForTool('relay_memory_read'), 'read.private')
   assert.equal(behaviourForTool('relay_memory_search'), 'read.private')
   assert.equal(behaviourForTool('relay_summary'), 'read.private')
-  assert.equal(behaviourForTool('relay_request', { action: 'reply' }), 'read.public')
+  assert.equal(behaviourForTool('relay_request', { action: 'reply' }), 'code.publish')
   assert.equal(behaviourForTool('relay_request', { action: 'ask' }), 'code.publish')
   assert.equal(behaviourForTool('relay_task', { action: 'list' }), 'read.task')
   assert.equal(behaviourForTool('relay_task', { action: 'create' }), 'code.publish')

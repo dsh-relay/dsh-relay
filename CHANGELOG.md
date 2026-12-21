@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- Docs: update stale local package-name examples to `@dsh-relay/relay`; document all configuration fields, all 14 Agent tools, `/relay` and `/relay-doctor`, update endpoints, comment pagination, platform/Windows notes, and onboarding prerequisites.
+- Tests: `test/run.sh` now auto-discovers every `test/*.test.mjs` (including previously skipped `http-api`, `panels`, `provider-branches`, `recruit`, `spaces-normalize`); added `test/docs-check.mjs` for docs/package/script consistency; removed the stale `draft-chat` entry from `test/coverage.sh`.
+- Packaging: npm `files` now publishes the public docs linked from the README and excludes internal `docs/superpowers`, `docs/preview` and `docs/issues`.
+- Scripts: `scripts/gitee-issue.mjs` sends `access_token` as a query parameter for GET requests, honours `DSH_HOME`, and is importable for tests; the `gitee-issue` skill documents the credential fallback.
+- Docs: fix broken relative links in ONBOARDING/CONTRIBUTING, align OBJECT-MODEL Inbox wording and the DEV handbook with the actual test environment and `client.js` size.
+- Pop-out thread window: follow DSH's `body[data-ds-dark-theme]` attribute (including live theme changes) instead of the OS `prefers-color-scheme` media query.
+
 ## 0.1.17
 - Bundled `relay` usage skill (tools, etiquette, commands, views).
 - New slash commands: `/relay` (help) and `/relay-doctor` (connection, repos, token availability).

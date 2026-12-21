@@ -157,6 +157,21 @@ await t('an event handler that throws is logged and the remaining notifications 
   assert.equal(r.notModified, false)
 })
 
+await t('a failing handler does not mark the notification seen: the next poll retries it', async () => {
+  let fail = true
+  const events = []
+  const github = { async notifications() { return { notModified: false, items: [notif({ id: 'retry' })] } } }
+  const w = new Watcher({ github, onEvent: (ev) => { if (fail) { fail = false; throw new Error('temporary') } events.push(ev) }, pollSeconds: 3600, logger: { warn() {} } })
+  const first = await w.pollOnce()
+  assert.equal(first.emitted, 1)
+  assert.equal(events.length, 0)
+  assert.equal(w.seenCount, 0, 'not marked seen after a failed delivery')
+  const second = await w.pollOnce()
+  assert.equal(second.emitted, 1)
+  assert.equal(events.length, 1, 'retried and delivered on the next poll')
+  assert.equal(w.seenCount, 1)
+})
+
 await t('start() is idempotent: a second start does not install a second timer', async () => {
   let calls = 0
   const github = { async notifications() { calls++; return { notModified: false, etag: null, items: [] } } }

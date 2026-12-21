@@ -13,12 +13,15 @@ Create/reply/verify through the API and report the returned issue number + URL a
 Look in this order (first non-empty wins):
 
 1. `process.env.GITEE_TOKEN`
-2. `refs: GITEE_TOKEN` in `~/.dsh/.credentials.yaml` (a DSH credential ref; read it, never print it)
+2. `refs: GITEE_TOKEN` in `$DSH_HOME/.credentials.yaml` (defaults to `~/.dsh/.credentials.yaml`; a DSH credential ref; read it, never print it)
+
+`scripts/gitee-issue.mjs` applies the same order and honours `DSH_HOME`. When invoking raw `curl`, resolve the token from either source first:
 
 Quick sanity check (prints only the login):
 
 ```sh
-curl -s "https://gitee.com/api/v5/user?access_token=$GITEE_TOKEN" | head -c 200
+TOKEN="${GITEE_TOKEN:-$(sed -n 's/^ *GITEE_TOKEN: *//p' "${DSH_HOME:-$HOME/.dsh}/.credentials.yaml" 2>/dev/null | tr -d "'\"")}"
+curl -s "https://gitee.com/api/v5/user?access_token=$TOKEN" | head -c 200
 ```
 
 No token → say so and stop. A permission error means the token lacks the `projects` / `issues` scope:
@@ -36,7 +39,7 @@ Or raw curl — Gitee takes the repo name in the form field `repo`:
 
 ```sh
 curl -s -X POST "https://gitee.com/api/v5/repos/$OWNER/issues" \
-  -d "access_token=$GITEE_TOKEN" -d "repo=$NAME" \
+  -d "access_token=$TOKEN" -d "repo=$NAME" \
   -d "title=$TITLE" --data-urlencode "body=$BODY"
 # → { "number": "I9ABCD", "html_url": "https://gitee.com/owner/repo/issues/I9ABCD", ... }
 ```

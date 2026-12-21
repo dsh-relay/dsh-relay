@@ -48,7 +48,7 @@ import { buildDigest, resolveScopes, searchMemory, DIGEST_BUDGETS } from './lib/
 import { Projects } from './lib/projects.js'
 import { Tasks } from './lib/tasks.js'
 import { RequestBook, newRequestId, buildRequestBody, parseRequestBody, visibleBody } from './lib/requests.js'
-import { Permissions, canAutoAnswer, behaviourForTool, BEHAVIOUR_LABELS } from './lib/permissions.js'
+import { Permissions, behaviourForTool, BEHAVIOUR_LABELS } from './lib/permissions.js'
 import { buildWorkDigest } from './lib/digest.js'
 import { DependencyWatcher } from './lib/watch-collab.js'
 import { SharedConventions, CONVENTIONS_PATH } from './lib/conventions.js'
@@ -64,6 +64,11 @@ export const name = 'relay'
 let relaySelfVersion = ''
 let relayUpdateCheckedAt = 0
 let relayUpdateResult = null
+
+/** Harness home: honours DSH_HOME like DSH itself, defaulting to ~/.dsh. */
+export function dshHome() {
+  return String(process.env.DSH_HOME || '').trim() || join(homedir(), '.dsh')
+}
 
 /** Latest released version on npm vs the installed one, cached for 6h. Never throws. */
 export async function checkRelayUpdate() {
@@ -84,7 +89,11 @@ export async function checkRelayUpdate() {
     const data = await res.json()
     latest = String((data && data.version) || '')
   } catch (err) {
-    return { current, latest: '', hasUpdate: false, error: String((err && err.message) || err) }
+    // Cache failures briefly too, so every /update request does not block on
+    // an unreachable registry for the full timeout.
+    relayUpdateResult = { current, latest: '', hasUpdate: false, error: String((err && err.message) || err) }
+    relayUpdateCheckedAt = Date.now() - 6 * 3600 * 1000 + 60_000
+    return relayUpdateResult
   }
   const newer = (a, b) => {
     const pa = String(a).split('.').map(Number); const pb = String(b).split('.').map(Number)
@@ -113,6 +122,16 @@ export function addReleaseAgeExclusion(yaml, version) {
   if (!v) return src
   const lines = src.split('\n')
   const itemRe = /^(\s*)-\s*['"]?@dsh-relay\/relay@([^'"]+)['"]?\s*$/
+  const inlineRe = /^minimumReleaseAgeExclude\s*:\s*\[(.*)\]\s*$/
+  const inlineIdx = lines.findIndex((l) => inlineRe.test(l))
+  if (inlineIdx >= 0) {
+    const m = inlineRe.exec(lines[inlineIdx])
+    const items = m[1].split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean)
+    if (items.some((x) => x.startsWith('@dsh-relay/relay@') && x.slice('@dsh-relay/relay@'.length).split('||').map((y) => y.trim()).includes(v))) return src
+    items.push(`@dsh-relay/relay@${v}`)
+    lines[inlineIdx] = 'minimumReleaseAgeExclude: [' + items.map((x) => `'${x}'`).join(', ') + ']'
+    return lines.join('\n')
+  }
   const idx = lines.findIndex((l) => /^minimumReleaseAgeExclude\s*:\s*$/.test(l))
   if (idx >= 0) {
     let end = idx + 1
@@ -144,15 +163,29 @@ const applyRelayUpdate = async () => {
     const { execFile: run } = await import('node:child_process')
     const { promisify: pm } = await import('node:util')
     const execFileP = pm(run)
-    const base = join(homedir(), '.dsh', 'profiles')
+    const base = join(dshHome(), 'profiles')
     let dir = ''
+    const hasNpmRelay = async (d) => {
+      try {
+        const pkg = JSON.parse(await readFile(join(d, 'package.json'), 'utf8'))
+        const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) }
+        const spec = String(deps['@dsh-relay/relay'] || '')
+        return Boolean(spec && !spec.startsWith('link:'))
+      } catch { return false }
+    }
+    // Prefer the profile actually running this Host (multi-profile machines
+    // otherwise pick whatever directory the filesystem lists first).
+    const preferred = [
+      String(process.env.DSH_PROFILE_DIR || '').trim(),
+      process.env.DSH_PROFILE ? join(base, String(process.env.DSH_PROFILE)) : '',
+    ].filter(Boolean)
+    for (const cand of preferred) {
+      if (await hasNpmRelay(cand)) { dir = cand; break }
+    }
     try {
-      for (const name of await readdir(base)) {
+      if (!dir) for (const name of await readdir(base)) {
         try {
-          const pkg = JSON.parse(await readFile(join(base, name, 'package.json'), 'utf8'))
-          const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) }
-          const spec = String(deps['@dsh-relay/relay'] || '')
-          if (spec && !spec.startsWith('link:')) { dir = join(base, name); break }
+          if (await hasNpmRelay(join(base, name))) { dir = join(base, name); break }
         } catch { /* next profile */ }
       }
     } catch { /* no profiles dir */ }
@@ -160,13 +193,13 @@ const applyRelayUpdate = async () => {
     // DSH profiles are pnpm projects (they also carry `link:` deps, which npm
     // rejects with EUNSUPPORTEDPROTOCOL). Use the pnpm/node bundled with DSH's
     // runtime, not whatever npm happens to be on PATH.
-    const rtBase = join(homedir(), '.dsh', 'dsh-runtimes')
+    const rtBase = join(dshHome(), 'dsh-runtimes')
     let pnpmCli = '', nodeBin = ''
     try {
       for (const rt of await readdir(rtBase)) {
         const cand = join(rtBase, rt, 'dependencies', 'pnpm', 'bin', 'pnpm.cjs')
         if (!existsSync(cand)) continue
-        const nb = join(rtBase, rt, 'dependencies', 'node', 'bin', 'node')
+        const nb = join(rtBase, rt, 'dependencies', 'node', ...(process.platform === 'win32' ? ['node.exe'] : ['bin', 'node']))
         pnpmCli = cand
         nodeBin = existsSync(nb) ? nb : 'node'
         break
@@ -293,6 +326,12 @@ export const Config = Schema.object({
   followupProjects: Schema.array(Schema.object({ name: Schema.string().required(), repos: Schema.array(Schema.string()).required() })).default([]),
   /** Task claim lease in minutes (default 24h); expired claims auto-release unless renewed. */
   taskLeaseMinutes: Schema.number().default(1440),
+  /** Read-only sandbox step budget for an externally triggered turn. */
+  readOnlyMaxSteps: Schema.number().default(12),
+  /** How many directory levels scanLocalRepos checks for git checkouts. */
+  workspaceScanDepth: Schema.number().default(2),
+  /** How often the proactive dependency watcher compares task snapshots, in minutes. */
+  dependencyWatchMinutes: Schema.number().default(5),
 })
 
 const jsonOut = (schema) => ({ schema, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] })
@@ -341,9 +380,15 @@ export async function resolveSecret(ctx, name) {
 }
 
 /** Validate the config's repo list at start so a typo fails loudly. */
+function validRepoRef(raw) {
+  const bare = String(raw ?? '').replace(/^(?:github|gitee):/i, '')
+  const parts = bare.split('/')
+  return parts.length === 2 && parts.every((p) => /^[A-Za-z0-9_.-]+$/.test(p) && p !== '.' && p !== '..')
+}
+
 function checkRepos(repos) {
   for (const r of repos) {
-    if (!/^(?:(?:github|gitee):)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r)) {
+    if (!validRepoRef(r)) {
       throw new Error(`invalid repository "${r}" in config.repos — expected owner/name or github:owner/name / gitee:owner/name`)
     }
   }
@@ -475,10 +520,15 @@ export function apply(ctx, config) {
   const registry = new SessionRegistry()
   const inbox = new Inbox()
   const activity = new AgentActivity()
-  const memoryDefault = (name) => pickMemoryPath(name, homedir(), existsSync)
+  const memoryDefault = (name) => {
+    const next = join(dshHome(), 'relay', name)
+    if (existsSync(next)) return next
+    const prev = join(dshHome(), 'github-chat', name)
+    return existsSync(prev) ? prev : next
+  }
   const memoryStore = new MemoryStore({
     file: String(config.memoryFile ?? '').trim() || memoryDefault('memory.json'),
-    mirrorDir: String(config.memoryFilesDir ?? '').trim() || join(homedir(), '.dsh', 'relay', 'memory'),
+    mirrorDir: String(config.memoryFilesDir ?? '').trim() || join(dshHome(), 'relay', 'memory'),
   })
   // Pending notifications survive a restart. Kept next to memory.json, not in
   // GitHub: an ignored/delivered notification must not come back next launch.
@@ -490,13 +540,15 @@ export function apply(ctx, config) {
   let inboxClosed = false
   let inboxSaving = Promise.resolve()
   let persistedWatcherSeen = []
+  let persistedGiteeSeen = null
   const persistInbox = () => {
     if (inboxClosed) return Promise.resolve()
     inboxSaving = inboxSaving.then(async () => {
       await mkdir(dirname(inboxFile), { recursive: true, mode: 0o700 })
       const tmp = inboxFile + '.' + randomUUID() + '.tmp'
       const watcherSeen = state.watcher?.seenSnapshot?.() || persistedWatcherSeen
-      await writeFile(tmp, JSON.stringify({ version: 1, ...inbox.snapshot(), watcherSeen }), { mode: 0o600 })
+      const giteeSeen = state.giteeWatcher?.seenSnapshot?.() || persistedGiteeSeen
+      await writeFile(tmp, JSON.stringify({ version: 1, ...inbox.snapshot(), watcherSeen, giteeSeen }), { mode: 0o600 })
       await rename(tmp, inboxFile)
     }).catch((err) => warn('relay: could not save inbox', String(err?.message ?? err)))
     return inboxSaving
@@ -517,11 +569,33 @@ export function apply(ctx, config) {
     file: config.followupFile || join(dirname(memoryStore.file), 'followups.json'),
     login: () => state.viewers?.github?.login,
     identity: () => state.github && state.viewers?.github ? `${state.github.apiBase}:${state.viewers.github.id ?? state.viewers.github.login}` : '',
-    checkPull: (repo, number) => state.github.pullState(parseRepoRef(repo).bare, number),
-    files: (repo, number) => state.github.pullFiles(parseRepoRef(repo).bare, number),
+    checkPull: (repo, number) => {
+      const ref = parseRepoRef(repo, state.provider || 'github')
+      const client = state.clients?.[ref.provider]
+      if (!client || typeof client.pullState !== 'function') throw new Error(`${ref.provider} is not connected or cannot check pull requests`)
+      return client.pullState(ref.bare, number)
+    },
+    files: (repo, number) => {
+      const ref = parseRepoRef(repo, state.provider || 'github')
+      const client = state.clients?.[ref.provider]
+      if (!client || typeof client.pullFiles !== 'function') throw new Error(`${ref.provider} is not connected or cannot read pull request files`)
+      return client.pullFiles(ref.bare, number)
+    },
     readThread: async ({ repo, number, ...options }) => {
-      const { thread, comments } = await state.github.followupThread(parseRepoRef(repo).bare, number, options)
-      return { thread, comments: comments.map(parseReplyMarker) }
+      const ref = parseRepoRef(repo, state.provider || 'github')
+      const client = state.clients?.[ref.provider]
+      if (!client) throw new Error(`${ref.provider} is not connected`)
+      if (typeof client.followupThread === 'function') {
+        const { thread, comments } = await client.followupThread(ref.bare, number, options)
+        return { thread, comments: comments.map(parseReplyMarker) }
+      }
+      const [thread, page] = await Promise.all([
+        client.getThread(ref.bare, number),
+        typeof client.listCommentsPage === 'function'
+          ? client.listCommentsPage(ref.bare, number, {})
+          : client.listComments(ref.bare, number).then((comments) => ({ comments })),
+      ])
+      return { thread, comments: (page.comments || []).map(parseReplyMarker) }
     },
     post: async args => {
       const out = await state.service.postComment(args)
@@ -576,7 +650,15 @@ export function apply(ctx, config) {
     }
     return released
   }
-  const selfLogin = () => state.viewers?.github?.login || state.viewer?.login || ''
+  const selfLogin = (repo) => {
+    if (repo) {
+      try {
+        const p = memoryProvider(repo)
+        if (state.viewers?.[p]?.login) return state.viewers[p].login
+      } catch { /* fall through */ }
+    }
+    return state.viewers?.github?.login || state.viewer?.login || ''
+  }
 
   /**
    * GitHub only notifies @mentions. A reply (replyTo) whose body does not yet
@@ -740,7 +822,8 @@ export function apply(ctx, config) {
 
   const MEMORY_LIMITS = { maxSlotChars: MAX_SLOT_CHARS, budgets: DIGEST_BUDGETS }
 
-  const memoryHttpGet = (args = {}) => {
+  const memoryHttpGet = async (args = {}) => {
+    await state.ready
     const scope = String(args.scope ?? '')
     if (scope) {
       const target = memoryTarget(args)
@@ -775,6 +858,7 @@ export function apply(ctx, config) {
   }
 
   const memoryHttpWrite = async (args = {}) => {
+    await state.ready
     const target = memoryTarget(args)
     const slot = String(args.slot ?? '')
     if (!Object.prototype.hasOwnProperty.call(SCOPE_SLOTS[target.scope], slot)) throw new Error('unknown memory slot: ' + slot)
@@ -784,6 +868,7 @@ export function apply(ctx, config) {
   }
 
   const memoryHttpRestore = async (args = {}) => {
+    await state.ready
     const target = memoryTarget(args)
     const slot = String(args.slot ?? '')
     if (!Object.prototype.hasOwnProperty.call(SCOPE_SLOTS[target.scope], slot)) throw new Error('unknown memory slot: ' + slot)
@@ -1038,7 +1123,7 @@ export function apply(ctx, config) {
   const createProjectForRepo = async (repo, { runGit, target: targetOverride } = {}) => {
     const defaultProvider = state.provider || config.provider || 'github'
     const parsed = parseRepoRef(repo, defaultProvider)
-    if (!parsed.bare || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(parsed.bare)) throw new Error('invalid repository: ' + String(repo ?? ''))
+    if (!parsed.bare || !validRepoRef(parsed.bare)) throw new Error('invalid repository: ' + String(repo ?? ''))
     const reg = serviceOf('workspaceRegistry')
     if (!reg || typeof reg.create !== 'function') throw new Error('DSH workspaces are unavailable on this host')
     const existing = await workspaceForRepo(parsed.ref).catch(() => null)
@@ -1115,7 +1200,7 @@ export function apply(ctx, config) {
         // sits outside it (cwd = the profile dir). Re-home the thread by
         // opening one in the workspace instead of using the ungrouped chat.
         const cwd = String(live.session?.header?.cwd || '')
-        if (!project || !cwd || sameDirectory(cwd, project.path)) {
+        if (!project || !cwd || findWorkspaceForDirectory(cwd, { workspaces: [project] })) {
           renameThreadSession(known, ev)
           return known
         }
@@ -1249,10 +1334,9 @@ export function apply(ctx, config) {
             const incoming = { ...ev, reason: 'request', title: thread.title, url: latest.url || thread.url,
               requestId: req.id, requestKind: req.kind, requestText: visibleBody(latest.body), from: req.from,
               rootCommentId: String(latest.id), preview: { author: String(req.from || ''), body: inboxSnippet(latest.body) } }
-            if (canAutoAnswer(permissions, req.kind)) {
-              const sid = serviceOf('sessionController') ? await threadSessionFor(incoming).catch(() => null) : registry.defaultSessionId()
-              if (sid && !(await deliverTo(sid, incoming)).error) return
-            }
+            // Request markers are public comment text and can be forged by any
+            // commenter. Never auto-deliver or auto-answer one: always park it
+            // for the human to admit explicitly.
             inbox.push(incoming); return
           }
         }
@@ -1276,7 +1360,8 @@ export function apply(ctx, config) {
           if (cur && cur.id != null) ev = { ...ev, rootCommentId: String(cur.id) }
         }
       } catch (err) {
-        warn('relay: mention routing failed; not delivering to the Agent', String(err?.message ?? err))
+        warn('relay: mention routing failed; parking the notification instead', String(err?.message ?? err))
+        try { inbox.push(ev) } catch { /* inbox unavailable */ }
         return
       }
     }
@@ -1434,7 +1519,7 @@ export function apply(ctx, config) {
         if (config.chatRepo) lines.push('chatRepo: ' + config.chatRepo)
         const env = (n) => Boolean(String(process.env[n] || '').trim())
         let credsRefs = ''
-        try { credsRefs = readFileSync(join(homedir(), '.dsh', '.credentials.yaml'), 'utf8') } catch { /* optional */ }
+        try { credsRefs = readFileSync(join(dshHome(), '.credentials.yaml'), 'utf8') } catch { /* optional */ }
         const hasRef = (n) => new RegExp('^\\s*' + n + ':\\s*\\S', 'm').test(credsRefs)
         lines.push('GITHUB_TOKEN: ' + (env('GITHUB_TOKEN') ? 'env' : hasRef('GITHUB_TOKEN') ? 'credentials ref' : 'not found (gh CLI may still work: gh auth status)'))
         lines.push('GITEE_TOKEN: ' + (env('GITEE_TOKEN') ? 'env' : hasRef('GITEE_TOKEN') ? 'credentials ref' : 'not found'))
@@ -1580,7 +1665,7 @@ export function apply(ctx, config) {
       if (state.error) throw new ToolContextUnavailableError(`Chat is not connected: ${state.error}`)
       exec?.signal?.throwIfAborted?.()
       const repo = await repoForTool(args.repo, exec?.agent)
-      return listProfiles(state.service, { repo, role: args.role || '', q: args.q || '' })
+      return listProfiles(state.service, { repo, role: args.role || '', q: args.q || '', channelLabel: config.channelLabel || 'channel' })
     },
   }))
 
@@ -1906,14 +1991,15 @@ export function apply(ctx, config) {
         if (deps !== undefined) patch.deps = deps
         if (!number) throw new ToolArgsError(['number is required for update'])
         if (patch.status === 'done') await state.service.setIssueState({ repo, number, state: 'closed' })
+        else if (patch.status !== undefined) await state.service.setIssueState({ repo, number, state: 'open' })
         let task = await t.update(repo, number, patch)
         if (args.parent !== undefined) task = await t.setParent(repo, number, args.parent)
         return { task }
       }
       if (!number) throw new ToolArgsError(['number is required for ' + action])
-      if (action === 'claim') return { task: await claimTask(repo, number, args.login || selfLogin()) }
-      if (action === 'renew') return { task: await renewTask(repo, number, args.login || selfLogin()) }
-      if (action === 'release') return { task: await releaseTask(repo, number, args.login || selfLogin()) }
+      if (action === 'claim') return { task: await claimTask(repo, number, args.login || selfLogin(repo)) }
+      if (action === 'renew') return { task: await renewTask(repo, number, args.login || selfLogin(repo)) }
+      if (action === 'release') return { task: await releaseTask(repo, number, args.login || selfLogin(repo)) }
       if (action === 'handoff') {
         const task = await t.requestHandoff(repo, number, args.to)
         // Ask the target the way the product says to: a numbered Agent Request
@@ -1931,7 +2017,7 @@ export function apply(ctx, config) {
         }
         return { task }
       }
-      if (action === 'accept') return { task: await t.acceptHandoff(repo, number, args.login || selfLogin()) }
+      if (action === 'accept') return { task: await t.acceptHandoff(repo, number, args.login || selfLogin(repo)) }
       throw new ToolArgsError(['action must be list, create, update, claim, renew, release, handoff or accept'])
     },
   }))
@@ -2023,7 +2109,7 @@ export function apply(ctx, config) {
       if (action === 'read') return conventions.read(repo)
       if (action === 'list') return { proposals: await conventions.list(repo) }
       if (action === 'propose') {
-        const login = selfLogin()
+        const login = selfLogin(repo)
         if (!login) throw new Error('no signed-in account')
         const proposal = await conventions.propose({ heading: args.heading, body: args.content, source: args.source, by: login, repo })
         return { proposal, note: '已记录为提议，等本人在「跟进」里确认后才会写入仓库。' }
@@ -2111,11 +2197,16 @@ export function apply(ctx, config) {
 
   async function workDigest(options) {
     const { repos, matches } = await workScope(options)
-    const [tasks, requests, reminders] = await Promise.all([
-      state.service ? tasksFor().list({ repos }) : [], requestBook.list(), followups.list(),
+    const safe = async (p) => { try { return { ok: true, value: await p } } catch (err) { return { ok: false, value: [], error: String(err?.message ?? err) } } }
+    const [tasksR, requestsR, remindersR] = await Promise.all([
+      safe(state.service ? tasksFor().list({ repos }) : []), safe(requestBook.list()), safe(followups.list()),
     ])
+    const tasks = tasksR.value, requests = requestsR.value, reminders = remindersR.value
     const digest = buildWorkDigest({ tasks, requests: requests.filter(matches), followups: reminders.filter(matches) })
     if (!state.service) digest.lines[0] = '未连接到代码托管平台，暂时无法查询共享任务。'
+    if (!tasksR.ok) digest.lines.push('任务列表暂时无法读取：' + tasksR.error)
+    if (!requestsR.ok) digest.lines.push('本机 Agent 请求簿无法读取（文件已保留）：' + requestsR.error)
+    if (!remindersR.ok) digest.lines.push('本机跟进记录无法读取（文件已保留）：' + remindersR.error)
     return digest
   }
 
@@ -2197,7 +2288,7 @@ export function apply(ctx, config) {
       },
       addRepo: async (repo) => {
         const r = String(repo ?? '').trim()
-        if (!/^(?:(?:github|gitee):)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r)) throw new Error('仓库格式应为 owner/name')
+        if (!validRepoRef(r)) throw new Error('仓库格式应为 owner/name')
         const entry = ctx.fiber?.entry
         const editor = ctx.get?.('configEditor')
         if (entry === undefined || editor === undefined) throw new Error('Configuration cannot be saved in this profile')
@@ -2220,7 +2311,7 @@ export function apply(ctx, config) {
       // are different entries; a bare ref matches an unprefixed stored entry.
       removeRepo: async (repo) => {
         const r = String(repo ?? '').trim()
-        if (!/^(?:(?:github|gitee):)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r)) throw new Error('仓库格式应为 owner/name')
+        if (!validRepoRef(r)) throw new Error('仓库格式应为 owner/name')
         const entry = ctx.fiber?.entry
         const editor = ctx.get?.('configEditor')
         if (entry === undefined || editor === undefined) throw new Error('Configuration cannot be saved in this profile')
@@ -2263,9 +2354,9 @@ export function apply(ctx, config) {
       conventionsPropose: (p) => conventions.propose(p),
       conventionsApprove: (id) => conventions.approve(id, { by: selfLogin() }),
       conventionsReject: (id) => conventions.reject(id),
-      taskClaim: (repo, number) => claimTask(repo, number, selfLogin()),
-      taskRenew: (repo, number) => renewTask(repo, number, selfLogin()),
-      taskRelease: (repo, number) => releaseTask(repo, number, selfLogin()),
+      taskClaim: (repo, number) => claimTask(repo, number, selfLogin(repo)),
+      taskRenew: (repo, number) => renewTask(repo, number, selfLogin(repo)),
+      taskRelease: (repo, number) => releaseTask(repo, number, selfLogin(repo)),
       taskSetParent: async (repo, number, parent, newParentTitle) => {
         const t = tasksFor()
         const title = String(newParentTitle ?? '').trim()
@@ -2276,11 +2367,11 @@ export function apply(ctx, config) {
         }
         return t.setParent(repo, number, parent)
       },
-      taskPropose: (p) => taskProposals.add({ ...p, by: selfLogin() }),
+      taskPropose: (p) => taskProposals.add({ ...p, by: selfLogin(p.repo) }),
       taskProposalsList: (repo) => taskProposals.list({ repo }),
       taskProposalConfirm: (id) => taskProposals.confirm(id, (p) => tasksFor().create({ repo: p.repo, title: p.title, body: p.source ? '来自讨论：@' + p.source.author + '：' + String(p.source.body || '').slice(0, 500) : '', owner: p.owner, deps: p.deps, acceptance: p.acceptance })),
       taskProposalReject: (id) => taskProposals.reject(id),
-      taskAccept: (repo, number) => tasksFor().acceptHandoff(repo, number, selfLogin()),
+      taskAccept: (repo, number) => tasksFor().acceptHandoff(repo, number, selfLogin(repo)),
       requestsList: async ({ repo } = {}) => requestBook.list({ repo: repo || undefined }),
       workDigest,
       permissionsSnapshot: () => permissions.snapshot(),
@@ -2366,9 +2457,13 @@ export function apply(ctx, config) {
       const saved = JSON.parse(await readFile(inboxFile, 'utf8'))
       const restored = inbox.restore(saved)
       if (Array.isArray(saved?.watcherSeen)) persistedWatcherSeen = saved.watcherSeen.filter((k) => typeof k === 'string' && k)
+      if (saved?.giteeSeen && typeof saved.giteeSeen === 'object') persistedGiteeSeen = saved.giteeSeen
       if (restored) log('relay: restored', restored, 'parked notification(s)')
     } catch (err) {
-      if (err?.code !== 'ENOENT') warn('relay: inbox restore failed', String(err?.message ?? err))
+      if (err?.code !== 'ENOENT') {
+        warn('relay: inbox restore failed', String(err?.message ?? err))
+        await rename(inboxFile, `${inboxFile}.corrupt-${Date.now()}`).catch(() => {})
+      }
     }
 
     const existing = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : []
@@ -2499,11 +2594,18 @@ export function apply(ctx, config) {
           gitee: clients.gitee,
           repos: giteeRepos,
           viewerLogin: state.viewers.gitee.login,
-          onEvent: (ev) => onEvent({ ...ev, repo: qualifyRepo('gitee', ev.repo, provider) }),
+          onEvent: async (ev) => {
+            try { await onEvent({ ...ev, repo: qualifyRepo('gitee', ev.repo, provider) }) }
+            finally {
+              persistedGiteeSeen = state.giteeWatcher?.seenSnapshot?.() || persistedGiteeSeen
+              void persistInbox()
+            }
+          },
           logger: ctx.logger,
           pollSeconds: config.pollSeconds,
         })
         state.giteeWatcher = giteeWatcher
+        giteeWatcher.restoreSeen(persistedGiteeSeen)
         const stopGitee = giteeWatcher.start()
         const prev = state.stopWatcher
         const stopAll = prev ? () => { stopGitee(); prev() } : stopGitee

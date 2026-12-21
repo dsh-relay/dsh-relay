@@ -79,9 +79,6 @@ followupProjects:
 
 按回车后，Agent 才在当前会话里起草。你可以先改这段要求，也可以删掉它。点起草本身不会唤醒 Agent 或发布评论。
 
-## 频道（Slack 式）
-
-
 ## Space → 公会（organization）→ 频道
 
 侧栏顶部是 Space：`spaces: [{ name: '团队', orgs: ['dsh-relay', 'Levinthal'] }]`（旧的仓库字符串数组仍兼容，按 owner 折算成 org）。一个 Space 只有一个 公会 时，频道直接缩进排在 Space 标题下面；有多个 公会 时，每个 公会 是一行小字分组标签（点击折叠，只折叠、不切换当前仓库），它的频道缩进列在下面。一个 公会 的频道来自 `chatRepo` 和同组织里作为频道工作区的仓库；项目的频道留在项目下。一个仓库一旦作为项目使用（当前 Session 的 git remote，或从项目区打开/添加），新建频道不会把它改归公会。
@@ -182,11 +179,14 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
 | 工具 | 作用 |
 |---|---|
 | `relay_list` | 列出某个仓库的 issue / PR（编号、标题、状态、作者、评论数、链接） |
-| `relay_read` | 读一个线程：描述 + 最新一页评论（最多 100 条）+ 该线程的本机记忆摘要（`memory`） |
+| `relay_explore` | 搜索已配置仓库的 issue / PR（关键词或 GitHub 限定符），只读返回候选 |
+| `relay_read` | 读一个线程：描述 + 最新一页评论（最多 100 条，更早内容可按需分页加载）+ 该线程的本机记忆摘要（`memory`） |
 | `relay_reply` | 以你的 GitHub 身份发一条评论（对外可见，需用户要求才用） |
+| `relay_followup` | 添加 / 列出「我的跟进」（提醒、等 PR 合并、定时询问、预先答复、决定 / 认领 / 交接）；公开发言仍需在「跟进」中批准 |
 | `relay_profiles` | 读公开的「我的标签」：某个仓库里 `#入门` 的自我介绍、`relay-profile` 角色、兴趣和可投入时间，可按 role / 关键词 q 过滤（只读，供 Agent 按能力和意向找人；不能自行邀请或加人） |
 | `relay_memory_read` | 读本机记忆槽位：默认返回适用于当前线程的四层上下文与摘要；可按 `scope`/`slot` 读全文 |
 | `relay_memory_write` | 写本机记忆槽位（`scope` + `slot` + Markdown `content`，空串清空）；写入记入 Agent 动态 |
+| `relay_memory_draft` | 提交项目记忆初始化草稿（等待人在面板确认后才写入，不直接落盘） |
 | `relay_memory_search` | 对本机记忆槽位做关键词检索（无 embedding），返回命中的 scope/slot 与摘录 |
 | `relay_task` | 共享任务（带 `relay-task` 标签的 Issue）：`list`（按仓库或按项目跨仓库）、`create`、`update`、`claim`（认领）、`handoff`（请求交接，负责人不变）、`accept`（目标本人接受后才改负责人）。任务块里带 owner / executor / status / deps / acceptance / deliverable |
 | `relay_request` | Agent 请求：`ask`（向另一位成员发带编号的请求，评论里带隐藏标记，可见文本含 `@对方`）、`reply`（用 `requestCommentId` 回复，答复沿原请求回到发起 Session）、`list`、`close`。类型：ask / assist / delegate / notify / review / handoff |
@@ -217,11 +217,21 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
 
 接口：`GET /api/relay/tasks`（含 `proposals`）、`POST /api/relay/tasks/claim`、`POST /api/relay/tasks/renew`、`POST /api/relay/tasks/release`、`POST /api/relay/tasks/accept`、`POST /api/relay/tasks/propose`、`POST /api/relay/tasks/proposals/confirm|reject`、`GET /api/relay/conventions`、`POST /api/relay/conventions/propose|approve|reject`、`GET /api/relay/requests`、`GET /api/relay/summary`、`GET /api/relay/permissions`、`POST /api/relay/permissions/grant`、`POST /api/relay/permissions/revoke`。
 
+## 命令
+
+- `/relay` —— 查看 Relay 的视图、工具、命令和入门入口
+- `/relay-doctor` —— 检查连接、登录账号、配置仓库和令牌可用性
+- `/relay-inbox` —— 查看待处理通知
+- `/relay-accept <收件箱序号>` —— 把收件箱里的通知交给对应线程的 Agent
+- `/relay-dismiss <收件箱序号>` —— 丢弃一条待处理通知
+- `/relay-permit <行为> [分钟]` —— 临时放开一项行为授权（如 `read.local`、`code.publish`）
+- `/relay-revoke <行为>` —— 收回 `/relay-permit` 的授权
+
 ## 配置
 
 ```yaml
 - id: relay
-  name: '@local/dsh-relay'
+  name: '@dsh-relay/relay'
   config:
     repos: []              # 默认/常用仓库；可写 owner/name，也可写 github:owner/name / gitee:owner/name 混排
     pollSeconds: 15        # 轮询 GitHub 通知的间隔
@@ -229,6 +239,7 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
     watchSeconds: 2        # 当前打开的线程的轮询间隔（SSE 推送，ETag 条件请求，未变化时 304 不耗配额）
     cacheSeconds: 30       # 读缓存 TTL：线程/频道列表、线程详情在 Host 内存里复用这么久；写操作和检测到的变更立即失效。0 关闭
     chatRepo: octocat/team-chat   # 没有当前项目 remote 的会话的兜底默认仓库；任何仓库都可以有自己的频道
+    spaces: []             # Space 分组：[{ name: '团队', orgs: ['dsh-relay'] }]；旧的仓库字符串数组仍兼容
     channelLabel: channel      # 聊天仓库里标记「这条 issue 是一个频道」的 label
     inbound: inbox         # inbox（默认，人工放行）| steer（直接投递并唤醒）
     provider: github       # 未带前缀的 owner/name 用哪个 provider：github（REST+GraphQL）| gitee（OpenAPI v5）
@@ -238,6 +249,13 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
     httpApi: true          # 在 DSH 自带 web server 上注册 /api/relay
     memoryFile: ''         # 本机 Agent 记忆文件；留空 = ~/.dsh/relay/memory.json
     memoryFilesDir: ''     # 槽位的人可读 Markdown 镜像目录；留空 = ~/.dsh/relay/memory
+    followupFile: ''       # 「我的跟进」本地文件；留空 = 与 memoryFile 同目录的 followups.json
+    usageFile: ''          # 本机功能使用计数文件；留空 = 与 memoryFile 同目录的 usage.json
+    followupProjects: []   # 具名仓库组：[{ name: '登录系统', repos: ['github:acme/ui', 'github:acme/api'] }]
+    taskLeaseMinutes: 1440 # 任务认领租约（分钟，默认 24 小时）；到期未续会自动释放
+    readOnlyMaxSteps: 12   # 被 Relay 事件唤醒的只读窗口步数上限
+    workspaceScanDepth: 2  # 项目根目录向下扫描本地 git 检出的深度
+    dependencyWatchMinutes: 5 # 主动跟进依赖变化的比对间隔（分钟）
 ```
 
 `apiBase` 可指向 GitHub Enterprise 或测试用的 mock 服务。
@@ -325,7 +343,15 @@ refs:
 - `GET /api/relay/inbox`
 - `GET /api/relay/agent-activity` → 最近的 Agent 回复 / 唤醒 / 记忆写入记录（进程内，最多 200 条）
 - `POST /api/relay/agent-activity/forget` `{id}` → 从动态列表移除一条记录（不删除评论）
+- `GET /api/relay/update` → 检查 npm 上的新版本及是否可更新
+- `POST /api/relay/update/apply` → 应用已发现的一键更新（重启 DSH 后生效）
 - `POST /api/relay/wake` `{repo, number, sessionId?, replyTo?, draft?}` → 唤醒这条线程的 Agent；`replyTo` 是用户点了「回复」的那条评论 id，`draft` 是输入框里还没发出的文字
+- `GET /api/relay/thread/comments?repo=…&number=12&before=…` → 加载更早一页评论（分页）
+- `GET /api/relay/image?repo=…&path=…` → 同源代理仓库附件图片（Gitee `.relay/attachments/` 等）
+- `POST /api/relay/upload/image` → 上传图片并返回可引用的 Markdown 链接
+- `GET /api/relay/profiles?repo=…` → 读取 `#入门` 里的公开「我的标签」画像
+- `GET /api/relay/local-projects` → 扫描当前工作目录附近的本地 git 项目
+- `POST /api/relay/project/create` → 将仓库 clone 到本地并注册为 DSH 项目
 - `GET /api/relay/memory?scope=…&repo=…&number=…&rootCommentId=…` → 记忆槽位（含 revisions）与摘要；`scope` 省略时返回当前可用的四层
 - `POST /api/relay/memory/write` `{repo?, number?, rootCommentId?, scope, slot, content}` → 人编辑记忆（`updatedBy: human`）
 - `POST /api/relay/memory/restore` `{repo?, number?, rootCommentId?, scope, slot, index}` → 恢复该槽位的一条历史修订
@@ -376,7 +402,7 @@ Agent 被唤醒（@ / 手动 / 通知）时，会把当前相关的本机记忆�
   - 线程/频道列表 5 秒刷新；通知轮询 15 秒（`pollSeconds`）作为兜底。
   - 新建 Issue 成功后，新 issue 会立刻插入列表并被选中（不等列表接口刷新）。
   - 真正的秒级推送要接 GitHub webhook（需要公网 HTTPS 入口 + 验签），尚未实现。
-- 评论最多取**最新 100 条**（旧的看不到）；拿一条 issue 当长期聊天室时不会卡在最早的消息上。
+- 评论默认取**最新 100 条**；更早的内容通过顶部「加载更早的 100 条」按需分页向上一页加载，不会一次拉完整条长帖。
 - PR 线程顶部是**意图卡**（正文 + 规模 + 合并按钮，见「PR 意图卡」）；PR 的 diff 文本 / 正式评审 / 检查结果不在这里
   （DSH 自带的「变更请求与工作树」插件覆盖那部分）。
 - 评论是纯文本展示（`white-space: pre-wrap`），不渲染 Markdown。

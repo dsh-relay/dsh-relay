@@ -577,5 +577,44 @@ await t('a remembered project with existing channels stays in Projects and out o
   } finally { globalThis.fetch = realFetch }
 })
 
+await t('chat view states the current repository and offers the way back when switched', async () => {
+  const tree = await mount(base)
+  const f = flat(tree)
+  assert(/rl-repo-strip/.test(f), 'the chat view renders the repo status strip')
+  assert(/当前项目/.test(f) || /默认/.test(f), 'the strip names the anchor source')
+})
+
+await t('a late thread response from the previous repo does not overwrite the newly selected thread', async () => {
+  const realFetch = globalThis.fetch
+  let releaseOld
+  let startedOld
+  const oldStarted = new Promise((resolve) => { startedOld = resolve })
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url)
+    if (u.includes('/thread?repo=acme%2Fteam&number=11')) {
+      startedOld()
+      await new Promise((resolve) => { releaseOld = resolve })
+    }
+    return realFetch(url, init)
+  }
+  try {
+    let tree = await mount(base)
+    rowByText(tree, 'A bug').props.onClick()
+    tree = await settle(base, 3)
+    rowByText(tree, '大厅').props.onClick()
+    tree = await settle(base, 1)
+    await Promise.race([oldStarted, new Promise((r) => setTimeout(r, 500))])
+    rowByText(tree, 'A bug').props.onClick()
+    tree = await settle(base, 3)
+    releaseOld && releaseOld()
+    await settle(base, 3)
+    const f = flat(tree)
+    assert(!f.includes('hello'), 'the stale channel response did not replace the current thread detail')
+    assert(f.includes('A bug'), 'the newly selected issue is still the one on screen')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 console.log(`chat panel: ${passed} passed${failed ? ` (${failed} failed)` : ''}`)
 process.exit(failed ? 1 : 0)

@@ -6,9 +6,17 @@
 
 ## 第 1 分钟：知道这里在发生什么
 
-- [README](README.md) 的「我们想做一个什么样的 community」——为什么做这个
+- [README](../README.md) 的「我们想做一个什么样的 community」——为什么做这个
 - [docs/COMMUNITY.md](COMMUNITY.md)——魔兽公会拆解、AI 与组织、许可与贡献分配
 - 公开频道 **[#社区](https://github.com/dsh-relay/community/issues/1)**——想做的几件事、大家的讨论
+
+## 第 2 分钟：装好 Relay，加上公开仓库
+
+要在 DSH 里读写这些频道，先完成：
+
+1. 在 DSH 的 **Plugins → Add plugin** 里安装 `@dsh-relay/relay`（或本仓库作为本地 bundle），启用后刷新页面；详见 [README 快速开始](../README.md#快速开始)。
+2. 连接 GitHub（本机 `gh auth login`，或在设置向导里保存 `GITHUB_TOKEN`）；用 Gitee 的话准备 `GITEE_TOKEN`。
+3. 在 Relay 设置向导或「添加项目」里添加公开仓库 **`dsh-relay/community`**——`#社区`（issue 1）和 `#入门`（issue 2）都在这个仓库里。
 
 ## 第 3 分钟：说一句话
 
@@ -29,7 +37,7 @@
 
 ## 怎么做贡献
 
-见 [CONTRIBUTING.md](CONTRIBUTING.md)：`git commit -s`（DCO），不要求签 CLA。代码是 [MPL-2.0 + NO CLAUDE](LICENSE)。
+见 [CONTRIBUTING.md](../CONTRIBUTING.md)：`git commit -s`（DCO），不要求签 CLA。代码是 [MPL-2.0 + NO CLAUDE](../LICENSE)。
 
 ## 第一次被回应
 

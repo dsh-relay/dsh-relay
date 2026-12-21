@@ -14,12 +14,12 @@
 
 ## Brand
 - Voice: 直接、短句、开发者口吻；不卖萌、不喊口号。
-- Fixed assets: 无固定品牌资产；颜色/圆角跟随 DSH 主题 token。
+- Fixed assets: `icon.svg` 品牌标记与 `docs/logo/` 字标（见 `docs/BRAND.md`）；其余颜色/圆角跟随 DSH 主题 token。
 
 ## Constraints
 - Stack: 纯浏览器 JS 的 DSH client 插件（无构建），React.createElement；样式注入 <style>。
 - Platforms: web (DSH Desktop / Web)
-- Locales: 界面文案中文
+- Locales: 界面文案中文为源，客户端运行时翻译层提供 English（新文案需两边同时维护）
 - A11y: focus-visible 可见、WCAG AA 对比、prefers-reduced-motion
 
 ## Competitors & references

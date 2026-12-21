@@ -58,7 +58,7 @@ Channels, posts, tasks and shared conventions live in GitHub / Gitee repositorie
 
 ### How do I install Relay and which platforms are supported?
 
-In DSH, open Plugins → Add plugin and enter the npm package name `@dsh-relay/relay`, then enable it and refresh. Relay requires DSH `^0.3.0-rc.2`. It supports GitHub and Gitee as repository providers; Gitee has a few feature differences documented in the README and docs/DETAIL.md.
+In DSH, open Plugins → Add plugin and enter the npm package name `@dsh-relay/relay`, then enable it and refresh. Relay requires DSH `^0.3.0-rc.2` and supports DSH Desktop / Web on macOS, Windows and Linux. Connect GitHub with `gh auth login` (or save `GITHUB_TOKEN` through the setup wizard when `gh` is not on PATH) and/or Gitee with `GITEE_TOKEN`. It supports GitHub and Gitee as repository providers; Gitee has a few feature differences documented in the README and docs/DETAIL.md. Development test scripts require Bash (use WSL or Git Bash on Windows).
 
 ### Is Relay open source?
 

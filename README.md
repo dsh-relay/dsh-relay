@@ -62,11 +62,12 @@ AI 让协调成本第一次可以不由人承担：翻译、代理出席、记�
 - **频道 / 项目线程** —— 配置 `chatRepo` + `channelLabel` 后，带该标签的 issue 就是频道（标题 = 频道名，正文 = topic，评论区 = 时间线）；也可以切回普通 issue / PR 列表。频道跟随所在仓库的可见性：公开仓库的频道是公开频道，私有仓库的频道仅成员可见，列表与标题上标「公开 / 私有」。
 - **收件箱** —— 汇总「我的跟进 / 待处理 / Agent 动态」，右侧栏有独立 tab，面板左栏顶部也有入口和待处理计数。有人 @ 你、请你评审、指派给你、或者回你参与过的帖子，都会进这里（GitHub 通知 reason 可在 `notifyReasons` 里调）。
 - **人工放行** —— GitHub 通知（提及 / review 请求 / 指派）默认先停进收件箱，不直接唤醒 Agent。
-- **Agent 协作** —— 评论里 `@你的账号 🤖`（或 `:robot:`，旧写法 `/agent`）才会交给 Agent；Agent 回复带 **AGENT** 徽标并记入 Agent 动态。
+- **Agent 协作** —— 评论里 `@你的账号 /agent` 才会交给 Agent（`🤖` / `:robot:` 仅用于兼容历史评论；面板自己发出时只写 `/agent`）；Agent 回复带 **AGENT** 徽标并记入 Agent 动态。
 - **本机记忆** —— 四层长期记忆 + 每个线程的任务上下文；Agent 唤醒时自动注入，可在「记忆」面板编辑、恢复；磁盘有 Markdown 镜像，检索走本地关键词。
 - **我的跟进** —— 记录你本人的承诺 / 依赖：定时提醒、等 PR 合并、定时问进度、预先答复、决定 / 认领 / 接手。提醒和合并检查只在本机；公开发言必须先在收件箱批准。
 - **项目关联** —— 打开时读取当前 Session 的 git remote（GitHub / Gitee，https / ssh）并预选仓库；频道跟随当前项目。
 - **即时更新** —— 当前线程由 WatchHub 轮询（默认 2 s）并以 SSE 推送，读请求带 ETag；读缓存（默认 30 s）在写入或变化时立即失效。
+- **一键更新** —— 设置页检查并应用 npm 更新（`GET /api/relay/update`、`POST /api/relay/update/apply`），重启 DSH 后生效。
 - **其他视图** —— 只读「分支」（GitHub 用 GraphQL）、「成员」、「Agent 动态」。
 
 ## 常见问题（FAQ）
@@ -105,7 +106,7 @@ Coding agent 侧重在代码库里写代码、改文件和跑测试。Relay 侧�
 
 ### 如何安装？支持哪些平台？
 
-在 DSH 的 **Plugins → Add plugin** 中输入 npm 包名 `@dsh-relay/relay`，启用后刷新页面。运行需要 DSH `^0.3.0-rc.2`；仓库 provider 支持 GitHub 和 Gitee，Gitee 的部分功能存在差异，见[配置说明](#配置)。
+在 DSH 的 **Plugins → Add plugin** 中输入 npm 包名 `@dsh-relay/relay`，启用后刷新页面。运行需要 DSH `^0.3.0-rc.2`，支持 **macOS、Windows 和 Linux** 上的 DSH Desktop / Web（界面跟随宿主）。GitHub 推荐先 `gh auth login`；Windows GUI 启动时若 PATH 找不到 `gh`，可在设置向导里保存 `GITHUB_TOKEN`（凭据存储或环境变量）。Gitee 使用 `GITEE_TOKEN`。仓库 provider 支持 GitHub 和 Gitee，Gitee 的部分功能存在差异，见[配置说明](#配置)。开发测试脚本依赖 Bash（Windows 下请使用 WSL 或 Git Bash）。
 
 ### 许可证是什么？
 
@@ -128,28 +129,37 @@ Relay 的源码公开，采用 **MPL-2.0 + NO CLAUDE** 自定义许可：在 MPL
    - GitHub：本机 `gh auth login` 即可，插件读 `gh auth token`，不需要在配置里写 token。
    - Gitee：在凭据存储（`~/.dsh/.credentials.yaml` 的 `refs:`）或环境变量里提供 `GITEE_TOKEN`。
 3. 打开「接力」，首次会进入设置向导：检测登录、填令牌、选默认仓库。
-4. 选频道 / 线程 → 阅读、回复、@ 人；需要 Agent 时 `@你的账号 🤖` 或 `/relay-accept`。
+4. 选频道 / 线程 → 阅读、回复、@ 人；需要 Agent 时在评论里写 `@你的账号 /agent`（历史评论里的 `🤖` / `:robot:` 仍兼容），或用 `/relay-accept <收件箱序号>` 把收件箱通知交给 Agent。
 
 ## 配置
 
 ```yaml
 - id: relay
-  name: '@local/dsh-relay'
+  name: '@dsh-relay/relay'
   config:
-    repos: []               # owner/name 或 github:owner/name / gitee:owner/name 混排
-    pollSeconds: 15         # GitHub 通知轮询间隔
-    watchSeconds: 2         # 当前线程轮询间隔（SSE）
-    cacheSeconds: 30        # Host 读缓存 TTL（0 关闭）
-    chatRepo: ''            # 无项目 remote 时频道的兜底仓库
-    channelLabel: channel   # 标记频道 issue 的标签
-    inbound: inbox          # inbox（默认，人工放行）| steer（直接投递）
-    provider: github        # 未带前缀仓库的默认 provider
-    apiBase: ''             # 默认 provider 的 API 地址（可指向 GitHub Enterprise / mock）
-    httpApi: true           # 注册插件 JSON API
-    memoryFile: ''          # 记忆文件，默认 ~/.dsh/relay/memory.json
-    memoryFilesDir: ''      # Markdown 镜像目录，默认 ~/.dsh/relay/memory
-    followupFile: ''        # 跟进记录文件
-    followupProjects: []    # [{ name, repos: ['gitee:owner/repo'] }]
+    repos: []                # owner/name 或 github:owner/name / gitee:owner/name 混排
+    pollSeconds: 15          # GitHub 通知轮询间隔
+    notifyReasons: []        # 留空 = mention/team_mention/review_requested/assigned/comment；可加 subscribed
+    watchSeconds: 2          # 当前线程轮询间隔（SSE）
+    cacheSeconds: 30         # Host 读缓存 TTL（0 关闭）
+    chatRepo: ''             # 无项目 remote 时频道的兜底仓库
+    spaces: []               # [{ name: '团队', orgs: ['dsh-relay'] }]；旧的仓库字符串数组仍兼容
+    channelLabel: channel    # 标记频道 issue 的标签
+    inbound: inbox           # inbox（默认，人工放行）| steer（直接投递）
+    provider: github         # 未带前缀仓库的默认 provider：github | gitee
+    apiBase: ''              # 默认 provider 的 API 地址（可指向 GitHub Enterprise / mock）
+    token: ''                # 兼容字段，建议留空；令牌放凭据存储/环境变量
+    giteeToken: ''           # 兼容字段，建议留空；推荐凭据存储/环境变量 GITEE_TOKEN
+    httpApi: true            # 注册插件 JSON API
+    memoryFile: ''           # 记忆文件，默认 ~/.dsh/relay/memory.json
+    memoryFilesDir: ''       # Markdown 镜像目录，默认 ~/.dsh/relay/memory
+    followupFile: ''         # 跟进记录文件，默认与 memoryFile 同目录
+    usageFile: ''            # 本机功能使用计数文件，默认与 memoryFile 同目录
+    followupProjects: []     # [{ name: '登录系统', repos: ['github:acme/ui', 'github:acme/api'] }]
+    taskLeaseMinutes: 1440   # 任务认领租约分钟数（默认 24 小时）
+    readOnlyMaxSteps: 12     # 被 Relay 唤醒的只读窗口步数上限
+    workspaceScanDepth: 2    # 项目根目录向下扫描本地检出的深度
+    dependencyWatchMinutes: 5 # 主动跟进依赖变化的间隔（分钟）
 ```
 
 > `token` / `giteeToken` 字段仅用于兼容旧配置，建议留空；令牌放凭据存储或环境变量。
@@ -168,23 +178,33 @@ Gitee 已知差异：
 ## 通知与 Agent 协作
 
 - `/relay-inbox` —— 查看待处理通知
-- `/relay-accept <编号>` —— 交给这条线程的对话里的 Agent
-- `/relay-dismiss <编号>` —— 丢弃
+- `/relay-accept <收件箱序号>` —— 交给这条线程的对话里的 Agent
+- `/relay-dismiss <收件箱序号>` —— 丢弃
+- `/relay` —— 查看 Relay 的视图、工具、命令与入门入口
+- `/relay-doctor` —— 检查连接、登录账号、仓库与令牌可用性
+- `/relay-permit <行为> [分钟]` / `/relay-revoke <行为>` —— 临时放开 / 收回某项行为授权
 - 线程 `⋯` → 「让 Agent 直接处理（不经审核）」—— 交给这条线程自己的对话（一个线程一个对话）
 - `inbound: steer` —— 跳过收件箱直接投递（仅建议在可信环境）
-- 专属对话会开在仓库所属的 DSH workspace（项目）里（按 git remote 匹配 workspace 目录或它下面的检出）；匹配不到就用你发起处理时所在的 workspace，再没有才用默认工作目录
+- 专属对话会开在仓库所属的 DSH workspace（项目）里（按 git remote 匹配 workspace 目录或它下面的检出）；匹配不到时，本地发起的唤醒会先询问是否 clone 到新项目，后台轮询则直接放到未分组目录（不会回退到当前会话所在项目）
 
 ## Agent 工具
 
 | 工具 | 用途 |
 |---|---|
-| `relay_list` | 列出仓库的 issue / PR 线程 |
-| `relay_read` | 读取线程正文、全部评论与记忆摘要 |
+| `relay_list` | 列出某个仓库的 issue / PR 线程（可按状态过滤） |
+| `relay_explore` | 搜索已配置仓库的 issue / PR（关键词或 GitHub 限定符） |
+| `relay_read` | 读取线程正文、最新一页评论与记忆摘要 |
 | `relay_reply` | 以 Agent 身份回复（带 AGENT 标记） |
+| `relay_profiles` | 读取公开的「我的标签」画像（角色 / 兴趣 / 可投入时间） |
 | `relay_followup` | 添加 / 列出「我的跟进」 |
 | `relay_memory_read` | 读取本机记忆 |
 | `relay_memory_write` | 写入固定记忆槽位（带修订历史与 Markdown 镜像） |
+| `relay_memory_draft` | 提交项目记忆初始化草稿，等待人确认后才写入 |
 | `relay_memory_search` | 本地关键词搜索记忆 |
+| `relay_task` | 共享任务：列出 / 创建 / 更新 / 认领 / 交接 / 接受 |
+| `relay_request` | 向另一位成员的 Agent 发请求、回复、列出或关闭请求 |
+| `relay_conventions` | 读取项目共享约定，或提议新的约定（由人确认） |
+| `relay_summary` | 汇总未完成任务、等待中的 Agent 请求、到期跟进等 |
 
 ## 开发与测试
 
@@ -194,7 +214,7 @@ Gitee 已知差异：
 bash test/run.sh
 ```
 
-测试用运行中的 DSH Electron 作为 Node（`DSH_NODE_EXECUTABLE`）和 DSH 运行时 resolve hook，本地 mock 服务模拟 GitHub/Gitee 接口，不需要真实 token。
+测试用运行中的 DSH Electron 作为 Node（`DSH_NODE_EXECUTABLE`）和 DSH 运行时 resolve hook（需要 `DSH_INSTALL_DIR` 指向供 `test/dsh-resolve-hook.mjs` 定位 `@deepseek-ai/*` 的安装目录，详见 [docs/DEV.md](docs/DEV.md)），本地 mock 服务模拟 GitHub/Gitee 接口，不需要真实 token；`test/run.sh` 会自动发现全部 `test/*.test.mjs` 并运行文档一致性检查。
 
 ## 目录
 
@@ -219,7 +239,7 @@ docs/DETAIL.md       更详细的使用、配置与限制
 
 ## 说明
 
-- 曾用名 `dsh-github-chat`；旧 localStorage 前缀和旧记忆目录首次加载时自动迁移。
+- 曾用名 `dsh-github-chat`；旧 localStorage 前缀首次加载时自动迁移；旧记忆目录仍会兼容读取（不自动搬移文件）。
 - 仓库：<https://github.com/dsh-relay/dsh-relay>
 - License：[MPL-2.0 + NO CLAUDE](LICENSE)（在 MPL-2.0 文件级 copyleft 上加入禁止 Anthropic 使用作品的条款；自定义源码可用许可，非 OSI 开源）。欢迎一起做——见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
-- 更多实现细节与限制见 [docs/DETAIL.md](docs/DETAIL.md)。
+- 更多实现细节与限制见 [docs/DETAIL.md](docs/DETAIL.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。

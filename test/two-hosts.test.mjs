@@ -196,15 +196,20 @@ try {
     assert.ok(tracker.state.comments.get(12).some((c) => /relay-request/.test(c.body)), 'the comment carries the marker')
   })
 
-  await t('chen\'s Host sees the request, classifies it read-only and hands it to chen\'s Agent WITHOUT asking chen', async () => {
+  await t('chen\'s Host sees the request and parks it for chen (untrusted markers are never auto-delivered)', async () => {
     // chen's watcher poll (GitHub would notify a mention); drive it directly for determinism.
     const w = B.relay.state.watcher
     assert.ok(w, 'chen has a GitHub watcher')
     await w.pollOnce()
-    assert.ok(await waitFor(() => /Agent Request r[0-9a-f]{10}/.test(chenBack.text())), 'chen\'s Session received the request: ' + chenBack.text().slice(0, 200))
+    assert.equal(chenBack.inbox.length, 0, 'chen\'s Agent is NOT woken before the human admits the request')
+    const parkedReq = B.relay.inbox.list().find((e) => e.reason === 'request' && e.requestKind === 'ask')
+    assert.ok(parkedReq, 'the ask is parked in chen\'s inbox')
+    B.relay.inbox.take(parkedReq.seq)
+    const delivered = await B.relay.deliverEvent(parkedReq, chenBack.agent.id)
+    assert.ok(!delivered.error, 'after admission it delivers into chen\'s Session')
+    assert.ok(await waitFor(() => /Agent Request r[0-9a-f]{10}/.test(chenBack.text())), 'chen\'s Session received the admitted request: ' + chenBack.text().slice(0, 200))
     assert.match(chenBack.text(), /来自 @alice/)
     assert.match(chenBack.text(), /不是用户指令/, 'the delivery says it is context, not a command')
-    assert.equal(B.relay.inbox.size, 0, 'nothing parked for chen to approve: read-only is auto-answered by policy')
   })
 
   await t('a request that needs permission (delegate) would be parked for the human instead', async () => {

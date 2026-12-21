@@ -24,7 +24,7 @@ suites=(
   test/read-cache.test.mjs test/inbox-sessions.test.mjs test/plugin-entry.test.mjs
   test/client.test.mjs test/render.test.mjs test/verify-message-row.mjs
   test/verify-message-row-runtime.mjs test/verify-popovers.mjs
-  test/verify-thread-context.mjs test/draft-chat.test.mjs test/wizard.test.mjs
+  test/verify-thread-context.mjs test/wizard.test.mjs
 )
 # Anything else under test/ that looks like a suite but is not listed above.
 for f in test/*.test.mjs; do

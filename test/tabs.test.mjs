@@ -603,6 +603,12 @@ await t('UserCard: renders facts for a collaborator and offers a mention action'
       await new Promise((r) => setTimeout(r, 20))
       assert.equal(prevented, 0, 'plain text paste is not intercepted')
       assert.equal(uploads.length, before, 'no upload for non-images')
+      // Dropping a non-image file is intercepted so the browser does not navigate away.
+      const dropZone = findAll(tree, (n) => typeof n.props?.onDrop === 'function')[0]
+      assert.ok(dropZone, 'the composer has a drop handler')
+      dropZone.props.onDrop({ type: 'drop', dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', size: 1 }], items: [] }, preventDefault() { prevented++ } })
+      assert.equal(prevented, 1, 'dropping a non-image is prevented instead of navigating away')
+      assert.equal(uploads.length, before, 'dropping a non-image uploads nothing')
     } finally {
       globalThis.fetch = prevFetch
       globalThis.FileReader = prevFR

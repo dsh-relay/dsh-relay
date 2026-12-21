@@ -28,6 +28,10 @@ function fakeClient(name, calls) {
     async listOpenPulls(repo) { record('listOpenPulls', repo); return [] },
     async searchIssues(repo, q) { record('searchIssues', repo, q); return [thread(name === 'gitee' ? 'I1' : 1)] },
     async repoBranches(repo) { record('repoBranches', repo); return { defaultBranch: 'main', branches: [] } },
+    async inviteOrgMemberByLogin(org, login) { calls.push(`${name}:inviteOrgMemberByLogin:${org}:${login}`); return { pending: true } },
+    async inviteOrgMemberByEmail(org, email) { calls.push(`${name}:inviteOrgMemberByEmail:${org}:${email}`); return { pending: true } },
+    async listOrgMembers(org) { calls.push(`${name}:listOrgMembers:${org}`); return [{ login: name + '-org-member' }] },
+    async isOrgMember() { return true },
   }
 }
 
@@ -148,6 +152,29 @@ await t('channels are repo-scoped: explicit repo overrides chatRepo for list/cre
   const updated = await svc.updateChannel({ repo: 'gitee:acme/ge', number: 'I1', title: 'renamed' })
   assert.equal(updated.repo, 'gitee:acme/ge')
   assert.ok(calls.includes('gitee:updateIssue:acme/ge:I1'))
+})
+
+await t('creating/subscribing/inviting routes viewer and org operations by the repo provider', async () => {
+  const calls = []
+  const clients = { github: fakeClient('github', calls), gitee: fakeClient('gitee', calls) }
+  const svc = new ChatService({ github: new ProviderRouter({ clients, defaultProvider: 'github' }), config: { repos: [], chatRepo: 'gitee:acme/room' } })
+  calls.length = 0
+  await svc.createChannel({ repo: 'gitee:acme/room', title: '#g', topic: 't' })
+  assert.ok(calls.includes('gitee:viewer'), 'creator subscription uses the Gitee viewer')
+  assert.ok(calls.includes('gitee:setAssignees:acme/room:I2:gitee-viewer'))
+  assert.ok(!calls.some((c) => c.startsWith('github:viewer')), 'never reads the GitHub viewer for a Gitee channel')
+  calls.length = 0
+  await svc.inviteToChannel({ repo: 'gitee:acme/room', number: 'I2', login: 'bob' })
+  assert.ok(calls.includes('gitee:setAssignees:acme/room:I2:bob'), 'channel invite writes assignees through Gitee')
+  assert.ok(!calls.some((c) => c.startsWith('github:')), 'no GitHub call for a Gitee channel invite')
+  const giteeDefault = new ChatService({ github: new ProviderRouter({ clients, defaultProvider: 'gitee' }), config: { repos: ['gitee:acme/room'] } })
+  calls.length = 0
+  const inv = await giteeDefault.inviteToSpace({ org: 'acme', login: 'bob' })
+  assert.equal(inv.pending, true)
+  assert.ok(calls.includes('github:inviteOrgMemberByLogin:acme:bob'), 'org invite always routes to GitHub')
+  const members = await giteeDefault.listOrgMembers({ org: 'acme' })
+  assert.equal(members.members[0].login, 'github-org-member')
+  assert.ok(calls.includes('github:listOrgMembers:acme'))
 })
 
 console.log(`multi provider: ${passed} passed${process.exitCode ? ' (with failures)' : ''}`)

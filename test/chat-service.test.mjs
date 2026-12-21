@@ -379,22 +379,26 @@ await t('uploadImage: validates the image type, forwards raw bytes and returns m
   const calls = []
   const github = { uploadImage: async (repo, args) => { calls.push([repo, args]); return { url: 'https://example.test/u.png' } } }
   const svc = new ChatService({ github, config: { repos: ['acme/a'], chatRepo: 'acme/a', channelLabel: 'channel' } })
-  const out = await svc.uploadImage({ repo: 'acme/a', name: 'shot.png', contentType: 'image/png', data: Buffer.from('hi') })
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])
+  const out = await svc.uploadImage({ repo: 'acme/a', name: 'shot.png', contentType: 'image/png', data: png })
   assert.equal(out.repo, 'acme/a'); assert.equal(out.url, 'https://example.test/u.png')
   assert.equal(out.markdown, '![shot.png](https://example.test/u.png)')
-  assert.equal(calls[0][0], 'acme/a'); assert.equal(Buffer.from(calls[0][1].data).toString(), 'hi')
-  await assert.rejects(() => svc.uploadImage({ repo: 'acme/a', name: 'x.html', contentType: 'text/html', data: Buffer.from('x') }), /only image uploads/)
+  assert.equal(calls[0][0], 'acme/a'); assert.equal(calls[0][1].contentType, 'image/png'); assert.deepEqual(calls[0][1].data, png)
+  await assert.rejects(() => svc.uploadImage({ repo: 'acme/a', name: 'x.html', contentType: 'text/html', data: Buffer.from('x') }), /only raster image uploads/)
+  await assert.rejects(() => svc.uploadImage({ repo: 'acme/a', name: 'x.svg', contentType: 'image/svg+xml', data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') }), /only raster image uploads/)
   await assert.rejects(() => svc.uploadImage({ repo: 'acme/a', name: 'x.png', contentType: 'image/png', data: Buffer.alloc(0) }), /image data is required/)
 })
 
 await t('readImage: proxies only .relay/attachments files and derives the content type', async () => {
   const calls = []
-  const github = { readBinary: async (repo, path) => { calls.push([repo, path]); return Buffer.from([1, 2, 3]) } }
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])
+  const github = { readBinary: async (repo, path) => { calls.push([repo, path]); return path.endsWith('.svg') ? Buffer.from('<svg/>') : png } }
   const svc = new ChatService({ github, config: { repos: ['acme/a'], chatRepo: 'acme/a', channelLabel: 'channel' } })
   const out = await svc.readImage({ repo: 'acme/a', path: '.relay/attachments/x.png' })
-  assert.equal(out.contentType, 'image/png'); assert.deepEqual(out.data, Buffer.from([1, 2, 3]))
+  assert.equal(out.contentType, 'image/png'); assert.deepEqual(out.data, png)
   assert.deepEqual(calls[0], ['acme/a', '.relay/attachments/x.png'])
   await assert.rejects(() => svc.readImage({ repo: 'acme/a', path: '../secrets' }), /invalid image path/)
+  await assert.rejects(() => svc.readImage({ repo: 'acme/a', path: '.relay/attachments/x.svg' }), /unsupported or unsafe image type/)
 })
 
 await t('pullRequest: the intent card gets the PR (description/size/mergeable) + file stats', async () => {

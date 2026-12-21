@@ -4,7 +4,7 @@
 
 ## 从哪儿开始
 
-- 想聊产品、提需求、认领事情：去 [dsh-relay/dsh-chat](https://github.com/dsh-relay/dsh-chat) 的频道（`#产品` 是产品与需求讨论，`#后端`、`#大厅` 等也是频道）。
+- 想聊产品、提需求、认领事情：去公开频道 [dsh-relay/community](https://github.com/dsh-relay/community/issues)——`#社区`（issue 1）是综合讨论，`#入门`（issue 2）是新人入口；需要成员的私有工作区频道在 [dsh-relay/dsh-chat](https://github.com/dsh-relay/dsh-chat)（需仓库权限）。
 - 小的修正（错字、文档、小 bug）直接开 PR。
 - 新能力或行为变化，先开一个 issue 说清楚「想解决什么」。
 
@@ -14,7 +14,7 @@
 bash test/run.sh
 ```
 
-测试用运行中的 DSH 自带 Electron 当 Node、用本地 mock 的 GitHub / Gitee 接口，不需要真实 token。装进 DSH：插件管理里的「安装本地插件」选这个目录（或 `plugin_manager` 的 `install_bundle`）。
+测试用运行中的 DSH 自带 Electron 当 Node（`DSH_NODE_EXECUTABLE`）和 DSH 运行时 resolve hook（需要 `DSH_INSTALL_DIR`，见 [docs/DEV.md](docs/DEV.md)），用本地 mock 的 GitHub / Gitee 接口，不需要真实 token。装进 DSH：在 **Plugins → Add plugin** 选这个目录作为本地 bundle，或用 `plugin_manager` 的 `install_bundle`。
 
 ## 提交要求：DCO
 

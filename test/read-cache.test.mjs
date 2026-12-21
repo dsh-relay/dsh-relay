@@ -24,6 +24,7 @@ function countingClient(name, { delay = 0 } = {}) {
     async listThreads(repo, opts = {}) { return rec(`listThreads:${repo}:${opts.state ?? 'all'}`, [thread(1)]) },
     async getThread(repo, n) { return rec(`getThread:${repo}:${n}`, () => thread(n)) },
     async listComments(repo, n) { return rec(`listComments:${repo}:${n}`, [{ id: 1, author: 'a', body: 'hi', createdAt: '', url: '' }]) },
+    async listCommentsPage(repo, n) { return rec(`listCommentsPage:${repo}:${n}`, { comments: [{ id: 1, author: 'a', body: 'hi', createdAt: '', url: '' }], page: 1, hasEarlier: false }) },
     async listCollaborators(repo) { return rec(`listCollaborators:${repo}`, [{ login: 'm', role: 'admin' }]) },
     async repoBranches(repo) { return rec(`repoBranches:${repo}`, { defaultBranch: 'main', branches: [] }) },
     async searchIssues(repo, q) { return rec(`searchIssues:${repo}:${q}`, [thread(1)]) },
@@ -180,9 +181,27 @@ await t('primeThread seeds the cache from a poll that already fetched the data',
   r.primeThread('o/r', 4, { thread: { number: 4, title: 'primed' }, comments: [{ id: 1 }] })
   const th = await r.getThread('o/r', 4)
   const cs = await r.listComments('o/r', 4)
+  const page = await r.listCommentsPage('o/r', 4)
+  const thStr = await r.getThread('o/r', '4')
   assert.equal(th.title, 'primed')
   assert.equal(cs.length, 1)
+  assert.equal(page.comments.length, 1)
+  assert.equal(thStr.title, 'primed', 'string and number thread keys share a cache entry')
   assert.equal(c.calls.length, 0, 'no upstream call for primed data')
+})
+
+await t('editing/deleting a comment invalidates cached thread reads; tasks-style string ids reuse number entries', async () => {
+  const c = countingClient('gh')
+  const r = cached(c)
+  await r.getThread('o/r', 7)
+  await r.getThread('o/r', '7')
+  assert.equal(c.calls.filter((x) => x.startsWith('getThread')).length, 1, 'number and string id hit one entry')
+  await r.updateComment('o/r', 1, 'edited')
+  await r.getThread('o/r', 7)
+  assert.equal(c.calls.filter((x) => x.startsWith('getThread')).length, 2, 'updateComment evicts the thread cache')
+  await r.deleteComment('o/r', 1)
+  await r.getThread('o/r', 7)
+  assert.equal(c.calls.filter((x) => x.startsWith('getThread')).length, 3, 'deleteComment evicts the thread cache')
 })
 
 await t('primeThread respects a disabled cache and partial input', async () => {

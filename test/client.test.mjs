@@ -714,6 +714,29 @@ await t('bilingual: English preference translates list UI and dynamic relative t
     mod.setLangPref('zh')
   }
 })
+await t('bilingual: user-authored content is not translated, while new UI copy is', () => {
+  mod.setLangPref('en')
+  try {
+    assert.equal(mod.tr('意图'), 'Intent')
+    assert.equal(mod.tr('看细节'), 'Details')
+    assert.equal(mod.tr('合并'), 'Merge')
+    assert.equal(mod.tr('有冲突'), 'Conflicts')
+    const md = JSON.stringify(mod.renderMarkdown('回复', 'x'))
+    assert.ok(md.includes('回复') && !md.includes('Reply'), 'a comment body equal to a UI key stays verbatim: ' + md)
+    const list = JSON.stringify(mod.ThreadList({
+      threads: [{ number: 1, title: '保存', author: 'a', updatedAt: '2026-12-19T21:12:00+08:00' }],
+      selected: null, onSelect() {}, loading: false, error: null,
+    }))
+    assert.ok(list.includes('保存') && !list.includes('Save'), 'an issue title equal to a UI key stays verbatim: ' + list)
+    const chan = JSON.stringify(mod.ChannelList({
+      channels: [{ number: 2, title: '#保存', updatedAt: '2026-12-19T21:12:00+08:00' }],
+      selected: null, onSelect() {}, loading: false, error: null,
+    }))
+    assert.ok(chan.includes('保存') && !chan.includes('Save'), 'a channel name equal to a UI key stays verbatim: ' + chan)
+  } finally {
+    mod.setLangPref('zh')
+  }
+})
 await t('ThreadList meta: relative time sits in the title row; no author line, comment count or wall-clock', () => {
   const threads = [
     { number: 12, title: '重设计消息行', author: 'octocat', comments: 3, updatedAt: '2026-12-19T21:12:00+08:00', state: 'open' },

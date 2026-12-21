@@ -153,7 +153,7 @@
 2. **弱承诺** —— 任务上能「我来」「先算我一个」→ 可撤回；负责人不是被指派的
 3. **贡献账本** —— 从 issue / PR / review / commit 自动汇总谁贡献了什么；不是排行榜，是「被记住」
 
-详细计划：[docs/superpowers/plans/2026-12-20-newcomer-first-loop.md](superpowers/plans/2026-12-20-newcomer-first-loop.md)。
+详细计划：[docs/superpowers/plans/2026-12-20-newcomer-first-loop.md](https://github.com/dsh-relay/dsh-relay/blob/main/docs/superpowers/plans/2026-12-20-newcomer-first-loop.md)（仓库内文档，不随 npm 包发布）。
 
 **验证**：一个月内，有一个陌生人没被任何人管理，就通过 Relay 做成了一次贡献、还愿意再来——这个场景的第一步就算解决了。
 

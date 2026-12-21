@@ -149,4 +149,41 @@ tree = render(props)
 assert.equal(moreButton(tree), undefined, 'the file fold disappears when every file is shown')
 assert(JSON.stringify(tree).includes('file-24.js'), 'the last file is visible')
 
+// ---- failed send keeps the reply target/quote; success clears them ----------
+fresh()
+const replyFixture = {
+  repo: 'acme/chat', number: 12, comments: [
+    { id: 501, author: 'mira', body: 'what do you think?', createdAt: at(0) },
+  ],
+  thread: { number: 12, title: '#大厅', state: 'open', author: 'me', body: '', createdAt: at(0) },
+}
+let sendResult = false
+let sendDraft = ''
+const sendProps = {
+  ...baseProps(replyFixture),
+  get draft() { return sendDraft },
+  setDraft(v) { sendDraft = typeof v === 'function' ? v(sendDraft) : v },
+  onSend: async () => sendResult,
+}
+tree = await settle(sendProps)
+const replyBtn = findAll(tree, (n) => n.type === 'button' && /\brl-msg-act-reply\b/.test(String(n.props?.className || '')))[0]
+assert.ok(replyBtn, 'a message reply button exists')
+replyBtn.props.onClick()
+tree = render(sendProps)
+assert.ok(findAll(tree, (n) => /rl-reply-banner/.test(String(n.props?.className || ''))).length, 'reply banner is shown')
+sendDraft = 'my answer'
+tree = render(sendProps)
+const sendBtn = findAll(tree, (n) => n.type === 'button' && /rl-send/.test(String(n.props?.className || '')))[0]
+assert.ok(sendBtn, 'send button exists')
+sendBtn.props.onClick()
+await new Promise((r) => setTimeout(r, 0))
+tree = render(sendProps)
+assert.ok(findAll(tree, (n) => /rl-reply-banner/.test(String(n.props?.className || ''))).length, 'failed send keeps reply target')
+assert.equal(sendDraft, 'my answer', 'failed send keeps the draft')
+sendResult = true
+sendBtn.props.onClick()
+await new Promise((r) => setTimeout(r, 0))
+tree = render(sendProps)
+assert.equal(findAll(tree, (n) => /rl-reply-banner/.test(String(n.props?.className || ''))).length, 0, 'success clears reply target')
+
 console.log('thread windows: ok')

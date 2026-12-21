@@ -23,10 +23,16 @@
     "lib",
     "cordis.patch.yml",
     "locale/*.json",
-    "docs",
     "icon.svg",
     "skills",
-    "scripts"
+    "scripts",
+    "llms.txt",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "CONTRIBUTORS.md",
+    "CHANGELOG.md",
+    "docs/*.md",
+    "docs/logo"
   ],
   "scripts": {
     "test": "bash test/run.sh"

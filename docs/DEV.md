@@ -13,7 +13,17 @@
 
 ## 1. 环境
 
-- 一个正在跑的 **DSH**。在它的 shell 里 `DSH_NODE_EXECUTABLE` 指向自带的 Electron（当 Node 用），测试的 `@deepseek-ai/*` 依赖靠 `test/register-dsh-hook.mjs` 解析——直接用系统 `node` 跑不了测试。
+- 一个正在跑的 **DSH**。在它的 shell 里 `DSH_NODE_EXECUTABLE` 指向自带的 Electron（当 Node 用）；测试的 `@deepseek-ai/*` 依赖靠 `test/register-dsh-hook.mjs` 解析——直接用系统 `node` 跑不了测试。
+- `DSH_INSTALL_DIR`：`test/dsh-resolve-hook.mjs` 用 `join(process.env.DSH_INSTALL_DIR, '..', '..')` 定位 `@deepseek-ai/*` 包，所以它必须指向该 hook 能解析到这些 peer 依赖的 DSH 安装目录。如果依赖装在 `.../dsh/node_modules/@deepseek-ai/`（例如某些全局安装布局），需要把 `DSH_INSTALL_DIR` 指到嵌套的 `@deepseek-ai/dsh` 包目录，例如：
+
+  ```sh
+  ELECTRON_RUN_AS_NODE=1 \
+  DSH_NODE_EXECUTABLE=/usr/bin/node \
+  DSH_INSTALL_DIR=/usr/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh \
+  bash test/run.sh
+  ```
+
+  `DSH_NODE_EXECUTABLE` 和 `DSH_INSTALL_DIR` 缺一不可；`test/run.sh` 会先检查并提示缺失的变量。
 - 开发调试：`gh auth login` 过（插件读 `gh auth token`，不写进配置）；Gitee 用 `GITEE_TOKEN`。跑测试不需要 token。
 
 ## 2. 跑测试（必会）
@@ -22,7 +32,7 @@
 bash test/run.sh
 ```
 
-- 全是普通 Node 脚本（`test/*.test.mjs` + 几个 `verify-*.mjs`），按顺序跑；**新增测试文件要加进 `test/run.sh` 的列表**。
+- 全是普通 Node 脚本（`test/*.test.mjs` + 几个 `verify-*.mjs`），按顺序跑；`test/run.sh` 会自动发现并运行所有 `test/*.test.mjs`，再追加 `test/docs-check.mjs`（文档/打包一致性检查）和几个 `verify-*.mjs`。新增 `test/*.test.mjs` 无需手工登记；新增 `verify-*.mjs` 或独立检查脚本才需要改 `test/run.sh`。
 - 单跑一个：
   ```sh
   ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --import ./test/register-dsh-hook.mjs test/collaboration.test.mjs
@@ -78,7 +88,7 @@ bash test/run.sh
 
 ### Browser
 
-- **`client.js`** —— 一个巨大的浏览器插件模块（~6k 行）：CSS 字符串、中文字符串→英文的翻译层（`tr` / EN 字典 / 正则规则）、`h()` 组件。
+- **`client.js`** —— 一个巨大的浏览器插件模块（约 8k 行）：CSS 字符串、中文字符串→英文的翻译层（`tr` / EN 字典 / 正则规则）、`h()` 组件。
   - `RelayShell` — 右侧栏壳：`RELAY_VIEWS` 是视图表（chat / branches / members / inbox / memory / activity / settings / tasks / requests / permissions…），`RelayShell` 里按 view 渲染对应组件。
   - `ChatPanel` — 主面板：Space/团队频道、项目列表、issue/PR、线程、composer…… 数据来自 `/api/relay/*`。
   - 其它视图：`BranchesPanel`、`MembersPanel`、`MemoryPanel`、`AgentActivityPanel`、`InboxPanel`、`SettingsPanel`、`TasksView`、`RequestsView`、`PermissionsView`、`TaskProposeForm`、`Welcome`。

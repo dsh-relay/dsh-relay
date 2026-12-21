@@ -36,16 +36,21 @@ await t('redactToken hides raw and URI-encoded forms', () => {
   assert.equal(redactToken('nothing here', ''), 'nothing here')
 })
 
-await t('cloneRepo: clones with the authenticated URL, then resets origin to the clean URL', async () => {
+await t('cloneRepo: clones the clean URL with GIT_ASKPASS (token never in argv or .git/config), then resets origin', async () => {
   const calls = []
-  const runGit = async (args) => { calls.push(args) }
+  let cloneOpts = null
+  const runGit = async (args, options) => { calls.push(args); if (args[0] === 'clone') cloneOpts = options }
   const r = await cloneRepo({ repo: 'dsh-relay/relay', target: '/tmp/rl-test-target', tokens: { github: 'gho_abc' }, runGit })
   assert.equal(r.path, '/tmp/rl-test-target')
   assert.equal(r.url, 'https://github.com/dsh-relay/relay.git')
   assert.equal(calls[0][0], 'clone')
   assert.equal(calls[0][1], '--')
-  assert.equal(calls[0][2], 'https://x-access-token:gho_abc@github.com/dsh-relay/relay.git')
+  assert.equal(calls[0][2], 'https://github.com/dsh-relay/relay.git')
   assert.equal(calls[0][3], '/tmp/rl-test-target')
+  assert.ok(!calls.flat().join(' ').includes('gho_abc'), 'the token never appears in git argv')
+  assert.ok(cloneOpts && cloneOpts.env.GIT_ASKPASS, 'credentials are handed to git via GIT_ASKPASS')
+  assert.equal(cloneOpts.env.RELAY_GIT_TOKEN, 'gho_abc')
+  assert.equal(cloneOpts.env.RELAY_GIT_USER, 'x-access-token')
   assert.deepEqual(calls[1], ['-C', '/tmp/rl-test-target', 'remote', 'set-url', 'origin', 'https://github.com/dsh-relay/relay.git'])
 })
 
@@ -65,11 +70,10 @@ await t('cloneRepo: a failed clone says why and never leaks the token', async ()
   })
 })
 
-await t('cloneRepo: a failed set-url is ignored (the clean URL is already the target state)', async () => {
+await t('cloneRepo: a failed set-url is reported instead of silently ignored', async () => {
   let n = 0
   const runGit = async () => { n++; if (n === 2) throw new Error('denied') }
-  const r = await cloneRepo({ repo: 'acme/x', target: '/tmp/rl-test-target2', runGit })
-  assert.equal(r.path, '/tmp/rl-test-target2')
+  await assert.rejects(() => cloneRepo({ repo: 'acme/x', target: '/tmp/rl-test-target2', runGit }), /resetting the origin remote failed/)
 })
 
 console.log(`\nclone-project: ${passed} passed`)

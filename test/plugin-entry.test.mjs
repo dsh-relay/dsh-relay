@@ -336,6 +336,9 @@ await t('module metadata + Config defaults', () => {
   assert.equal(c.channelLabel, 'channel')
   assert.equal(c.memoryFile, '')
   assert.equal(c.memoryFilesDir, '')
+  assert.equal(c.readOnlyMaxSteps, 12)
+  assert.equal(c.workspaceScanDepth, 2)
+  assert.equal(c.dependencyWatchMinutes, 5)
 })
 
 const mock = await startMockGitHub()
@@ -828,7 +831,7 @@ await t('GET /memory and POST /memory/write + /memory/restore round-trip one slo
   assert.equal(badScope.status, 400)
 })
 
-await t('a GitHub error maps to 502, an unknown route to 404, an oversized body to 400', async () => {
+await t('a GitHub error maps to 502, an unknown route to 404, an oversized body to 413', async () => {
   const unknown = await getJson('/definitely-not-a-route')
   assert.equal(unknown.status, 404)
   // GitHubError → 502: ask for a repo the mock does not serve.
@@ -836,7 +839,7 @@ await t('a GitHub error maps to 502, an unknown route to 404, an oversized body 
   assert.equal(gone.status, 502)
   // Body over 1 MB → readJsonBody throws → 4xx/5xx, and the connection is not
   // left half-read (so later requests on this server keep working).
-  { const { req, res } = mockReqRes('/comment', { method: 'POST', body: { repo: 'acme/pair-mesh', number: 12, body: 'x'.repeat(1_100_000) } }); await world.routes[0].handler(req, res); assert.ok(res.status === 400 || res.status === 500, 'oversized body rejected, not accepted') }
+  { const { req, res } = mockReqRes('/comment', { method: 'POST', body: { repo: 'acme/pair-mesh', number: 12, body: 'x'.repeat(1_100_000) } }); await world.routes[0].handler(req, res); assert.ok(res.status === 413, 'oversized body rejected with 413, not accepted') }
 })
 
 await t('GET /project resolves the active Session cwd git remote to a GitHub repo', async () => {
@@ -1590,6 +1593,14 @@ await t('collaboration: relay_task claim is a short lease with a visible thread 
   await assert.rejects(() => tool('relay_task').execute({ action: 'bogus', repo: 'acme/pair-mesh', number: '13' }, {}), /action must be.*renew.*release/)
 })
 
+await t('relay_task update status done closes the issue; moving back to an open status reopens it', async () => {
+  await tool('relay_task').execute({ action: 'update', repo: 'acme/pair-mesh', number: '13', status: 'done' }, {})
+  assert.equal(mock.state.created.at(-1).state, 'closed')
+  const reopened = await tool('relay_task').execute({ action: 'update', repo: 'acme/pair-mesh', number: '13', status: 'todo' }, {})
+  assert.equal(reopened.task.status, 'todo')
+  assert.equal(mock.state.created.at(-1).state, 'open')
+})
+
 await t('collaboration: relay_request asks with a marker, the reply comes back to the requesting Session, list/close work', async () => {
   const asked = await tool('relay_request').execute({ action: 'ask', repo: 'acme/pair-mesh', number: '12', to: 'xiaoli', kind: 'ask', text: '登录接口确定了吗？' }, { agent: { id: 'sess-requester' } })
   assert.match(asked.request.id, /^r[a-f0-9]{10}$/)
@@ -1663,6 +1674,9 @@ await t('conventions: propose writes nothing; approve commits .pair/CONVENTIONS.
   const rejected = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '不要', content: 'x' }, {})
   assert.equal((await postJson('/conventions/reject', { id: rejected.proposal.id })).body.proposal.status, 'rejected')
   assert.equal(mock.state.conventionsWrites, 1, 'a rejected proposal never commits')
+  const reproposed = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '不要', content: 'x' }, {})
+  assert.equal(reproposed.proposal.status, 'proposed', 'identical content can be re-proposed after a rejection')
+  assert.equal((await postJson('/conventions/reject', { id: reproposed.proposal.id })).body.proposal.status, 'rejected')
   await assert.rejects(() => tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '', content: 'x' }, {}), /heading/)
   assert.equal((await postJson('/conventions/approve', { id: 'nope' })).status, 400)
 })
@@ -1674,6 +1688,13 @@ await t('an Agent Request wake carries the shared conventions so the answering A
   for (const fn of world.handlers.get('agent/created') ?? []) fn({ agent })
   const before = gc.inbox.size
   await gc.onEvent({ repo: 'acme/pair-mesh', number: 12, title: 'x', reason: 'mention', type: 'Issue', url: '', updatedAt: '' })
+  // Incoming request markers are untrusted: they park for human admission.
+  const parked = gc.inbox.list().find((e) => e.reason === 'request' && e.requestId === 'rfeedface00')
+  assert.ok(parked, 'the request is parked in the inbox instead of waking the Agent automatically')
+  assert.equal(steered.length, 0, 'no automatic delivery before the human admits it')
+  gc.inbox.take(parked.seq)
+  const accepted = await gc.deliverEvent(parked, agent.id)
+  assert.ok(!accepted.error, 'delivery after human admission succeeds')
   const delivered = steered.map((m) => m.content.map((c) => c.text).join('')).join('\n')
   assert.match(delivered, /项目共享约定/, 'shared conventions section present')
   assert.match(delivered, /时间字段/, 'and it carries the approved convention')
@@ -2140,7 +2161,9 @@ await t('hard gate: remote-request turns ask for local reads/writes, deny local 
   assert.match(write.reason, /code\.modify/)
   assert.equal((await pre({ name: 'bash', arguments: {}, agent }, next)).kind, 'ask')
   assert.equal((await pre({ name: 'read', arguments: {}, agent }, next)).kind, 'ask')
-  assert.equal((await pre({ name: 'relay_request', arguments: { action: 'reply' }, agent }, next)).kind, 'allow')
+  const replyGate = await pre({ name: 'relay_request', arguments: { action: 'reply' }, agent }, next)
+  assert.equal(replyGate.kind, 'ask')
+  assert.match(replyGate.reason, /code\.publish/)
   const memory = await pre({ name: 'relay_memory_read', arguments: {}, agent }, next)
   assert.equal(memory.kind, 'deny')
   assert.equal(memory.info.code, 'RELAY_PERMISSION_DENIED')

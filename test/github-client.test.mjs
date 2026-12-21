@@ -109,6 +109,9 @@ await t('normalizeRepo accepts owner/name and rejects junk', () => {
   assert.throws(() => normalizeRepo('acme'), /expected owner\/name/)
   assert.throws(() => normalizeRepo('acme/a/b'), /expected owner\/name/)
   assert.throws(() => normalizeRepo(''), /expected owner\/name/)
+  assert.throws(() => normalizeRepo('a/..'), /expected owner\/name/)
+  assert.throws(() => normalizeRepo('../..'), /expected owner\/name/)
+  assert.throws(() => normalizeRepo('./b'), /expected owner\/name/)
 })
 
 await t('normalizeNumber accepts positive integers only', () => {
@@ -156,6 +159,32 @@ await t('notifications: ETag is stored and sent as If-None-Match; 304 short-circ
   const r2 = await client.notifications({ etag: r1.etag })
   assert.equal(r2.notModified, true)
   assert.equal(calls[1].init.headers['If-None-Match'], '"e1"')
+})
+
+await t('notifications: follows every page so an unread backlog beyond 50 is not lost', async () => {
+  const page1 = Array.from({ length: 50 }, (_, i) => ({ id: 'p1-' + i }))
+  const page2 = [{ id: 'p2-last' }]
+  const { client, calls } = makeClient((url) => {
+    const page = new URL(url).searchParams.get('page') || '1'
+    return json(page === '2' ? page2 : page1)
+  })
+  const r = await client.notifications()
+  assert.equal(r.items.length, 51)
+  assert.equal(r.items.at(-1).id, 'p2-last')
+  assert.equal(calls.length, 2)
+  assert.match(calls[1].url, /page=2/)
+  assert.equal(r.etag, null, 'multi-page results do not reuse a first-page ETag')
+})
+
+await t('listCommentsConditional returns oldest-first without unsupported sort/direction params', async () => {
+  const rows = [
+    { id: 1, user: { login: 'a' }, body: 'first', created_at: '2026-01-01T00:00:00Z', html_url: 'u' },
+    { id: 2, user: { login: 'b' }, body: 'second', created_at: '2026-01-02T00:00:00Z', html_url: 'u' },
+  ]
+  const { client, calls } = makeClient(() => json(rows))
+  const r = await client.listCommentsConditional('acme/pair-mesh', 12, null)
+  assert.deepEqual(r.comments.map((c) => c.id), [1, 2])
+  assert.doesNotMatch(calls[0].url, /sort=|direction=/)
 })
 
 await t('listThreads queries issues and returns PRs too', async () => {

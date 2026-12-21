@@ -305,6 +305,36 @@ test('followups write routes require a same-origin JSON request and pass the bod
   assert.equal((await drive(base(), '/followups', { method: 'POST', body: {} })).status, 404)
 })
 
+test('all write routes enforce same-origin JSON requests (CSRF hardening)', async () => {
+  const svc = fakeService({ postComment: { repo: 'a/b', number: 1, comment: { id: 1, author: 'me', body: 'hi' } }, getThread: { repo: 'a/b', number: 1, thread: {}, comments: [] } })
+  const deps = base({ getService: () => svc })
+  const badType = await drive(deps, '/comment', { method: 'POST', body: { repo: 'a/b', number: 1, body: 'hi' }, headers: { 'content-type': 'text/plain' } })
+  assert.equal(badType.status, 403, 'text/plain write is refused even on non-followup routes')
+  const crossSite = await drive(deps, '/comment', { method: 'POST', body: { repo: 'a/b', number: 1, body: 'hi' }, headers: { 'sec-fetch-site': 'cross-site' } })
+  assert.equal(crossSite.status, 403)
+  const badOrigin = await drive(deps, '/comment', { method: 'POST', body: { repo: 'a/b', number: 1, body: 'hi' }, headers: { host: 'dsh.local', origin: 'https://evil.example' } })
+  assert.equal(badOrigin.status, 403)
+  const ok = await drive(deps, '/comment', { method: 'POST', body: { repo: 'a/b', number: 1, body: 'hi' }, headers: { host: 'dsh.local', origin: 'http://dsh.local' } })
+  assert.equal(ok.status, 200)
+  const token = await drive(deps, '/setup/token', { method: 'POST', body: { provider: 'github', token: 'x' }, headers: { 'content-type': 'text/plain' } })
+  assert.equal(token.status, 403)
+})
+
+test('POST /comment: replying with @me /agent still wakes the Agent even though the parsed reply strips the mention', async () => {
+  const wakes = []
+  const svc = {
+    postComment: async () => ({ repo: 'a/b', number: 1, comment: { id: 9, author: 'me', body: '/agent please', replyTo: 501 } }),
+    getThread: async () => ({ repo: 'a/b', number: 1, thread: { title: 'T', isPull: false, url: 'u', updatedAt: '' }, comments: [{ id: 501, author: 'bob', body: 'parent' }] }),
+  }
+  const deps = base({ getService: () => svc, deliverEvent: async (ev, sid) => { wakes.push([ev, sid]); return { messageId: 'm' } } })
+  const r = await drive(deps, '/comment', { method: 'POST', body: { repo: 'a/b', number: 1, body: '@me /agent please\n\n<!-- dsh-reply-to:501 -->', sessionId: 's1' } })
+  assert.equal(r.status, 200)
+  assert.equal(r.__body.woke, true)
+  assert.equal(wakes.length, 1)
+  assert.equal(wakes[0][0].reason, 'mention')
+  assert.equal(wakes[0][0].replyTo, '501')
+})
+
 test('tasks: list merges proposals, claim/accept validate input and map domain errors', async () => {
   const none = await drive(base(), '/tasks')
   assert.equal(none.status, 503)
@@ -675,6 +705,8 @@ test('GET /popout serves a self-contained thread page for the pop-out window', a
   assert.ok(html.includes('"repo":"gitee:o/r"') && html.includes('"number":"7"'), 'carries the thread coordinates')
   assert.ok(html.includes('/api/relay') && html.includes('id="draft"') && html.includes('id="thread"'), 'loads and posts through the relay API')
   assert.ok(!/<script src=/.test(html), 'self-contained: no external scripts')
+  assert.ok(!html.includes('prefers-color-scheme'), 'popout follows the DSH host theme, not the OS media query')
+  assert.ok(html.includes('data-ds-dark-theme') && html.includes('MutationObserver'), 'popout mirrors the host dark theme attribute')
   const evil = base({})
   const { req: ereq, res: eres } = mockReqRes('/popout?repo=' + encodeURIComponent('</script><script>alert(1)</script>') + '&number=1')
   eres.end = (chunk) => { eres.__body = chunk }

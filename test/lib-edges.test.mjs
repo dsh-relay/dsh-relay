@@ -183,7 +183,11 @@ await t('readJsonBody: parses JSON, returns {} for empty, rejects bad JSON and o
 
 // ---- http-api handler branches (built directly, no server) ---------------------
 const mkRes = () => ({ headersSent: false, status: 0, __body: undefined, __chunks: [], writeHead(st, h) { this.status = st; this.headers = h; this.headersSent = true }, end(c) { this.__body = c ? JSON.parse(c) : undefined; this.ended = true }, write(c) { this.__chunks.push(c) }, on() {} })
-const mkReq = (path, method = 'GET', body = '') => Object.assign({ method, url: '/api/relay' + path, headers: {}, on() {} }, { async *[Symbol.asyncIterator]() { if (body) yield Buffer.from(body) } })
+const mkReq = (path, method = 'GET', body = '') => Object.assign({
+  method, url: '/api/relay' + path,
+  headers: method === 'GET' || method === 'HEAD' ? {} : { 'content-type': 'application/json' },
+  on() {},
+}, { async *[Symbol.asyncIterator]() { if (body) yield Buffer.from(body) } })
 const handlerFor = (over = {}) => createApiHandler({
   getService: () => ({ viewer: async () => ({ login: 'live' }), repos: () => ['o/r'], getThread: async () => ({ repo: 'o/r', number: 1, thread: {}, comments: [] }) }),
   getRepos: () => ['o/r'],

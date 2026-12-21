@@ -32,6 +32,8 @@ const evil = new GitHubClient({ token: 't', fetchImpl: async () => new Response(
 await assert.rejects(() => evil.readUserAttachment(ATT), /unsupported host/)
 const html = new GitHubClient({ token: 't', fetchImpl: async () => new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } }) })
 await assert.rejects(() => html.readUserAttachment(ATT), /not an image/)
+const svg = new GitHubClient({ token: 't', fetchImpl: async () => new Response('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>', { status: 200, headers: { 'content-type': 'image/svg+xml' } }) })
+await assert.rejects(() => svg.readUserAttachment(ATT), /not an image/, 'SVG attachments are rejected to avoid same-origin script execution')
 const missing = new GitHubClient({ token: 't', fetchImpl: async () => new Response('nope', { status: 404, headers: { 'content-type': 'text/plain' } }) })
 await assert.rejects(() => missing.readUserAttachment(ATT), /download failed \(404\)/)
 console.log('github attachment proxy: ok')

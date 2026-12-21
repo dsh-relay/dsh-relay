@@ -26,16 +26,14 @@ POV: 像走进一间明亮、有人情味的团队房间。信息呼吸得开：
 
 ## Brand mark
 
-`icon.svg` 是 Relay 的品牌标记：深靛底上两颗前移的对话气泡——奶油白气泡（三个点，人与团队）把一颗星火交给珊瑚橘气泡（Agent 接手）。左侧栏的「Space」组标题行最左放 22px 的小标记（它是这个空间的身份标记，不再独占一行）；欢迎空状态用 58px 大标记；其余界面仍用宿主 token 和 Soft Wave 的蓝色主操作。字标文件在 `docs/logo/`，概念与色板见 `docs/BRAND.md`。
+`icon.svg` 是 Relay 的品牌标记：深靛底上两颗前移的对话气泡——奶油白气泡（三个点，人与团队）把一颗星火交给珊瑚橘气泡（Agent 接手）。左侧栏的「Space」组标题行最左放 22px 的小标记（它是这个空间的身份标记，不再独占一行）；其余界面仍用宿主 token 和 Soft Wave 的蓝色主操作。字标文件在 `docs/logo/`，概念与色板见 `docs/BRAND.md`。
 
 ## 说话人身份
 
 一条规则：**一个说话人，一张脸，一个名字——连续说的话只报一次名字。**
 
 - **人** = 粉彩圆形 + 首字母。名字是 GitHub login，不带 `@`（`@` 只留给正文里的提及），如 `whbpt`、`mira`。
-- **Agent** = 星火（spark）圆形，**底色沿用主人的粉彩**——颜色说明「这是谁的 Agent」。名字：
-  - 自己的 Agent → `Agent`
-  - 别人的 Agent → `<login> 的 Agent`（如 `mira 的 Agent`）
+- **Agent** = 星火（spark）圆形，**底色沿用主人的粉彩**——颜色说明「这是谁的 Agent」。名字统一为 **`<login> 的 Agent`**（如 `mira 的 Agent`；没有 login 时回退 `Agent`）——自己的 Agent 也带主人名，否则在多人线程里看不出是谁的 Agent。
 - **正文提及**：人 → `@mira` 浅色 chip；Agent → 星火 + `Agent`（别人的为 `mira 的 Agent`）。`/agent`、`🤖` 只是路由写法，被渲染器吞掉，只用 chip 表达。
 - **合并**：同一说话人（`author` + 是否 Agent 都相同——Agent 与主人同 GitHub 账号，但不是同一个人）连续的消息只出一次头像/名字/时间：
   - 根消息：同 speaker 且 5 分钟内

@@ -11,7 +11,7 @@ Create / reply / verify through the API and report the returned issue number + U
 ## Auth
 
 `gh` is already logged in (check with `gh auth status`). The token is also `GITHUB_TOKEN`
-(env or `refs: GITHUB_TOKEN` in `~/.dsh/.credentials.yaml`) for raw REST calls.
+(env or `refs: GITHUB_TOKEN` in `$DSH_HOME/.credentials.yaml`, default `~/.dsh/.credentials.yaml`) for raw REST calls.
 
 ## Create an issue
 
