@@ -2168,7 +2168,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-inbox-entry:hover:not(:disabled) { background: var(--rl-hover); }
 .rl-inbox-entry svg { flex: 0 0 auto; color: var(--rl-accent-ink); }
 .rl-inbox-entry-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-inbox-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rl-pill); background: var(--rl-accent); color: var(--rl-on-accent); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.rl-inbox-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rl-pill); background: var(--rl-danger); color: #fff; font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 /* group heads: 团队 / 项目 */
 .rl-team, .rl-projects { display: flex; flex-direction: column; }
 .rl-team + .rl-projects { margin-top: 8px; }
