@@ -2036,11 +2036,12 @@ window.__ModuleLoader__.load({
       const chan = (Array.isArray(channels) ? channels : []).filter((c) => isOpen(c) && !isArchived(c.number))
       const chanNums = new Set(chan.map((c) => String(c.number)))
       const thr = (Array.isArray(threads) ? threads : []).filter((t) => isOpen(t) && !chanNums.has(String(t.number)) && !isArchived(t.number))
+      // A GitHub thread number is numeric; a Gitee key like IL4IKA in a
+      // GitHub repo's `last` means the state came from another repo — ignore it
+      // and fall through to the normal unread / first-channel pick.
+      if (provider === 'github' && last && last.number != null && !/^\d+$/.test(String(last.number))) last = null
       if (last && last.number != null) {
         const n = String(last.number)
-        // A GitHub thread number is numeric; a Gitee key like IL4IKA in a
-        // GitHub repo's `last` means the state came from another repo — ignore it.
-        if (provider === 'github' && !/^\d+$/.test(n)) return null
         const inChan = chan.find((c) => String(c.number) === n)
         if (last.mode === 'channels' && inChan) return { mode: 'channels', number: inChan.number }
         const inThr = thr.find((t) => String(t.number) === n)
