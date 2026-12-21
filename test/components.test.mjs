@@ -211,6 +211,16 @@ await t('RelayShell: starts on the stored view, back returns to chat, settings o
   delete store['dsh-relay/view']
 })
 
+await t('RelayInboxPage: the global Follow-ups page has a back control to Relay chat', async () => {
+  routes = { '/inbox': { entries: [], followups: [] }, '/invitations': { repository: [], organization: [] } }
+  const went = []
+  const tree = await mount(mod.RelayInboxPage, { go: (v) => went.push(v), openThread() {} })
+  const back = findAll(tree, (n) => n.type === 'button' && n.props?.['aria-label'] === '回到聊天')[0]
+  assert(back, 'back button is present on the global Follow-ups page')
+  back.props.onClick()
+  assert.deepEqual(went, ['chat'])
+})
+
 await t('NewIssueForm: submit disabled while empty, posts title/body, surfaces errors, cancel fires', async () => {
   let done = null, cancelled = 0
   routes = { '/issue': (u, init) => { const b = JSON.parse(init.body); return ok({ issue: { number: 5, title: b.title } }) } }

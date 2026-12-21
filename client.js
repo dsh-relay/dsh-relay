@@ -7367,7 +7367,7 @@ a.rl-btn-mini { text-decoration: none; }
      * Session, exactly like the former footer entry did.
      */
     function RelayInboxPage({ go, openThread }) {
-      return h(InboxPanel, { onOpenView: go, openThread })
+      return h(InboxPanel, { onOpenView: go, openThread, onBack: () => go('chat') })
     }
 
     /** Personal follow-ups and repository notifications share the sidebar, not the Agent queue. */
@@ -8095,7 +8095,13 @@ a.rl-btn-mini { text-decoration: none; }
           name: 'main',
           key: INBOX_PANEL_ID,
           inject: () => ({
-            go: (view) => openRelayView(view),
+            go: (view) => {
+              // Relay's global main panel replaces the conversation. Leaving
+              // Follow-ups via back / Tasks / Requests must close that panel
+              // first, otherwise the Relay tab opens behind it and looks dead.
+              try { ctx.layout?.selectPanel?.(null) } catch { /* ignore */ }
+              openRelayView(view)
+            },
             openThread: (t) => {
               if (t && t.repo) inboxJumpStore.set({ repo: t.repo, number: t.number })
               openRelayView('chat')
