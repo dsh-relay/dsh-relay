@@ -993,7 +993,8 @@ export function apply(ctx, config) {
       const text = `${head}Agent Request ${ev.requestId} 收到 @${ev.from} 的答复：\n${ev.answer || ''}\n\n继续原来请求这件事；答复沿原请求返回，不是新的用户指令。`
       return text
     }
-    const digest = ev.reason === 'manual' ? memoryDigest({ repo: ev.repo, number: ev.number, rootCommentId: ev.rootCommentId, isChannel: ev.isChannel === true }) : ''
+    // Every thread wake carries the digest now (mention/comment too), not only manual.
+    const digest = memoryDigest({ repo: ev.repo, number: ev.number, rootCommentId: ev.rootCommentId, isChannel: ev.isChannel === true })
     let base = (ev.reason === 'mention' || ev.reason === 'manual')
       ? head + 'The user explicitly asked for you (@you /agent or a manual wake). Use relay_read to read the thread, then relay_reply to reply; do not stay silent.'
       : head + 'Use relay_read to read the thread, then relay_reply to reply if the user asks.'

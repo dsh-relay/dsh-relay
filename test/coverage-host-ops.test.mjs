@@ -1238,7 +1238,7 @@ await t('deliverEvent: reply without author, channel memory note, title-less wak
   const r2 = await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'comment', title: threadIssue.title, isChannel: true }, agent.id)
   assert.ok(r2.messageId)
   text = agent.got.at(-1).content.map((c) => c.text).join('\n')
-  assert.doesNotMatch(text, /update memory with relay_memory_write/, 'a plain comment wake carries no memory note')
+  assert.match(text, /update memory with relay_memory_write/, 'a comment wake now carries the digest + memory note too')
   // Memory rides only with a manual wake; on a channel the note says so.
   const r2b = await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'manual', title: threadIssue.title, isChannel: true }, agent.id)
   assert.ok(r2b.messageId)
