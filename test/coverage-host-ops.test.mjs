@@ -194,6 +194,8 @@ async function withFakeHome(fn, { home = path.join(baseDir, 'fake-home') } = {})
   const prevHome = process.env.HOME
   const prevPath = process.env.PATH
   const prevGh = process.env.DSH_GH_BIN
+  const prevDshHome = process.env.DSH_HOME
+  delete process.env.DSH_HOME
   process.env.HOME = home
   process.env.PATH = '/usr/bin:/bin'
   process.env.DSH_GH_BIN = '/usr/bin/false'
@@ -201,6 +203,7 @@ async function withFakeHome(fn, { home = path.join(baseDir, 'fake-home') } = {})
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome
     process.env.PATH = prevPath
     if (prevGh === undefined) delete process.env.DSH_GH_BIN; else process.env.DSH_GH_BIN = prevGh
+    if (prevDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prevDshHome
   }
 }
 

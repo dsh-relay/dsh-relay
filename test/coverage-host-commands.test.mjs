@@ -139,9 +139,12 @@ await t('/relay explains the views, tools and commands of this Host', async () =
 
 await t('/relay-doctor reports the connection, repos and token sources', async () => {
   const prevGh = process.env.GITHUB_TOKEN, prevGitee = process.env.GITEE_TOKEN
+  const prevDshHome = process.env.DSH_HOME
   delete process.env.GITHUB_TOKEN
   delete process.env.GITEE_TOKEN
+  process.env.DSH_HOME = path.join(home, '.dsh')
   try {
+    fs.rmSync(path.join(home, '.dsh', '.credentials.yaml'), { force: true })
     const r1 = await cmd('relay-doctor').handler({})
     assert.equal(r1.kind, 'success')
     assert.match(r1.text, /connection: OK — @tester/)
@@ -163,6 +166,7 @@ await t('/relay-doctor reports the connection, repos and token sources', async (
   } finally {
     if (prevGh === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = prevGh
     if (prevGitee === undefined) delete process.env.GITEE_TOKEN; else process.env.GITEE_TOKEN = prevGitee
+    if (prevDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prevDshHome
   }
 })
 
