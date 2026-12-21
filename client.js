@@ -817,6 +817,7 @@ window.__ModuleLoader__.load({
       [/^全部 · (\d+)$/, 'All · $1'],
       [/^(\d+) 个未读$/, '$1 unread'],
       [/^(\d+) 个频道有新消息$/, '$1 channels with new messages'],
+      [/^(\d+) 条新消息$/, '$1 new messages'],
       [/^公会成员 · (\d+)$/, 'Guild members · $1'],
       [/^公会成员 · (.+)$/, 'Guild members · $1'],
       [/^已邀请 (.+) 加入 (.+)（GitHub 公会邀请）$/, 'Invited $1 to $2 (GitHub guild invitation)'],
@@ -3073,7 +3074,9 @@ a.rl-btn-mini { text-decoration: none; }
 .rl-md-image { display: block; max-width: 100%; max-height: 420px; width: auto; height: auto; border-radius: var(--rl-r-row); border: 1px solid var(--rl-rule); background: var(--rl-surface); }
 .rl-file-input { display: none; }
 .rl-composer .rl-tool[disabled] { opacity: 0.45; cursor: default; }
-.rl-new-below { position: relative; align-self: center; margin: 0 auto 6px; padding: 4px 10px; border: 1px solid var(--rl-rule); border-radius: var(--rl-pill); background: var(--rl-surface); color: var(--rl-accent-ink); font-size: var(--rl-fs-11-5); font-weight: 600; cursor: pointer; box-shadow: var(--rl-shadow); }
+.rl-new-below { position: relative; align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 0 auto 6px; padding: 4px 12px 4px 10px; border: 1px solid var(--rl-rule); border-radius: var(--rl-pill); background: var(--rl-surface); color: var(--rl-accent-ink); font-size: var(--rl-fs-11-5); font-weight: 600; cursor: pointer; box-shadow: var(--rl-shadow); }
+.rl-new-below-icon { display: inline-flex; flex-direction: column; align-items: center; line-height: 0; }
+.rl-new-below-icon > :last-child { margin-top: -7px; }
 .rl-chat-repo-strip { padding: 6px var(--rl-gutter); border-bottom: 1px solid var(--rl-rule); background: var(--rl-surface); }
 .rl-chat-repo-strip .rl-repo-strip > .rl-col { flex-direction: row; align-items: center; gap: 8px; overflow: hidden; }
 .rl-chat-repo-strip .rl-repo-name, .rl-chat-repo-strip .rl-repo-src { flex: 0 1 auto; min-width: 0; }
@@ -3414,7 +3417,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [loadingEarlier, setLoadingEarlier] = useState(false)
       const [earlierError, setEarlierError] = useState('')
       const [prFilesShown, setPrFilesShown] = useState({ key: '', count: PR_FILE_PAGE })
-      const [newBelow, setNewBelow] = useState(false)
+      const [newBelow, setNewBelow] = useState(0)  // count of messages that arrived while scrolled up (0 = hidden)
       const [mentionIndex, setMentionIndex] = useState(0)
       const [docSelection, setDocSelection] = useState(null)
       const [docHistoryOpen, setDocHistoryOpen] = useState(false)
@@ -3561,7 +3564,7 @@ a.rl-btn-mini { text-decoration: none; }
         if (typeof el.scrollTo === 'function') el.scrollTo(0, el.scrollHeight)
         else el.scrollTop = el.scrollHeight
         nearBottomRef.current = true
-        setNewBelow(false)
+        setNewBelow(0)
       }
       useEffect(() => {
         const el = scrollRef.current
@@ -3577,7 +3580,7 @@ a.rl-btn-mini { text-decoration: none; }
         }
         if (messageCount > prevCount) {
           if (nearBottomRef.current || forceBottomRef.current) scrollToBottom()
-          else setNewBelow(true)
+          else setNewBelow((n) => n + (messageCount - prevCount))
         }
         forceBottomRef.current = false
       }, [messageCount, detail ? detail.number : null, repo])
@@ -3586,7 +3589,7 @@ a.rl-btn-mini { text-decoration: none; }
         if (!el) return
         const gap = (el.scrollHeight || 0) - (el.scrollTop || 0) - (el.clientHeight || 0)
         nearBottomRef.current = gap < 80
-        if (nearBottomRef.current && newBelow) setNewBelow(false)
+        if (nearBottomRef.current && newBelow) setNewBelow(0)
       }
       // Revealing older history inserts content above the viewport. Put the
       // scroll position back on the message the reader was looking at.
@@ -4379,7 +4382,10 @@ a.rl-btn-mini { text-decoration: none; }
             ]
           }),
         ),
-        newBelow ? h('button', { type: 'button', className: 'rl-new-below', onClick: scrollToBottom }, '有新消息') : null,
+        newBelow ? h('button', { type: 'button', className: 'rl-new-below', onClick: scrollToBottom },
+          h('span', { className: 'rl-new-below-icon', 'aria-hidden': 'true' }, h(ChevronIcon, { size: 10 }), h(ChevronIcon, { size: 10 })),
+          newBelow + ' 条新消息',
+        ) : null,
         h('div', {
           className: 'rl-composer',
           onDragOver: (e) => { const dt = e && e.dataTransfer; if (dt && dt.types && Array.from(dt.types).includes('Files')) { if (typeof e.preventDefault === 'function') e.preventDefault() } },
