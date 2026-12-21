@@ -2219,6 +2219,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-org-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-space-channels { display: flex; flex-direction: column; }
 .rl-space-channels .rl-item { padding-left: 34px; }
+.rl-project-children .rl-channel-section .rl-item { padding-left: 22px; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 10px 8px; padding: 8px 10px; border-radius: 10px; background: var(--rl-surface-2); display: flex; flex-direction: column; gap: 6px; }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
@@ -6998,7 +6999,7 @@ a.rl-btn-mini { text-decoration: none; }
         const pulls = th.visible.filter((t) => t.isPull)
         const keyFor = (num) => r + '#' + num
         return [
-          h('section', { key: 'channels', className: 'rl-section' },
+          h('section', { key: 'channels', className: 'rl-section rl-channel-section' },
             h('div', { className: 'rl-section-head' },
               h('h3', { className: 'rl-section-title' }, '频道' + (ch.visible.length ? ' · ' + ch.visible.length : '')),
               h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建频道', title: '新建频道', 'aria-expanded': active && newChannelOpen, onClick: () => composeInProject(r, 'channels') }, h(PlusIcon)),
@@ -7011,7 +7012,7 @@ a.rl-btn-mini { text-decoration: none; }
               onNew: () => composeInProject(r, 'channels'),
             }),
           ),
-          h('section', { key: 'issues', className: 'rl-section' },
+          h('section', { key: 'issues', className: 'rl-section rl-issue-section' },
             h('div', { className: 'rl-section-head' },
               h('h3', { className: 'rl-section-title' }, 'Issue' + (issues.length ? ' · ' + issues.length : '')),
               h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建 Issue', title: '新建 Issue', 'aria-expanded': active && newOpen, onClick: () => composeInProject(r, 'threads') }, h(PlusIcon)),
@@ -7023,7 +7024,7 @@ a.rl-btn-mini { text-decoration: none; }
               emptyText: '这个仓库还没有 issue。',
             }),
           ),
-          h('section', { key: 'pulls', className: 'rl-section' },
+          h('section', { key: 'pulls', className: 'rl-section rl-pr-section' },
             h('div', { className: 'rl-section-head' },
               h('h3', { className: 'rl-section-title' }, 'Pull Requests' + (pulls.length ? ' · ' + pulls.length : '')),
             ),
