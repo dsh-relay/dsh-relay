@@ -1376,7 +1376,7 @@ window.__ModuleLoader__.load({
 
     // Identical GETs fired in one render (e.g. /repo six times) share one request.
     const apiGetInflight = new Map()
-    const API_GET_DEDUPE = /^\/(?:repo\?|members\?|conventions\?|invitations$|me$|setup\/status$)/
+    const API_GET_DEDUPE = /^\/(?:repo\?|invitations$|me$|setup\/status$)/
     async function api(path, { method = 'GET', body } = {}) {
       if (method === 'GET') {
         const dedupe = API_GET_DEDUPE.test(path)
@@ -5077,11 +5077,7 @@ a.rl-btn-mini { text-decoration: none; }
           h('span', { className: 'rl-project-doc-head' },
             h('span', { className: 'rl-project-doc-title' }, title),
             channel.unread && !active ? h('span', { className: 'rl-project-doc-unread', title: '有未读', 'aria-label': '有未读' }) : null,
-            Number.isFinite(revision) && revision > 0
-              ? h('span', { className: 'rl-project-doc-revision', 'aria-label': tr('第 {revision} 版', { revision }) }, 'v' + revision)
-              : null,
           ),
-          h('span', { className: 'rl-project-doc-summary' }, summary ? raw(summary) : '还没有内容'),
         ),
       )
     }

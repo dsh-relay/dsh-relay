@@ -355,6 +355,143 @@ await t('list errors surface in their sections: channels boom, threads bang; cor
   assert(/bang/.test(f), 'the thread list error surfaces')
 })
 
+await t('project document: an existing project gets its document channel once and the sidebar shows it as a document', async () => {
+  let ensured = 0
+  let projectChannels = []
+  const doc = chan(50, '项目文档', 50, { labels: ['channel', 'relay-document'], body: '', isDocument: true })
+  routes['/channels?repo=proj%2Fapp'] = () => ({ channels: projectChannels })
+  routes['/project/document/ensure'] = () => {
+    ensured++
+    projectChannels = [doc]
+    return {
+      repo: 'proj/app',
+      number: 50,
+      issue: doc,
+      document: { kind: 'project-document', revision: 1, body: '', hash: 'a'.repeat(64), topic: '' },
+    }
+  }
+  let tree = await mount(mod.ChatPanel, base)
+  tree = await settle(base, 5)
+  assert.equal(ensured, 1, 'opening a project without a document requests one dedicated channel')
+  assert.equal(countFetch('/project/document/ensure'), 1, 'rerenders do not spam project creation')
+  const row = findAll(tree, (n) => n.type === 'button' && /rl-project-doc/.test(String(n.props?.className || '')))[0]
+  assert(row, 'the ensured document appears as the project cover row')
+  assert(!/rl-item/.test(String(row.props.className)), 'the document is not mixed into the ordinary channel list')
+  const labels = deepText(row)
+  assert(labels.includes('项目文档'), 'cover shows the title only (no revision, no summary subtitle): ' + labels.join('|'))
+  assert(!labels.includes('v1') && !labels.includes('还没有内容'), 'the quiet cover row drops the version chip and the topic subtitle')
+  assert(!labels.includes('文档'), 'no redundant Document badge or second document label')
+  const f = flat(tree)
+  assert(f.indexOf('rl-project-doc') < f.indexOf('rl-channel-section'), 'the document sits above Channels')
+  clickText(tree, /折叠频道/)
+  tree = await settle(base, 2)
+  assert(findAll(tree, (n) => n.type === 'button' && /rl-project-doc/.test(String(n.props?.className || ''))).length === 1, 'collapsing Channels leaves the project document visible')
+})
+
+await t('welcome card: project-document onboarding appears once even when the old welcome was dismissed', async () => {
+  storage['dsh-relay/welcome-seen'] = '1'
+  let tree = await mount(mod.ChatPanel, base)
+  let card = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-welcome-card'))[0]
+  assert(card && card.props.hidden === false, 'the redesigned welcome is visible to existing users')
+  const copy = deepText(card).join('')
+  assert(copy.includes('打开左侧的项目文档') && copy.includes('选中一段文字就能带入 Agent'), 'the welcome points at the project document and Agent flow')
+  clickText(tree, /^知道了$/)
+  tree = await settle(base)
+  card = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-welcome-card'))[0]
+  assert.equal(storage['dsh-relay/welcome-seen-v2'], '1', 'dismissal is stored under the new onboarding key')
+  assert(card && card.props.hidden === true, 'the welcome closes after dismissal')
+  tree = await mount(mod.ChatPanel, base)
+  card = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-welcome-card'))[0]
+  assert(card && card.props.hidden === true, 'the dismissed welcome stays closed on the next mount')
+})
+
+await t('project document: ChatPanel starts one-click drafting through the document-draft controller and shows the writeback', async () => {
+  const doc = chan(50, '项目文档', 50, {
+    labels: ['channel', 'relay-document'], body: '', isDocument: true,
+    topic: '', documentRevision: 1,
+  })
+  const hash = 'a'.repeat(64)
+  routes['/channels?repo=proj%2Fapp'] = { channels: [doc] }
+  routes['/thread?repo=proj%2Fapp&number=50'] = {
+    repo: 'proj/app', number: 50, thread: { ...doc, body: '' }, comments: [],
+    channelDocument: { kind: 'project-document', revision: 1, body: '', hash, history: [] },
+  }
+  let notifyDraft
+  const drafts = {
+    started: [], opened: [],
+    async start(input) {
+      this.started.push(input)
+      const job = { id: 'job-1', sessionId: 'sess-draft', status: 'running', ...input }
+      notifyDraft?.(job)
+      return job
+    },
+    subscribe(_repo, _number, fn) {
+      notifyDraft = fn
+      fn(null)
+      return () => { if (notifyDraft === fn) notifyDraft = null }
+    },
+    openConversation(sessionId) { this.opened.push(sessionId) },
+  }
+  let tree = await mount(mod.ChatPanel, { ...base, documentDrafts: drafts })
+  const action = findButton(tree, /让 Agent 起草首版/)
+  assert(action && action.props.disabled !== true, 'the empty document exposes an enabled Agent action')
+  await action.props.onClick({ preventDefault() {} })
+  tree = await settle({ ...base, documentDrafts: drafts })
+  assert.equal(drafts.started.length, 1, 'the click starts exactly one drafting job')
+  assert.deepEqual(drafts.started[0], {
+    ownerSessionId: 'sess-1', repo: 'proj/app', number: 50, revision: 1, hash,
+  }, 'the controller receives the visible document base and the owning Session')
+  assert(deepText(expand(tree)).join('').includes('Agent 正在起草'), 'the pending job disables the empty-state action')
+  assert(!posted('/comment') && !posted('/wake'), 'drafting does not publish a comment or wake the Agent directly')
+
+  routes['/thread?repo=proj%2Fapp&number=50'] = {
+    repo: 'proj/app', number: 50, thread: { ...doc, body: '# 新写出的项目说明' }, comments: [],
+    channelDocument: {
+      kind: 'project-document', revision: 2, body: '# 新写出的项目说明', hash: 'b'.repeat(64),
+      updatedKind: 'agent', history: [{ revision: 2, kind: 'agent', summary: '起草项目文档首版' }],
+    },
+  }
+  notifyDraft({ id: 'job-1', sessionId: 'sess-draft', status: 'done', revision: 2, repo: 'proj/app', number: 50 })
+  tree = await settle({ ...base, documentDrafts: drafts }, 5)
+  assert(deepText(expand(tree)).join('').includes('新写出的项目说明'), 'the returned document is shown without a reload')
+  const viewConversation = findButton(tree, /查看对话/)
+  assert(viewConversation, 'the completed draft links back to its conversation')
+  viewConversation.props.onClick({ preventDefault() {} })
+  assert.deepEqual(drafts.opened, ['sess-draft'], '查看对话 opens the drafting Session')
+})
+
+await t('project document: English UI localizes the cover and header while the page body stays below Channels', async () => {
+  const previous = mod.activeLang()
+  const doc = chan(50, '项目文档', 50, {
+    labels: ['channel', 'relay-document'], body: '# 项目说明', isDocument: true,
+    topic: 'Relay workspace', documentRevision: 3,
+  })
+  routes['/channels?repo=proj%2Fapp'] = { channels: [doc] }
+  routes['/thread?repo=proj%2Fapp&number=50'] = {
+    repo: 'proj/app', number: 50, thread: { ...doc, body: '# Relay workspace' }, comments: [],
+    channelDocument: { kind: 'project-document', revision: 3, body: '# Relay workspace', hash: 'a'.repeat(64), history: [] },
+  }
+  mod.setLangPref('en')
+  try {
+    const tree = await mount(mod.ChatPanel, base)
+    const cover = findAll(tree, (n) => n.type === 'button' && /rl-project-doc/.test(String(n.props?.className || '')))[0]
+    assert(cover, 'document cover renders in English')
+    const labels = deepText(cover)
+    assert(labels.includes('Project document'), 'cover title follows the active locale: ' + labels.join('|'))
+    assert(!labels.includes('Relay workspace') && !labels.includes('v3'), 'cover is just the localized title — no summary subtitle, no revision chip')
+    assert(!labels.includes('项目文档'), 'canonical stored Chinese title does not leak into English UI')
+    const header = findAll(tree, (n) => n.props?.className === 'rl-channel-tag' && deepText(n).includes('Project document'))[0]
+    assert(header, 'document page header uses the same localized pastel channel pill')
+    assert(!findAll(tree, (n) => /rl-doc-page-title/.test(String(n.props?.className || ''))).length, 'document header is no longer a separate masthead')
+    const composer = findAll(tree, (n) => n.type === 'textarea' && n.props?.['aria-label'] === 'Write a comment')[0]
+    assert.equal(composer?.props?.placeholder, 'Post in Project document…', 'composer placeholder uses the localized document label')
+    const subscribe = findAll(tree, (n) => /rl-sub/.test(String(n.props?.className || '')))[0]
+    assert.equal(subscribe?.props?.['aria-label'], 'Unsubscribe Project document', 'subscription label uses the localized document label')
+  } finally {
+    mod.setLangPref(previous)
+  }
+})
+
 // ---- ChatPanel: the Space area ------------------------------------------------
 await t('multi-org Space: both org groups render, folding the Space shows a numeric unread badge, folding an org hides only its channels', async () => {
   let tree = await mount(mod.ChatPanel, base)
@@ -715,13 +852,15 @@ await t('编辑频道: the ⋯ menu opens the edit form pre-filled, 保存 posts
   tree = await settle(base, 2)
   assert(/rl-form-title/.test(flat(tree)) && /编辑频道/.test(flat(tree)), 'the edit form opens')
   const name = findAll(tree, (n) => n.type === 'input' && n.props?.['aria-label'] === '频道名')[0]
+  const topic = findAll(tree, (n) => n.type === 'textarea' && n.props?.['aria-label'] === '话题')[0]
   assert.equal(name.props.value, '大厅', 'the name is pre-filled from the channel')
-  assert.equal(findAll(tree, (n) => n.type === 'textarea').length, 0, 'the document is not a second plain text field on this form')
+  assert.equal(topic.props.value, '大厅话题', 'the ordinary channel topic is pre-filled')
   name.props.onChange({ target: { value: '大厅2' } })
+  topic.props.onChange({ target: { value: '新的讨论范围' } })
   clickText(tree, /^保存$/)
   tree = await settle(base, 4)
   const post = posted('/channel/update')
-  assert(post && post.body.repo === 'acme/chat' && post.body.number === 11 && post.body.title === '大厅2' && !('topic' in post.body), '保存 posts repo/number/title only: ' + JSON.stringify(post && post.body))
+  assert(post && post.body.repo === 'acme/chat' && post.body.number === 11 && post.body.title === '大厅2' && post.body.topic === '新的讨论范围', '保存 posts repo/number/title/topic: ' + JSON.stringify(post && post.body))
   assert(!/rl-form-title/.test(flat(tree)), 'the form closed after saving')
   assert(rowByText(tree, '大厅2'), 'the renamed channel appears in the sidebar')
   assert(/大厅2/.test(flat(tree)), 'the open thread shows the new name')
