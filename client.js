@@ -2948,10 +2948,10 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
-    function ThreadList({ threads, selected, onSelect, loading, error }) {
+    function ThreadList({ threads, selected, onSelect, loading, error, emptyText = '这个仓库还没有 issue 或 PR。', showPullBadge = true }) {
       if (loading) return h(SkeletonList)
       if (error) return h('div', { className: 'rl-empty rl-error' }, error)
-      if (!threads.length) return h('div', { className: 'rl-empty' }, '这个仓库还没有 issue 或 PR。')
+      if (!threads.length) return h('div', { className: 'rl-empty' }, emptyText)
       const isSelectedRow = (t) => selected === t.number
       return h('div', { className: 'rl-list' },
         threads.map((t) => h('button', {
@@ -2968,7 +2968,7 @@ a.rl-btn-mini { text-decoration: none; }
           // issues); a PR tag and a closed tag are the exceptions worth a mark.
           h('div', { className: 'rl-item-title' },
             h('span', { className: 'rl-grow rl-item-title-text' }, raw(t.title)),
-            t.isPull ? h('span', { className: 'rl-badge' }, 'PR') : null,
+            showPullBadge && t.isPull ? h('span', { className: 'rl-badge' }, 'PR') : null,
             t.state && t.state !== 'open' ? h('span', { className: 'rl-badge' }, t.state) : null,
             t.updatedAt ? h('span', { className: 'rl-item-time', title: when(t.updatedAt) }, relativeWhen(t.updatedAt)) : null,
           ),
@@ -6994,6 +6994,8 @@ a.rl-btn-mini { text-decoration: none; }
         const active = r === repo
         const ch = projectChannelView(r)
         const th = projectThreadView(r)
+        const issues = th.visible.filter((t) => !t.isPull)
+        const pulls = th.visible.filter((t) => t.isPull)
         const keyFor = (num) => r + '#' + num
         return [
           h('section', { key: 'channels', className: 'rl-section' },
@@ -7011,13 +7013,26 @@ a.rl-btn-mini { text-decoration: none; }
           ),
           h('section', { key: 'issues', className: 'rl-section' },
             h('div', { className: 'rl-section-head' },
-              h('h3', { className: 'rl-section-title' }, 'Issue / PR' + (th.visible.length ? ' · ' + th.visible.length : '')),
+              h('h3', { className: 'rl-section-title' }, 'Issue' + (issues.length ? ' · ' + issues.length : '')),
               h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建 Issue', title: '新建 Issue', 'aria-expanded': active && newOpen, onClick: () => composeInProject(r, 'threads') }, h(PlusIcon)),
             ),
             h(ThreadList, {
-              threads: th.visible, selected: active && mode === 'threads' ? selected : null,
+              threads: issues, selected: active && mode === 'threads' ? selected : null,
               onSelect: (num) => { track('thread.open'); openProjectThread(r, num, 'threads') },
               loading: active && threadsLoading, error: active ? threadsError : '',
+              emptyText: '这个仓库还没有 issue。',
+            }),
+          ),
+          h('section', { key: 'pulls', className: 'rl-section' },
+            h('div', { className: 'rl-section-head' },
+              h('h3', { className: 'rl-section-title' }, 'Pull Requests' + (pulls.length ? ' · ' + pulls.length : '')),
+            ),
+            h(ThreadList, {
+              threads: pulls, selected: active && mode === 'threads' ? selected : null,
+              onSelect: (num) => { track('thread.open'); openProjectThread(r, num, 'threads') },
+              loading: active && threadsLoading, error: active ? threadsError : '',
+              emptyText: '这个仓库还没有 pull request。',
+              showPullBadge: false,
             }),
           ),
         ]
