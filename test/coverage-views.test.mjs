@@ -163,8 +163,11 @@ function renderNode(node, path) {
   if (node == null || typeof node !== 'object') return node
   if (Array.isArray(node)) return node.map((c, i) => renderNode(c, path + '.' + i + keyOf(c)))
   if (typeof node.type === 'function') {
-    const inst = instances.get(path) || { hooks: [] }
-    instances.set(path, inst)
+    // Hook tables belong to a component identity at this position: a different
+    // component rendered at the same tree path must not inherit its slots.
+    const key = path + '|' + (node.type.name || 'anon')
+    const inst = instances.get(key) || { hooks: [] }
+    instances.set(key, inst)
     const prev = rt
     rt = { hooks: inst.hooks, cursor: 0 }
     let out
