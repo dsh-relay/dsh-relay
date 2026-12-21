@@ -1,0 +1,108 @@
+# dsh-relay · Codex 插件市场
+
+[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`。
+
+![接力 Relay 的频道和线程](./docs/screenshots/channels.png)
+
+## 在 Codex 里安装
+
+桌面端：
+
+1. 打开 **Plugins**（插件）页面。
+2. 点 **Add marketplace**（添加市场），填 `dsh-relay/codex-plugins`。
+3. 选市场 `dsh-relay`，安装「接力 Relay」。
+4. 新开一个会话，运行 **Setup**（首次设置），或说“检查接力连接”。
+
+命令行：
+
+```sh
+codex plugin marketplace add dsh-relay/codex-plugins
+codex plugin add relay@dsh-relay
+```
+
+从本机目录测试时，把上面的 `dsh-relay/codex-plugins` 换成本地仓库路径：
+
+```sh
+codex plugin marketplace add /path/to/codex-plugins
+codex plugin add relay@dsh-relay
+```
+
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.3`。要新开会话，工具、技能和面板才会加载。
+
+不要加 `--sparse .agents/plugins`：插件源码在 `plugins/relay/`，只检出 `.agents/plugins` 会让安装找不到插件目录；整个仓库不到 2 MB。
+
+## 运行要求
+
+- Codex 桌面端或 CLI（0.178.0 已验证）
+- Node.js 20+
+- GitHub CLI 已登录（`gh auth login`），或 GitHub / Gitee 令牌
+
+不需要 `npm install` 或构建。插件只在本机启动 MCP 服务，没有维护者服务器和遥测。
+
+## 首次设置
+
+安装后，`relay-setup` 技能会调用 `relay_setup action=status`，看账号、凭据来源和已配置仓库；没有 `repos` 时问你要接入哪些仓库，写入配置后打开 `relay_panel`。
+
+也可以手动配置：
+
+```json
+{
+  "action": "configure",
+  "config": {
+    "provider": "github",
+    "repos": ["dsh-relay/dsh-chat", "dsh-relay/dsh-relay", "dsh-relay/community"],
+    "chatRepo": "dsh-relay/dsh-chat",
+    "channelLabel": "channel"
+  }
+}
+```
+
+默认数据目录是 `~/.codex/relay/`。更长的配置和工具说明见 [`plugins/relay/README.md`](./plugins/relay/README.md)。
+
+## 面板
+
+`relay_panel` 在当前会话的 side panel 打开面板，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「跟进」和频道树，右侧是线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
+
+![跟进和审批预览](./docs/screenshots/followups.png)
+
+![暗色主题下的频道线程](./docs/screenshots/dark.png)
+
+![窄栏下的收件箱](./docs/screenshots/narrow.png)
+
+## 仓库结构
+
+```text
+.agents/plugins/marketplace.json   市场目录
+plugins/relay/                     插件本体
+  plugin.json / mcp.json           Agent Plugins 1.0.0 便携清单
+  .codex-plugin/plugin.json        旧版 Codex 兼容清单
+  .mcp.json                        旧版 Codex 兼容 MCP 配置
+  skills/                          relay 主技能 + relay-setup 首次设置
+  assets/                          icon.svg + logo.png
+  mcp/                             MCP server 与 vendored ext-apps
+  src/ lib/ test/
+docs/screenshots/                  面板截图
+scripts/validate.mjs               市场包检查脚本
+SUBMISSION.md                      公开目录提交清单和测试用例
+PRIVACY.md / TERMS.md              隐私说明和使用条款
+```
+
+## 检查
+
+```sh
+node scripts/validate.mjs
+node --test plugins/relay/test/*.test.mjs
+```
+
+## 更新插件
+
+1. 修改 `plugins/relay/`，并同步版本号：`plugin.json`、`.codex-plugin/plugin.json`、`package.json`、`mcp/server.mjs`、`src/widget.mjs`。
+2. 提交并推送。
+3. 用户运行 `codex plugin marketplace upgrade dsh-relay`，再运行 `codex plugin add relay@dsh-relay` 更新已装缓存。
+4. 需要上传门户时，重新打 `dist/relay-<version>.zip`。
+
+## 发布
+
+这个仓库已公开在 [`dsh-relay/codex-plugins`](https://github.com/dsh-relay/codex-plugins)，上面的安装命令可直接使用。
+
+ChatGPT 和 Codex 共用的公共插件目录（[提交门户](https://platform.openai.com/plugins)）还需要 OpenAI 的审核；带本地 stdio MCP 服务器的插件目前只接受获 OpenAI 批准的合作方，需要先让 OpenAI 代表把组织加入 allowlist。具体字段、测试用例和步骤写在 [`SUBMISSION.md`](./SUBMISSION.md)。
