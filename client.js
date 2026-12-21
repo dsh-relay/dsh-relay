@@ -7165,11 +7165,13 @@ a.rl-btn-mini { text-decoration: none; }
         strip.tone === 'deviated' ? h('div', { className: 'rl-chat-repo-strip' }, h(RepoStatusStrip, { ...strip, repo, onBack: backToProject })) : null,
         (function () {
           const err = [status.error, channelsError, threadsError].filter(Boolean).join(' ')
-          if (!/gitee/i.test(err) || !/(not connected|未连接|missing token)/i.test(err)) return null
+          if (!/(not connected|未连接|missing token)/i.test(err)) return null
+          const provider = /gitee/i.test(err) ? 'Gitee' : /github/i.test(err) ? 'GitHub' : ''
+          if (!provider) return null
           return h('div', { className: 'rl-chat-hint' },
-            '还没有登录 Gitee。',
+            '还没有登录 ' + provider + '。',
             props && typeof props.openSettings === 'function'
-              ? h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', onClick: props.openSettings }, '去设置里连接 Gitee')
+              ? h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', onClick: props.openSettings }, '去设置里连接 ' + provider)
               : null)
         })(),
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
