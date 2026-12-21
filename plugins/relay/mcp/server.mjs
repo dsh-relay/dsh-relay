@@ -1,11 +1,20 @@
 #!/usr/bin/env node
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import { RelayRuntime } from '../src/runtime.js'
 import { PANEL_MIME, PANEL_URI, panelResource } from '../src/widget.mjs'
 
 const SERVER_NAME = 'relay'
-const SERVER_VERSION = '0.1.5'
+const SERVER_VERSION = '0.1.6'
+const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const RELAY_ICONS = [{
+  src: `data:image/svg+xml;base64,${readFileSync(join(PLUGIN_ROOT, 'assets', 'icon.svg')).toString('base64')}`,
+  mimeType: 'image/svg+xml',
+  sizes: ['any'],
+}]
 const runtime = new RelayRuntime()
 
 const repoProperty = {
@@ -16,7 +25,9 @@ const repoProperty = {
 const TOOLS = [
   {
     name: 'relay_panel',
+    title: '接力 Relay',
     description: 'Open the Relay dashboard inside Codex: channels with standing documents and live threads, inbox, personal follow-ups and shared tasks. The panel uses the same Relay tools for its buttons and forms.',
+    icons: RELAY_ICONS,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true, idempotentHint: true },
     inputSchema: {
       type: 'object',
@@ -27,6 +38,8 @@ const TOOLS = [
     },
     _meta: {
       ui: { resourceUri: PANEL_URI, visibility: ['model', 'app'] },
+      'openai/ui': { entrypoints: [{ type: 'thread' }] },
+      'openai/iconStyle': 'color',
       'openai/outputTemplate': PANEL_URI,
       'openai/widgetAccessible': true,
       'openai/toolInvocation/invoking': '打开接力…',
@@ -401,7 +414,7 @@ async function handleRequest(request) {
     sendResult(id, {
       protocolVersion: params.protocolVersion || '2024-11-05',
       capabilities: { tools: {}, resources: {} },
-      serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
+      serverInfo: { name: SERVER_NAME, title: '接力 Relay', version: SERVER_VERSION, icons: RELAY_ICONS },
     })
     return
   }

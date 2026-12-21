@@ -318,6 +318,8 @@ async function inspectMcp(pluginDir, version) {
   try {
     const initialized = await request('initialize', { protocolVersion: '2025-03-26' })
     check(initialized?.serverInfo?.name === 'relay', 'MCP serverInfo.name must be relay')
+    check(initialized?.serverInfo?.title === '接力 Relay', 'MCP serverInfo.title must be 接力 Relay')
+    check(initialized?.serverInfo?.icons?.[0]?.src?.startsWith('data:image/svg+xml'), 'MCP serverInfo must include the Relay SVG icon')
     check(initialized?.serverInfo?.version === version, 'MCP serverInfo.version must match plugin.json')
 
     const listed = await request('tools/list')
@@ -332,7 +334,13 @@ async function inspectMcp(pluginDir, version) {
       }
     }
     const byName = new Map(tools.map((tool) => [tool.name, tool]))
-    check(byName.get('relay_panel')?._meta?.ui?.resourceUri === 'ui://relay/panel.html', 'relay_panel must link ui://relay/panel.html')
+    const panel = byName.get('relay_panel')
+    check(panel?._meta?.ui?.resourceUri === 'ui://relay/panel.html', 'relay_panel must link ui://relay/panel.html')
+    check(panel?.title === '接力 Relay', 'relay_panel title must be 接力 Relay')
+    check(panel?.icons?.[0]?.src?.startsWith('data:image/svg+xml'), 'relay_panel must include the Relay SVG icon')
+    const panelEntrypoints = panel?._meta?.['openai/ui']?.entrypoints
+    check(Array.isArray(panelEntrypoints) && panelEntrypoints.length === 1 && panelEntrypoints[0]?.type === 'thread', 'relay_panel must register one thread side-panel entrypoint')
+    check(panel?._meta?.['openai/iconStyle'] === 'color', 'relay_panel must request a color icon')
     check(byName.get('relay_list')?.annotations?.readOnlyHint === true, 'relay_list must be readOnlyHint: true')
     check(byName.get('relay_reply')?.annotations?.readOnlyHint === false, 'relay_reply must be readOnlyHint: false')
     check(byName.get('relay_pull')?.annotations?.destructiveHint === true, 'relay_pull must be destructiveHint: true')

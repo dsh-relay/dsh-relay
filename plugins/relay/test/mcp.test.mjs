@@ -40,10 +40,16 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
 
   const initialized = await request('initialize', { protocolVersion: '2025-03-26' })
   assert.equal(initialized.result.serverInfo.name, 'relay')
+  assert.equal(initialized.result.serverInfo.title, '接力 Relay')
+  assert.match(initialized.result.serverInfo.icons?.[0]?.src, /^data:image\/svg\+xml;base64,/)
   const listed = await request('tools/list', {})
   assert.equal(listed.result.tools.length, 19)
   assert.equal(listed.result.tools[0].name, 'relay_panel')
+  assert.equal(listed.result.tools[0].title, '接力 Relay')
+  assert.match(listed.result.tools[0].icons?.[0]?.src, /^data:image\/svg\+xml;base64,/)
   assert.equal(listed.result.tools[0]._meta.ui.resourceUri, 'ui://relay/panel.html')
+  assert.deepEqual(listed.result.tools[0]._meta['openai/ui'].entrypoints, [{ type: 'thread' }])
+  assert.equal(listed.result.tools[0]._meta['openai/iconStyle'], 'color')
   assert.ok(listed.result.tools.some((tool) => tool.name === 'relay_request'))
   assert.ok(listed.result.tools.some((tool) => tool.name === 'relay_inbox'))
   for (const tool of listed.result.tools) {

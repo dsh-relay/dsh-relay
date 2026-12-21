@@ -27,7 +27,9 @@ codex plugin marketplace add /path/to/codex-plugins
 codex plugin add relay@dsh-relay
 ```
 
-装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.5`。要新开会话，工具、技能和面板才会加载。
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.6`。要新开会话，工具、技能和面板才会加载。
+
+打开面板：点 Codex 对话区域右上角的 **Toggle side panel**（两个小圆圈和两条短横线），再点右侧面板顶部的 **+**，选「接力 Relay」。也可以在任意新会话说“打开接力面板”。「收件箱」和「跟进」在 Relay 面板内部的左上角，不在 Codex 左侧栏；左侧 **Plugins** 只是安装管理页。
 
 不要加 `--sparse .agents/plugins`：插件源码在 `plugins/relay/`，只检出 `.agents/plugins` 会让安装找不到插件目录；整个仓库不到 2 MB。
 
@@ -61,7 +63,7 @@ codex plugin add relay@dsh-relay
 
 ## 面板
 
-`relay_panel` 在当前会话的 side panel 打开面板，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「收件箱」「跟进」和频道树，右侧是频道文档、线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
+右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。面板在当前会话的 side panel 打开，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「收件箱」「跟进」和频道树，右侧是频道文档、线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
 
 ![跟进和审批预览](./docs/screenshots/followups.png)
 
@@ -74,6 +76,11 @@ codex plugin add relay@dsh-relay
 ![窄栏下的收件箱](./docs/screenshots/narrow.png)
 
 ![窄栏下的频道文档修改](./docs/screenshots/narrow-channel.png)
+
+## 0.1.6 更新
+
+- `relay_panel` 注册为右侧面板的 `thread` 入口，带「接力 Relay」标题和彩色图标；打开右侧面板后，点顶部 `+` 就能看到它，不用先让模型调用工具。
+- 「收件箱」和「跟进」仍在面板内部左上角；文档补上从 `Toggle side panel` → `+` →「接力 Relay」进入的路径。
 
 ## 0.1.5 更新
 

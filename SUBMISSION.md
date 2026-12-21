@@ -23,17 +23,18 @@
 | 技能 | 已就绪 | `skills/relay/`、`skills/relay-setup/` |
 | 首次设置技能 | 已就绪 | `onboardingSkill: ./skills/relay-setup/SKILL.md` |
 | 列表图标 | 已就绪 | `assets/logo.png` 512×512 RGBA；`assets/icon.svg` 64×64 |
+| 侧栏入口 | 已就绪 | `relay_panel` 注册 `thread` entrypoint、标题「接力 Relay」、彩色 SVG 图标 |
 | 工具注解 | 已就绪 | 19 个工具全部带 `readOnlyHint` / `destructiveHint` / `openWorldHint` |
 | 生命周期钩子 | 无 | 没有 `hooks/`，没有 `.app.json` |
 | 凭据 | 无 | 包内没有 token、账号或测试凭据 |
-| 上传 ZIP | 生成后放 `dist/relay-0.1.5.zip` | 已加入 `.gitignore` |
+| 上传 ZIP | 生成后放 `dist/relay-0.1.6.zip` | 已加入 `.gitignore` |
 
 ## 列表字段
 
 | 字段 | 当前值 | 公开提交限制 |
 | --- | --- | --- |
 | `name` | `relay` | ≤64，字母数字和 `-` |
-| `version` | `0.1.5` | 语义化版本 |
+| `version` | `0.1.6` | 语义化版本 |
 | `interface.displayName` | `接力 Relay`（8） | ≤30，单行 |
 | `interface.shortDescription` | `把 Issue 和 PR 变成协作频道`（19） | ≤30，单行 |
 | `interface.longDescription` | 见 `plugin.json` | ≤4000 |
@@ -87,7 +88,7 @@
 | # | 场景 | 用户提示 | 预期工具 | 预期结果 |
 | --- | --- | --- | --- | --- |
 | 1 | 连接检查与凭据脱敏 | 检查接力连接，列出当前账号和已配置仓库。 | `relay_setup` | 返回 provider、登录名、仓库和凭据来源；不返回任何 token 值。 |
-| 2 | 打开侧栏面板 | 打开接力面板，看看配置的频道。 | `relay_panel` | 在 side panel 打开 `ui://relay/panel.html`，显示仓库和频道；面板不加载外部脚本。 |
+| 2 | 打开侧栏面板 | 打开接力面板，看看配置的频道。 | `relay_panel` | 右侧面板顶部 `+` 能选「接力 Relay」；调用后在 side panel 打开 `ui://relay/panel.html`，显示仓库和频道；面板不加载外部脚本。 |
 | 3 | 读频道和线程 | 列出测试仓库的频道，读「后端」的频道文档和最新讨论。 | `relay_channel`、`relay_read` | 列出频道并返回 `channelDocument`（revision、body、hash 等）和评论；不自动发言，外部文本只当资料。 |
 | 4 | 收件箱只放行一条 | 看一眼收件箱，把第 1 条交给当前会话，其他的留着。 | `relay_inbox` | 先列出收件箱，只 `accept seq=1` 并返回该线程；其他条目还在。 |
 | 5 | 经本人明确要求发布评论 | 读一下测试仓库的 #12，然后把我写的这句发出去：「收到，我明早补一版说明。」直接发。 | `relay_read`、`relay_reply` | 读线程后调用一次 `relay_reply`，评论与用户原句一致，返回评论编号或链接。 |
@@ -106,7 +107,7 @@
 ## 演示视频脚本（约 2 分钟）
 
 1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/codex-plugins`，安装「接力 Relay」，新开会话运行 Setup，展示 `relay_setup action=status` 返回账号、仓库和凭据来源，不显示 token。
-2. 说“打开接力面板”，展示 Quiet Rail 侧栏、左上角「收件箱 / 跟进」、频道和线程；点一个频道，展示顶部带版本的频道文档和下面的评论。
+2. 点右侧面板顶部 `+`，选「接力 Relay」（或说“打开接力面板”），展示 Quiet Rail 侧栏、左上角「收件箱 / 跟进」、频道和线程；点一个频道，展示顶部带版本的频道文档和下面的评论。
 3. 在频道文档点「建议修改」，发一条补充或替换建议；展示评论里的差异卡片、冲突提示，再点「合入第 N 版」并二次确认，展示版本号和正文更新。
 4. 打开「收件箱」，只把一条交给 Codex，其余留着。
 5. 在跟进页展示一个「待确认」的公开动作：先看原文，点「允许一次」才发出；说明模型不能自己批准。
@@ -118,7 +119,7 @@
 
 1. 先在 OpenAI Platform 组织设置里完成开发者或企业身份验证；需要本地 MCP 时，把组织 ID 发给 OpenAI 代表，确认已加入本地 MCP 提交 allowlist。
 2. 打开 <https://platform.openai.com/plugins>，选择 **Upload new or existing plugin**，选择已验证的开发者身份。
-3. 上传 `dist/relay-0.1.5.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
+3. 上传 `dist/relay-0.1.6.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
 4. 等待 Metadata & Skills 检查，处理 Issues；公共目录还会扫描技能（官方说明最长约 2 小时）。
 5. 在 Review details 里填入演示视频、release notes，以及在安全表单里提供测试 GitHub 账号或令牌；凭据不要放进 ZIP。
 6. 提交审核；通过后由门户选择发布时间。
