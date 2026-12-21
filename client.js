@@ -2171,7 +2171,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-inbox-entry:hover:not(:disabled) { background: var(--rl-hover); }
 .rl-inbox-entry svg { flex: 0 0 auto; color: var(--rl-accent-ink); }
 .rl-inbox-entry-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-inbox-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rl-pill); background: var(--rl-accent); color: var(--rl-on-accent); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.rl-inbox-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rl-pill); background: var(--rl-danger); color: #fff; font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 /* group heads: 团队 / 项目 */
 .rl-team, .rl-projects { display: flex; flex-direction: column; }
 .rl-team + .rl-projects { margin-top: 8px; }
@@ -2222,6 +2222,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-org-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-space-channels { display: flex; flex-direction: column; }
 .rl-space-channels .rl-item { padding-left: 34px; }
+.rl-project-children .rl-channel-section .rl-item { padding-left: 22px; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 10px 8px; padding: 8px 10px; border-radius: 10px; background: var(--rl-surface-2); display: flex; flex-direction: column; gap: 6px; }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
@@ -2251,6 +2252,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-item-time { flex: 0 0 auto; color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rl-item.is-unsubscribed .rl-item-title-text, .rl-item.is-archived .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-closed .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
+.rl-item.is-unread .rl-item-title-text { color: var(--rl-ink); font-weight: 700; }
 .rl-item.is-archived .rl-item-kicker { opacity: 0.7; }
 /* Team channels sit one step quieter: secondary ink, ink on hover, tint + ink when open. */
 .rl-team .rl-item { color: var(--rl-muted); }
@@ -2951,16 +2953,17 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
-    function ThreadList({ threads, selected, onSelect, loading, error }) {
+    function ThreadList({ threads, selected, onSelect, loading, error, emptyText = '这个仓库还没有 issue 或 PR。', showPullBadge = true }) {
       if (loading) return h(SkeletonList)
       if (error) return h('div', { className: 'rl-empty rl-error' }, error)
-      if (!threads.length) return h('div', { className: 'rl-empty' }, '这个仓库还没有 issue 或 PR。')
+      if (!threads.length) return h('div', { className: 'rl-empty' }, emptyText)
       const isSelectedRow = (t) => selected === t.number
       return h('div', { className: 'rl-list' },
         threads.map((t) => h('button', {
           key: t.number, type: 'button',
           className: 'rl-item'
             + (isSelectedRow(t) ? ' is-active' : '')
+            + (t.unread ? ' is-unread' : '')
             + (t.archived ? ' is-archived' : '')
             + (t.state && t.state !== 'open' ? ' is-closed' : ''),
           'aria-current': isSelectedRow(t) ? 'true' : undefined,
@@ -2971,7 +2974,7 @@ a.rl-btn-mini { text-decoration: none; }
           // issues); a PR tag and a closed tag are the exceptions worth a mark.
           h('div', { className: 'rl-item-title' },
             h('span', { className: 'rl-grow rl-item-title-text' }, raw(t.title)),
-            t.isPull ? h('span', { className: 'rl-badge' }, 'PR') : null,
+            showPullBadge && t.isPull ? h('span', { className: 'rl-badge' }, 'PR') : null,
             t.state && t.state !== 'open' ? h('span', { className: 'rl-badge' }, t.state) : null,
             t.updatedAt ? h('span', { className: 'rl-item-time', title: when(t.updatedAt) }, relativeWhen(t.updatedAt)) : null,
           ),
@@ -4216,7 +4219,7 @@ a.rl-btn-mini { text-decoration: none; }
           const isActive = isSelectedRow(c)
           return h('button', {
             key: (c.repo || '') + '#' + c.number, type: 'button',
-            className: 'rl-item'
+          className: 'rl-item'
               + (isActive ? ' is-active' : '')
               + (c.unread ? ' is-unread' : '')
               + (c.subscribed === false ? ' is-unsubscribed' : '')
@@ -6168,10 +6171,12 @@ a.rl-btn-mini { text-decoration: none; }
         return () => { cancelled = true; clearInterval(timer) }
       }, [repo, status.phase])
 
-      // While a channel is open (and whenever new messages arrive in it), mark it read.
+      // While any channel / issue / PR is open (and whenever new messages
+      // arrive in it), mark it read. Unread badges then mean "new since my
+      // last look", not "total number of rows I already know about".
       // Keys are `${repo}#${number}` so different workspaces never collide.
       useEffect(() => {
-        if (mode !== 'channels' || selected == null || !repo) return
+        if (selected == null || !repo) return
         const key = repo + '#' + selected
         setReadMap((prev) => {
           const last = prev[key]
@@ -6180,7 +6185,7 @@ a.rl-btn-mini { text-decoration: none; }
           try { localStorage.setItem('dsh-relay/read', JSON.stringify(next)) } catch { /* ignore */ }
           return next
         })
-      }, [mode, selected, repo, detail ? (detail.comments || []).length : 0])
+      }, [selected, repo, detail ? (detail.comments || []).length : 0])
 
       // Channel list (Slack-like) = issues carrying the channel label in the
       // CURRENT repo, whichever provider it belongs to.
@@ -6831,20 +6836,20 @@ a.rl-btn-mini { text-decoration: none; }
         const sorted = sortChannels(rows, isPinnedKey, isArchivedKey)
         const parts = partitionByArchive(sorted, isArchivedKey)
         // Archived is hidden from the sidebar, just like closed.
-        return { visible: parts.visible }
+        return { visible: parts.visible, unread: parts.visible.filter((c) => c.unread).length }
       }
       const projectThreadView = (r) => {
         const keyFor = (num) => r + '#' + num
         const here = channelsFor(r)
         const issueThreads = threadsFor(r).filter((t) => !here.some((c) => String(c.number) === String(t.number)))
-        const rows = issueThreads.map((t) => ({ ...t, archived: archived.includes(keyFor(t.number)) }))
+        const rows = issueThreads.map((t) => ({ ...t, archived: archived.includes(keyFor(t.number)), unread: isChannelUnread(t, keyFor(t.number), readMap) }))
         const isPinnedKey = (num) => pinned.includes(keyFor(num))
         const isArchivedKey = (num) => archived.includes(keyFor(num))
         const sorted = sortForList(rows, isPinnedKey, isArchivedKey)
         const parts = partitionByArchive(sorted, isArchivedKey)
         // The list shows what is open and not archived. Closed / archived live on GitHub.
         const open = parts.visible.filter((t) => !isClosedState(t.state))
-        return { visible: open }
+        return { visible: open, unread: open.filter((t) => t.unread).length }
       }
 
       // Per-org view: an org's channels come from every configured repo that
@@ -7000,11 +7005,15 @@ a.rl-btn-mini { text-decoration: none; }
         const active = r === repo
         const ch = projectChannelView(r)
         const th = projectThreadView(r)
+        const issues = th.visible.filter((t) => !t.isPull)
+        const pulls = th.visible.filter((t) => t.isPull)
+        const issuesUnread = issues.filter((t) => t.unread).length
+        const pullsUnread = pulls.filter((t) => t.unread).length
         const keyFor = (num) => r + '#' + num
         return [
-          h('section', { key: 'channels', className: 'rl-section' },
+          h('section', { key: 'channels', className: 'rl-section rl-channel-section' },
             h('div', { className: 'rl-section-head' },
-              h('h3', { className: 'rl-section-title' }, '频道' + (ch.visible.length ? ' · ' + ch.visible.length : '')),
+              h('h3', { className: 'rl-section-title' }, '频道', ch.unread ? h('span', { className: 'rl-team-unread', 'aria-label': ch.unread + ' 个未读频道', title: ch.unread + ' 个未读频道' }, ch.unread) : null),
               h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建频道', title: '新建频道', 'aria-expanded': active && newChannelOpen, onClick: () => composeInProject(r, 'channels') }, h(PlusIcon)),
             ),
             h(ChannelList, {
@@ -7015,15 +7024,28 @@ a.rl-btn-mini { text-decoration: none; }
               onNew: () => composeInProject(r, 'channels'),
             }),
           ),
-          h('section', { key: 'issues', className: 'rl-section' },
+          h('section', { key: 'issues', className: 'rl-section rl-issue-section' },
             h('div', { className: 'rl-section-head' },
-              h('h3', { className: 'rl-section-title' }, 'Issue / PR' + (th.visible.length ? ' · ' + th.visible.length : '')),
+              h('h3', { className: 'rl-section-title' }, 'Issue', issuesUnread ? h('span', { className: 'rl-team-unread', 'aria-label': issuesUnread + ' 个未读 Issue', title: issuesUnread + ' 个未读 Issue' }, issuesUnread) : null),
               h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '新建 Issue', title: '新建 Issue', 'aria-expanded': active && newOpen, onClick: () => composeInProject(r, 'threads') }, h(PlusIcon)),
             ),
             h(ThreadList, {
-              threads: th.visible, selected: active && mode === 'threads' ? selected : null,
+              threads: issues, selected: active && mode === 'threads' ? selected : null,
               onSelect: (num) => { track('thread.open'); openProjectThread(r, num, 'threads') },
               loading: active && threadsLoading, error: active ? threadsError : '',
+              emptyText: '这个仓库还没有 issue。',
+            }),
+          ),
+          h('section', { key: 'pulls', className: 'rl-section rl-pr-section' },
+            h('div', { className: 'rl-section-head' },
+              h('h3', { className: 'rl-section-title' }, 'Pull Requests', pullsUnread ? h('span', { className: 'rl-team-unread', 'aria-label': pullsUnread + ' 个未读 PR', title: pullsUnread + ' 个未读 PR' }, pullsUnread) : null),
+            ),
+            h(ThreadList, {
+              threads: pulls, selected: active && mode === 'threads' ? selected : null,
+              onSelect: (num) => { track('thread.open'); openProjectThread(r, num, 'threads') },
+              loading: active && threadsLoading, error: active ? threadsError : '',
+              emptyText: '这个仓库还没有 pull request。',
+              showPullBadge: false,
             }),
           ),
         ]
@@ -7958,6 +7980,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [loading, setLoading] = useState(true)
       const [error, setError] = useState('')
       const [tick, setTick] = useState(0)
+      const [netTick, setNetTick] = useState(0)
       // Newer npm release? The Host asks the registry (cached 6h); only a real update shows a notice.
       const [updateInfo, setUpdateInfo] = useState(null)
       const [updateBusy, setUpdateBusy] = useState(false)
@@ -8058,6 +8081,10 @@ a.rl-btn-mini { text-decoration: none; }
         return () => clearInterval(timer)
       }, [])
       useEffect(() => {
+        const timer = setInterval(() => { if (activeRef.current) setNetTick(v => v + 1) }, 60000)
+        return () => clearInterval(timer)
+      }, [])
+      useEffect(() => {
         let cancelled = false
         // The inbox/followups file is local and fast. Invitations, tasks and
         // activity hit GitHub/Gitee and can take seconds on a cold cache; do
@@ -8071,6 +8098,12 @@ a.rl-btn-mini { text-decoration: none; }
         }).catch((e) => {
           if (!cancelled) { setError(String((e && e.message) || e)); setLoading(false) }
         })
+        return () => { cancelled = true }
+      }, [tick])
+      useEffect(() => {
+        let cancelled = false
+        // Remote-backed sections refresh on their own slower clock; they never
+        // block the local inbox and do not repeat every 12 seconds.
         api('/agent-activity').then((act) => {
           if (!cancelled) setActivity((act && act.entries) || [])
         }).catch(() => {})
@@ -8084,7 +8117,7 @@ a.rl-btn-mini { text-decoration: none; }
           if (!cancelled) setWaiting((tk && tk.tasks) || [])
         }).catch(() => {})
         return () => { cancelled = true }
-      }, [tick])
+      }, [netTick])
       const openEntry = (e) => {
         if (!e || !e.repo || e.number == null) return
         track('inbox.open_thread')
@@ -8152,7 +8185,7 @@ a.rl-btn-mini { text-decoration: none; }
               onClick: () => setSection(section === 'add' ? '' : 'add') }, '新建跟进'),
             h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', disabled: busy, 'aria-expanded': section === 'alerts' ? 'true' : 'false',
               onClick: () => setSection(section === 'alerts' ? '' : 'alerts') }, '通知设置'),
-            h('button', { type: 'button', className: 'rl-icon-btn', onClick: () => setTick((v) => v + 1), title: '刷新', 'aria-label': '刷新' }, h(RefreshIcon)),
+            h('button', { type: 'button', className: 'rl-icon-btn', onClick: () => { setTick((v) => v + 1); setNetTick((v) => v + 1) }, title: '刷新', 'aria-label': '刷新' }, h(RefreshIcon)),
           ],
         }),
         h('div', { className: 'rl-inbox-body' },

@@ -181,7 +181,7 @@ await t('ready state: project tree from the git remote, team channels from the c
   assert(!/@me/.test(f.slice(0, f.indexOf('rl-projects'))), 'the sidebar header no longer repeats the signed-in identity')
   assert(!/正在连接/.test(f), 'left the loading state')
   // The project row is expanded with its (empty) channel and issue sections.
-  assert(/频道/.test(f) && /Issue \/ PR/.test(f), 'project sections present')
+  assert(/频道/.test(f) && /Issue/.test(f) && /Pull Requests/.test(f), 'project sections present; Issues and Pull Requests are separate')
 })
 
 await t('a multi-repo workspace opens no unrelated default, then keeps its Session while switching threads', async () => {
