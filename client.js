@@ -5928,7 +5928,17 @@ a.rl-btn-mini { text-decoration: none; }
       const sessionId = props?.sessionId || ''
       const context = projectContext?.sessionId === sessionId ? projectContext : null
       const workspaceRepos = Array.isArray(context?.repos) ? context.repos : []
-      const projectRepo = context?.repo || (workspaceRepos.length === 1 ? workspaceRepos[0] : '')
+      const allWorkspaceRepos = Array.isArray(context?.allRepos) ? context.allRepos : workspaceRepos
+      const workspaceKey = context?.workspace?.id || context?.workspace?.path || context?.cwd || ''
+      const workspaceReposKey = workspaceRepos.join('\n')
+      const savedWorkspaceRepo = (() => {
+        if (!workspaceKey) return ''
+        try {
+          const saved = localStorage.getItem('dsh-relay/workspace-repo:' + workspaceKey)
+          return saved && workspaceRepos.some((r) => repoRefKey(r) === repoRefKey(saved)) ? saved : ''
+        } catch { return '' }
+      })()
+      const projectRepo = context?.repo || (workspaceRepos.length === 1 ? workspaceRepos[0] : savedWorkspaceRepo)
       const hasWorkspace = Boolean(context?.workspace || context?.cwd)
       const defaultChat = hasWorkspace ? '' : status.chatRepo
       // Repositories explicitly treated as Projects. A project keeps its own
@@ -6114,7 +6124,7 @@ a.rl-btn-mini { text-decoration: none; }
       // the shared repo lookups (unread, privacy, invite org picker).
       const teamOrgs = [...new Set(teamSpaces.flatMap((sp) => sp.orgs || []))]
       const orgOfRepo = (r) => String(r ?? '').replace(/^(?:github|gitee):/i, '').split('/')[0].toLowerCase()
-      const projectChannelKeys = new Set([projectRepo, ...workspaceRepos, ...projectRepos].filter(Boolean).map(repoRefKey))
+      const projectChannelKeys = new Set([projectRepo, ...allWorkspaceRepos, ...projectRepos].filter(Boolean).map(repoRefKey))
       const isProjectChannelRepo = (r) => Boolean(r)
         && (!status.chatRepo || repoRefKey(r) !== repoRefKey(status.chatRepo))
         && projectChannelKeys.has(repoRefKey(r))
@@ -6202,6 +6212,15 @@ a.rl-btn-mini { text-decoration: none; }
         if (pick.source !== repoSource) setRepoSource(pick.source)
         if (pick.source === 'project' && pick.repo !== threadRepo) setThreadRepo(pick.repo)
       }, [status.phase, status.chatRepo, status.repos, projectRepo, repoSource, repo, threadRepo, sessionId, context, hasWorkspace])
+
+      // A DSH project can hold several local repositories. Remember which one
+      // was open in this workspace so switching DSH projects comes back to the
+      // same Relay repository (and its last channel/thread) instead of blanking.
+      useEffect(() => {
+        if (!workspaceKey || !repo || !workspaceRepos.length) return
+        if (!workspaceRepos.some((r) => repoRefKey(r) === repoRefKey(repo))) return
+        try { localStorage.setItem('dsh-relay/workspace-repo:' + workspaceKey, repo) } catch { /* private mode */ }
+      }, [workspaceKey, repo, workspaceReposKey, status.provider])
 
       // Publish the facts so the branches and members tabs show the same
       // anchor / deviation state (the store dedupes identical updates).
@@ -6981,7 +7000,7 @@ a.rl-btn-mini { text-decoration: none; }
       // Keep the configured repository order as the canonical order. The
       // active/project refs are only appended when they are genuinely new;
       // switching the active project must never reshuffle the sidebar.
-      const workspaceList = workspaceProjectRefs([...repos, ...workspaceRepos], repo, projectRepo, status.provider).filter(notTeamRepo)
+      const workspaceList = workspaceProjectRefs([...repos, ...allWorkspaceRepos], repo, projectRepo, status.provider).filter(notTeamRepo)
       const workspaceGroups = { github: [], gitee: [] }
       for (const r of workspaceList) workspaceGroups[repoProvider(r, status.provider)].push(r)
       const repoBase = (r) => {

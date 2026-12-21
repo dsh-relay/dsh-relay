@@ -847,11 +847,15 @@ await t('GET /project resolves the active Session cwd git remote to a GitHub rep
   execFileSync('git', ['-C', dir, 'init', '-q'])
   execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'git@github.com:acme/pair-mesh.git'])
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-chat-plain-'))
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-chat-other-'))
+  execFileSync('git', ['-C', other, 'init', '-q'])
+  execFileSync('git', ['-C', other, 'remote', 'add', 'origin', 'git@github.com:acme/other.git'])
   const getBefore = world.ctx.get
   world.ctx.get = (key) => {
     if (key === 'workspaceRegistry') return { list: () => [
       { id: 'ws-repo', path: dir, title: '登录项目' },
       { id: 'ws-plain', path: plain, title: '无远端项目' },
+      { id: 'ws-other', path: other, title: '其他项目' },
     ] }
     if (key === 'sessionTitle') return { get: () => ({ title: '登录页 Session' }) }
     return getBefore(key)
@@ -861,6 +865,8 @@ await t('GET /project resolves the active Session cwd git remote to a GitHub rep
     const r = await getJson('/project?sessionId=sess-proj-1')
     assert.equal(r.status, 200)
     assert.equal(r.body.repo, 'acme/pair-mesh')
+    assert.deepEqual(r.body.repos, ['acme/pair-mesh'], 'the current project still owns only its own checkouts')
+    assert.deepEqual(r.body.allRepos.sort(), ['acme/other', 'acme/pair-mesh'], 'all registered projects remain visible to the sidebar')
     assert.equal(r.body.cwd, dir)
     assert.deepEqual(r.body.workspace, { id: 'ws-repo', title: '登录项目', path: dir, checkout: dir })
     assert.equal(r.body.session.title, '登录页 Session')
@@ -938,6 +944,7 @@ await t('GET /project resolves the active Session cwd git remote to a GitHub rep
     for (const id of ['sess-proj-1', 'sess-plain-1', 'sess-web']) world.agentMap.delete(id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.rmSync(plain, { recursive: true, force: true })
+    fs.rmSync(other, { recursive: true, force: true })
   }
 })
 

@@ -2150,16 +2150,34 @@ export function apply(ctx, config) {
     const provider = state.provider || config.provider || 'github'
     const repo = cwd ? await detectRepoRef(cwd, provider) : null
     const repos = new Set()
+    const allRepos = new Set()
+    let currentCheckouts = null
     if (workspace && !(repo && sameDirectory(cwd, workspace.path))) {
-      const checkouts = await workspaceCheckouts(workspace.path, provider).catch(() => [])
-      for (const checkout of checkouts) {
+      currentCheckouts = await workspaceCheckouts(workspace.path, provider).catch(() => [])
+      for (const checkout of currentCheckouts) {
         const owner = findWorkspaceForDirectory(checkout.path, { workspaces })
         if (!owner || !sameDirectory(owner.path, workspace.path)) continue
         repos.add(checkout.repo)
         if (checkout.repo === repo && findWorkspaceForDirectory(cwd, { workspaces: [checkout] })) workspace.checkout = checkout.path
       }
     }
+    if (workspace && currentCheckouts === null) currentCheckouts = await workspaceCheckouts(workspace.path, provider).catch(() => [])
+    // Every registered DSH project contributes its local checkouts. The
+    // sidebar can therefore keep already-loaded projects visible when the
+    // active DSH project changes, instead of only listing the current one.
+    for (const ws of workspaces) {
+      if (!ws || !ws.path) continue
+      let checkouts = currentCheckouts
+      if (!workspace || ws.id !== workspace.id || !sameDirectory(ws.path, workspace.path)) {
+        checkouts = await workspaceCheckouts(ws.path, provider).catch(() => [])
+      }
+      for (const checkout of checkouts || []) {
+        const owner = findWorkspaceForDirectory(checkout.path, { workspaces })
+        if (owner && sameDirectory(owner.path, ws.path)) allRepos.add(checkout.repo)
+      }
+    }
     if (repo) repos.add(repo)
+    if (repo) allRepos.add(repo)
     let sessionTitle = ''
     try {
       const titles = serviceOf('sessionTitle')
@@ -2168,7 +2186,7 @@ export function apply(ctx, config) {
     } catch { /* session titles are optional on older Hosts */ }
     if (!sessionTitle) sessionTitle = String(agent.session?.header?.title || '').trim()
     return {
-      sessionId, cwd: cwd || null, repo, repos: [...repos], workspace,
+      sessionId, cwd: cwd || null, repo, repos: [...repos], allRepos: [...allRepos], workspace,
       session: { title: sessionTitle },
     }
   }
