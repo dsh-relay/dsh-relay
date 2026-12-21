@@ -84,6 +84,7 @@ window.__ModuleLoader__.load({
       "链接已复制": "Link copied",
       "复制失败": "Copy failed",
       "删除这条评论？": "Delete this comment?",
+      "已复制提示词 ✓": "Prompt copied ✓",
       "文本": "text",
       "选择一个频道": "Select a channel",
       "Agent 起草": "Agent drafted",
@@ -453,7 +454,6 @@ window.__ModuleLoader__.load({
       "本地": "Local",
       "没有匹配的仓库": "No matching repositories",
       "全部": "All",
-      "搜索账号仓库": "Search account repositories",
       "搜索仓库…": "Search repositories…",
       "另有 {n} 个本地仓库未找到可访问的在线仓库": "{n} other local repositories have no accessible online match",
       "当前工作区没有发现带 GitHub / Gitee remote 的本地 Git 仓库": "No local Git repositories with a GitHub / Gitee remote found in the current workspace.",
@@ -714,6 +714,8 @@ window.__ModuleLoader__.load({
       [/^待确认 · (\d+)$/, 'To confirm · $1'],
       [/^等待中 · (\d+)$/, 'Waiting on · $1'],
       [/^项目约定 · (\d+)$/, 'Project conventions · $1'],
+      // Before the generic "等 …" rule: a person we wait on reads differently from a dependency.
+      [/^等 @(.+) 回复$/, 'Waiting for @$1 to reply'],
       [/^等 (.+)$/, 'waiting on $1'],
       [/^我的任务 · (\d+)$/, 'My tasks · $1'],
       [/^Agent 请求 · (\d+)$/, 'Agent Requests · $1'],
@@ -732,7 +734,6 @@ window.__ModuleLoader__.load({
       [/^@(.+) 已答复$/, '@$1 answered'],
       [/^已回复 @(.+)$/, 'Replied to @$1'],
       [/^已请求 @(.+) 接手$/, 'Requested @$1 to take over'],
-      [/^等 @(.+) 回复$/, 'Waiting for @$1 to reply'],
       [/^回复了 (.+)$/, 'Replied to $1'],
       [/^处理了 (.+)$/, 'Handled $1'],
       [/^更新了记忆 · (.+)$/, 'Updated memory · $1'],
@@ -784,6 +785,8 @@ window.__ModuleLoader__.load({
       [/^更新失败：(.+)$/, 'Update failed: $1'],
       [/^有新版本 v(.+) · 当前 v(.+)$/, 'New version v$1 · current v$2'],
       [/^在新窗口打开$/, 'Open in new window'],
+      // The memory slot meta joins "who · when" with a trailing "已过期".
+      [/^(.* · )?已过期$/, '$1Expired'],
     ]
     function translateString(str) {
       if (activeLang() !== 'en' || typeof str !== 'string' || !/[\u4e00-\u9fff]/.test(str)) return str
@@ -5674,6 +5677,7 @@ a.rl-btn-mini { text-decoration: none; }
         const d = document.createElement('div')
         d.className = 'rl-popout-dialog rl-root'
         d.setAttribute('role', 'dialog')
+        // Built with the DOM API, not h(): every label goes through tr() itself.
         d.setAttribute('aria-label', tr('独立对话窗'))
         const vw = window.innerWidth || 1280
         const vh = window.innerHeight || 800
@@ -6637,7 +6641,8 @@ a.rl-btn-mini { text-decoration: none; }
       }
       const archiveAndLeave = (num) => {
         track('thread.archive')
-        toggleArchive(num)
+        // The archived list is keyed `repo#number`; every reader looks it up that way.
+        toggleArchive(repo + '#' + num)
         if (selected != null && String(selected) === String(num)) { setSelected(null); setDetail(null) }
       }
       const onChannelEdited = useCallback((issue) => {
@@ -6752,7 +6757,8 @@ a.rl-btn-mini { text-decoration: none; }
         setSpaceInviting(true); setSpaceInviteNote('')
         try {
           const body = { org }
-          if (/@/.test(v)) body.email = v; else body.login = v.replace(/^@/, '')
+          // "@login" names a person; an email address has something in front of the @.
+          if (/^[^\s@]+@/.test(v)) body.email = v; else body.login = v.replace(/^@/, '')
           const r = await api('/space/invite', { method: 'POST', body })
           track('space.invite')
           const who = v.replace(/^@/, '')

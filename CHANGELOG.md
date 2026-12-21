@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- CI: a GitHub Actions workflow on every push and pull request — the whole test suite under V8 coverage with a 90% line-coverage floor, an English-copy ratchet (no new UI string without a translation) and an npm pack check; nothing to install.
+- Tests: every test file runs on plain Node (the four `@deepseek-ai/*` packages stood in by `test/dsh-stubs`) as well as inside DSH; `test/coverage.sh` runs in both modes and `COVERAGE_MISSED=<percent>` lists what a file still misses; nine `coverage-*` files take line coverage from 78% to 92%; time fixtures no longer assume one time zone.
+- Fixes: archive a channel under its `repo#number` key; accept `@login` in the invitation form; await permission grants in the API route; translate "等 @x 回复" whole; the pop-out dialog's labels go through the translation.
+- Docs: `docs/RELEASING.md` — releases are a human decision; `AGENTS.md` and the DEV handbook describe both ways to run the tests and the coverage rule.
 - Docs: update stale local package-name examples to `@dsh-relay/relay`; document all configuration fields, all 14 Agent tools, `/relay` and `/relay-doctor`, update endpoints, comment pagination, platform/Windows notes, and onboarding prerequisites.
 - Tests: `test/run.sh` now auto-discovers every `test/*.test.mjs` (including previously skipped `http-api`, `panels`, `provider-branches`, `recruit`, `spaces-normalize`); added `test/docs-check.mjs` for docs/package/script consistency; removed the stale `draft-chat` entry from `test/coverage.sh`.
 - Packaging: npm `files` now publishes the public docs linked from the README and excludes internal `docs/superpowers`, `docs/preview` and `docs/issues`.

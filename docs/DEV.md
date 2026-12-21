@@ -13,8 +13,8 @@
 
 ## 1. 环境
 
-- 一个正在跑的 **DSH**。在它的 shell 里 `DSH_NODE_EXECUTABLE` 指向自带的 Electron（当 Node 用）；测试的 `@deepseek-ai/*` 依赖靠 `test/register-dsh-hook.mjs` 解析——直接用系统 `node` 跑不了测试。
-- `DSH_INSTALL_DIR`：`test/dsh-resolve-hook.mjs` 用 `join(process.env.DSH_INSTALL_DIR, '..', '..')` 定位 `@deepseek-ai/*` 包，所以它必须指向该 hook 能解析到这些 peer 依赖的 DSH 安装目录。如果依赖装在 `.../dsh/node_modules/@deepseek-ai/`（例如某些全局安装布局），需要把 `DSH_INSTALL_DIR` 指到嵌套的 `@deepseek-ai/dsh` 包目录，例如：
+- 一个正在跑的 **DSH**，用来做两件事：把插件装进去看效果；跑**发版前**的那一遍测试（在它的 shell 里 `DSH_NODE_EXECUTABLE` 指向自带的 Electron，测试用真实的 `@deepseek-ai/*` 包）。没有 DSH 也能跑测试：`bash test/run.sh` 会改用系统 `node`，四个 `@deepseek-ai/*` 包由 `test/dsh-stubs` 顶替，CI 就是这么跑的。
+- 在 DSH 里跑测试还要 `DSH_INSTALL_DIR`：`test/dsh-resolve-hook.mjs` 用 `join(process.env.DSH_INSTALL_DIR, '..', '..')` 定位 `@deepseek-ai/*` 包，所以它必须指向该 hook 能解析到这些 peer 依赖的 DSH 安装目录。如果依赖装在 `.../dsh/node_modules/@deepseek-ai/`（例如某些全局安装布局），需要把 `DSH_INSTALL_DIR` 指到嵌套的 `@deepseek-ai/dsh` 包目录，例如：
 
   ```sh
   ELECTRON_RUN_AS_NODE=1 \
@@ -23,7 +23,7 @@
   bash test/run.sh
   ```
 
-  `DSH_NODE_EXECUTABLE` 和 `DSH_INSTALL_DIR` 缺一不可；`test/run.sh` 会先检查并提示缺失的变量。
+  设了 `DSH_NODE_EXECUTABLE` 却没设 `DSH_INSTALL_DIR`，`test/run.sh` 会直接报错。
 - 开发调试：`gh auth login` 过（插件读 `gh auth token`，不写进配置）；Gitee 用 `GITEE_TOKEN`。跑测试不需要 token。
 
 ## 2. 跑测试（必会）
@@ -32,12 +32,19 @@
 bash test/run.sh
 ```
 
-- 全是普通 Node 脚本（`test/*.test.mjs` + 几个 `verify-*.mjs`），按顺序跑；`test/run.sh` 会自动发现并运行所有 `test/*.test.mjs`，再追加 `test/docs-check.mjs`（文档/打包一致性检查）和几个 `verify-*.mjs`。新增 `test/*.test.mjs` 无需手工登记；新增 `verify-*.mjs` 或独立检查脚本才需要改 `test/run.sh`。
-- 单跑一个：
+- 全是普通 Node 脚本（`test/*.test.mjs` + 几个 `verify-*.mjs`），按顺序跑；先做一遍语法检查。`test/run.sh` 自动发现所有 `test/*.test.mjs` 和 `test/verify-*.mjs`，再追加 `test/docs-check.mjs`（文档 / 打包一致性检查）；别的脚本要登记进 `run.sh` 的 `EXTRA` 或 `HELPERS`，漏了会直接报错。
+- 两种跑法由环境决定：设了 `DSH_NODE_EXECUTABLE` 就用 DSH 的 Electron 和真实的包（发版前必须这样跑一遍）；没设就用系统 `node` 加 `test/dsh-stubs`。
+- 单跑一个（在 DSH 里）：
   ```sh
   ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --import ./test/register-dsh-hook.mjs test/collaboration.test.mjs
   ```
-- **提交前要求：`bash test/run.sh` 全绿。**
+  没有 DSH 时：
+  ```sh
+  node --import ./test/register-stub-hook.mjs test/collaboration.test.mjs
+  ```
+- **行覆盖率不能低于 90%**：`bash test/coverage.sh` 把整套测试在 V8 覆盖率下跑一遍，统计 `lib/`、`index.js`、`client.js` 的行覆盖率，不到 90% 就失败；加 `COVERAGE_MISSED=1` 会列出低于门槛的文件还漏的行号，`COVERAGE_MISSED=95` 列出低于 95% 的文件。新代码要连测试一起加。
+- 另外两道检查，CI 每次都跑：`node test/i18n-audit.mjs`（英文界面不能新增没翻译的文案）和 `node test/pack-check.mjs`（npm 包里该有的文件都在）。
+- **提交前要求：`bash test/run.sh` 全绿、覆盖率不低于 90%；发版前还要求在 DSH 里那一遍全绿。**
 
 ### 测试地图（改哪儿 → 跑哪个）
 
@@ -50,6 +57,7 @@ bash test/run.sh
 | 记忆 / 跟进 / 用法 / 项目匹配 | `memory`、`followups`、`usage`、`project`、`workspace-match` |
 | `client.js` 里的组件（表单、列表、视图） | `client.test`、`components`、`chat-panel`、`tabs`、`render`、`pr-card` |
 | 设置向导 | `wizard` |
+| 某块代码还漏着没测到 | 按范围找 `coverage-*`（视图、聊天线程、项目与邀请、独立对话窗与找搭子、Host 工具 / 运维 / 命令、lib 边界与分支） |
 
 ## 3. 把插件跑起来
 
@@ -144,3 +152,4 @@ bash test/run.sh
 | 给编码 Agent 的说明 | [AGENTS.md](../AGENTS.md) |
 | 给 LLM 的摘要 | [llms.txt](../llms.txt) |
 | 贡献流程 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| 怎么发版 | [RELEASING.md](RELEASING.md) |

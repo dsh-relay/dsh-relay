@@ -355,21 +355,25 @@ await t('renderMarkdown renders headings, bold, code, lists, fences, quotes and 
 
 // ---- relative time (pure) -------------------------------------------------
 
+// Wall-clock times built in the machine's own zone, so the expectations hold
+// wherever the suite runs (CI is UTC).
+const local = (y, mo, d, h, mi, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString()
+
 await t('relativeWhen: minutes and hours read as relative, with a full-time fallback', () => {
-  const now = Date.parse('2026-12-19T21:30:00+08:00')
+  const now = Date.parse(local(2026, 12, 19, 21, 30))
   const at = (iso) => mod.relativeWhen(iso, now)
-  assert.equal(at('2026-12-19T21:29:40+08:00'), '刚刚')
-  assert.equal(at('2026-12-19T21:12:00+08:00'), '18 分钟前')
-  assert.equal(at('2026-12-19T21:31:00+08:00'), '刚刚', 'a slightly future timestamp (clock skew) is not negative')
+  assert.equal(at(local(2026, 12, 19, 21, 29, 40)), '刚刚')
+  assert.equal(at(local(2026, 12, 19, 21, 12)), '18 分钟前')
+  assert.equal(at(local(2026, 12, 19, 21, 31)), '刚刚', 'a slightly future timestamp (clock skew) is not negative')
   // Same calendar day → clock time even when hours old (Slack rule) …
-  assert.equal(at('2026-12-19T08:05:00+08:00'), '08:05')
-  assert.equal(at('2026-12-19T14:30:00+08:00'), '14:30')
+  assert.equal(at(local(2026, 12, 19, 8, 5)), '08:05')
+  assert.equal(at(local(2026, 12, 19, 14, 30)), '14:30')
   // … yesterday but within 24h → hours, not a bare clock time …
   // (only reachable shortly after midnight, so pivot the clock there)
-  assert.equal(mod.relativeWhen('2026-12-18T22:00:00+08:00', Date.parse('2026-12-19T02:00:00+08:00')), '4 小时前')
+  assert.equal(mod.relativeWhen(local(2026, 12, 18, 22, 0), Date.parse(local(2026, 12, 19, 2, 0))), '4 小时前')
   // … older → date + clock time, with the year only when it differs.
-  assert.equal(at('2026-12-17T08:05:00+08:00'), '12-17 08:05')
-  assert.equal(at('2025-12-17T08:05:00+08:00'), '2025-12-17 08:05')
+  assert.equal(at(local(2026, 12, 17, 8, 5)), '12-17 08:05')
+  assert.equal(at(local(2025, 12, 17, 8, 5)), '2025-12-17 08:05')
 })
 await t('relativeWhen: empty and garbage input render as empty, never "Invalid Date"', () => {
   assert.equal(mod.relativeWhen(''), '')
@@ -766,13 +770,13 @@ await t('ThreadList meta: relative time sits in the title row; no author line, c
 })
 
 await t('dayDividers: a pill sits before the first root of each new day, but never before the very first root', () => {
-  const now = Date.parse('2026-12-19T21:30:00+08:00')
+  const now = Date.parse(local(2026, 12, 19, 21, 30))
   const roots = [
-    { id: 1, createdAt: '2026-12-17T10:00:00+08:00' },
-    { id: 2, createdAt: '2026-12-17T18:00:00+08:00' },
-    { id: 3, createdAt: '2026-12-18T09:00:00+08:00' },
-    { id: 4, createdAt: '2026-12-19T20:00:00+08:00' },
-    { id: 5, createdAt: '2026-12-19T21:00:00+08:00' },
+    { id: 1, createdAt: local(2026, 12, 17, 10, 0) },
+    { id: 2, createdAt: local(2026, 12, 17, 18, 0) },
+    { id: 3, createdAt: local(2026, 12, 18, 9, 0) },
+    { id: 4, createdAt: local(2026, 12, 19, 20, 0) },
+    { id: 5, createdAt: local(2026, 12, 19, 21, 0) },
   ]
   assert.deepEqual(mod.dayDividers(roots, now), new Map([
     [2, '昨天'],
@@ -780,16 +784,16 @@ await t('dayDividers: a pill sits before the first root of each new day, but nev
   ]))
 })
 await t('dayDividers: a single day of messages shows no pill at all', () => {
-  const now = Date.parse('2026-12-19T21:30:00+08:00')
-  assert.deepEqual(mod.dayDividers([{ id: 1, createdAt: '2026-12-19T08:00:00+08:00' }, { id: 2, createdAt: '2026-12-19T09:00:00+08:00' }], now), new Map())
-  assert.deepEqual(mod.dayDividers([{ id: 1, createdAt: '2026-12-18T09:00:00+08:00' }], now), new Map())
-  assert.deepEqual(mod.dayDividers([{ id: 1, createdAt: '2025-03-05T09:00:00+08:00' }], now), new Map())
+  const now = Date.parse(local(2026, 12, 19, 21, 30))
+  assert.deepEqual(mod.dayDividers([{ id: 1, createdAt: local(2026, 12, 19, 8, 0) }, { id: 2, createdAt: local(2026, 12, 19, 9, 0) }], now), new Map())
+  assert.deepEqual(mod.dayDividers([{ id: 1, createdAt: local(2026, 12, 18, 9, 0) }], now), new Map())
+  assert.deepEqual(mod.dayDividers([{ id: 1, createdAt: local(2025, 3, 5, 9, 0) }], now), new Map())
 })
 await t('dayDividers: when the day does change, labels read 昨天 / 今天 / full date with weekday', () => {
-  const now = Date.parse('2026-12-19T21:30:00+08:00')
-  const two = [{ id: 1, createdAt: '2026-12-18T09:00:00+08:00' }, { id: 2, createdAt: '2026-12-19T09:00:00+08:00' }]
+  const now = Date.parse(local(2026, 12, 19, 21, 30))
+  const two = [{ id: 1, createdAt: local(2026, 12, 18, 9, 0) }, { id: 2, createdAt: local(2026, 12, 19, 9, 0) }]
   assert.equal(mod.dayDividers(two, now).get(1), '今天')
-  const old = [{ id: 1, createdAt: '2025-03-05T09:00:00+08:00' }, { id: 2, createdAt: '2026-12-19T09:00:00+08:00' }]
+  const old = [{ id: 1, createdAt: local(2025, 3, 5, 9, 0) }, { id: 2, createdAt: local(2026, 12, 19, 9, 0) }]
   assert.equal(mod.dayDividers(old, now).get(1), '今天')
 })
 await t('dayDividers: empty, missing and invalid dates never throw and never add a pill', () => {

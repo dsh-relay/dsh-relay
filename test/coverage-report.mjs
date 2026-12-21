@@ -120,7 +120,9 @@ for (const r of rows) {
 const total = totExec ? (100 * totCov) / totExec : 0
 console.log(`${total.toFixed(1).padStart(5)}%  ${String(totCov).padStart(4)}/${String(totExec).padEnd(4)}  TOTAL (threshold ${threshold}%)`)
 if (process.env.COVERAGE_MISSED) {
-  console.log('\nmissed lines (runs, per file below threshold):')
+  // COVERAGE_MISSED=1 lists the files below the threshold; a number lists every file below that percentage.
+  const listBelow = process.env.COVERAGE_MISSED === '1' ? threshold : Number(process.env.COVERAGE_MISSED)
+  console.log(`\nmissed lines (runs, per file below ${listBelow}%):`)
   const runs = (ls) => {
     const out = []
     for (const l of ls) {
@@ -130,6 +132,6 @@ if (process.env.COVERAGE_MISSED) {
     }
     return out.map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(' ')
   }
-  for (const r of rows.filter((x) => x.pct < threshold)) console.log(`  ${r.rel} (${r.missed.length}): ${runs(r.missed)}`)
+  for (const r of rows.filter((x) => x.pct < listBelow)) console.log(`  ${r.rel} (${r.missed.length}): ${runs(r.missed)}`)
 }
 process.exit(total >= threshold ? 0 : 1)
