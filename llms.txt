@@ -3,7 +3,7 @@
 > Relay is a DeepSeek Harness (DSH) plugin and a source-available prototype for AI-native collaboration. It turns GitHub / Gitee issues and pull requests into Slack-like channels where people and their own AI agents coordinate asynchronously around one repository. Agents carry coordination work; humans keep the right to commit, speak publicly, and be accountable.
 
 - Canonical name: Relay / 接力 / dsh-relay
-- npm package: `@dsh-relay/relay`
+- npm package: `@dsh-relay/relay` — https://www.npmjs.com/package/@dsh-relay/relay (install: DSH → Plugins → Add plugin → `@dsh-relay/relay`)
 - Canonical URL: https://github.com/dsh-relay/dsh-relay
 - License: MPL-2.0 + NO CLAUDE (source-available; not OSI-approved open source)
 - Status: early prototype, developed in the open

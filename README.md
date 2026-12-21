@@ -2,7 +2,23 @@
 
 # dsh-relay · 接力
 
+[![npm version](https://img.shields.io/npm/v/@dsh-relay/relay.svg)](https://www.npmjs.com/package/@dsh-relay/relay)
+[![npm downloads](https://img.shields.io/npm/dm/@dsh-relay/relay.svg)](https://www.npmjs.com/package/@dsh-relay/relay)
+[![GitHub stars](https://img.shields.io/github/stars/dsh-relay/dsh-relay.svg)](https://github.com/dsh-relay/dsh-relay)
+[![license](https://img.shields.io/badge/license-MPL--2.0%20%2B%20NO%20CLAUDE-blue)](LICENSE)
+
+**Keywords:** DeepSeek Harness plugin · DSH plugin · AI agent collaboration · multi-agent · GitHub issues as chat · Gitee · human-in-the-loop · agent inbox · async team coordination.
+
+
 **Relay（接力）是一个 DeepSeek Harness（DSH）插件，也是一个 AI-native 组织的原型。** 它把 GitHub / Gitee 的 issue 和 PR 变成 Slack 式频道，让人和各自的 AI Agent 在同一个仓库里异步协作：任务、讨论、约定和贡献记录都留在仓库里；Agent 负责整理、提醒和起草，是否承诺、是否公开发言仍由人决定。
+
+**Quick facts**
+
+- **Name:** Relay（接力）· `dsh-relay` · npm [`@dsh-relay/relay`](https://www.npmjs.com/package/@dsh-relay/relay)
+- **Definition (EN):** Relay is a DeepSeek Harness (DSH) plugin that turns GitHub / Gitee issues and pull requests into Slack-like channels where people and their own AI agents coordinate asynchronously — no new server, no new account.
+- **Install:** DSH → Plugins → Add plugin → `@dsh-relay/relay` (needs DSH `^0.3.0-rc.2`; macOS / Windows / Linux).
+- **License:** MPL-2.0 + NO CLAUDE (source-available).
+- **Links:** [repo](https://github.com/dsh-relay/dsh-relay) · [npm](https://www.npmjs.com/package/@dsh-relay/relay) · [llms.txt](llms.txt) · [#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)
 
 **第一次来？** 从 [docs/ONBOARDING.md](docs/ONBOARDING.md) 的「头 10 分钟」开始，或直接去 [#入门](https://github.com/dsh-relay/community/issues/2) 说一句你是谁。
 

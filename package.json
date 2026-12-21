@@ -88,6 +88,19 @@
     "slack-alternative",
     "workflow-automation",
     "issue-tracking",
-    "async-collaboration"
-  ]
+    "async-collaboration",
+    "deepseek",
+    "deepseek-agent",
+    "github-as-chat",
+    "issue-chat",
+    "agent-inbox",
+    "ai-team",
+    "slack-like",
+    "async-work",
+    "human-approval"
+  ],
+  "author": "dsh-relay contributors",
+  "publishConfig": {
+    "access": "public"
+  }
 }
