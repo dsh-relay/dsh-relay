@@ -8,7 +8,7 @@ const t = async (m, fn) => { try { await fn(); ok(m) } catch (e) { console.error
 
 const thread = {
   number: 12, title: 'T', state: 'open', isPull: false, author: 'xiaoli',
-  updatedAt: 'u', createdAt: 'c', comments: 1, url: 'url', body: 'BODY',
+  updatedAt: 'u', createdAt: 'c', comments: 1, url: 'url', body: 'BODY', labels: ['channel'],
 }
 
 function makeStub({ collaborators = ['alice', 'bob'], org = null, orgMembers = null } = {}) {
@@ -138,6 +138,7 @@ await t('listChannels lists chatRepo issues filtered by the channel label; creat
   assert.equal(ch.label, 'channel')
   assert.equal(ch.channels.length, 1)
   assert.equal(ch.channels[0].topic, 'BODY')
+  assert.equal(ch.channels[0].isDocument, false)
   const listCall = calls.find((c) => c[0] === 'listThreads')
   assert.equal(listCall[1], 'acme/chat')
   assert.equal(listCall[2].labels, 'channel')
@@ -209,7 +210,13 @@ await t('updateChannel patches title/topic/state and validates', async () => {
   assert.equal(r.issue.title, '#新频道')
   assert.equal(r.issue.state, 'closed')
   const call = calls.find((c) => c[0] === 'updateIssue')
-  assert.deepEqual(call, ['updateIssue', 'acme/chat', 11, { title: '#新频道', body: '新 topic', state: 'closed' }])
+  assert.equal(call[1], 'acme/chat')
+  assert.equal(call[2], 11)
+  assert.equal(call[3].title, '#新频道')
+  assert.equal(call[3].state, 'closed')
+  assert.equal(call[3].body, '新 topic', 'ordinary channel topics are stored directly')
+  github.getThread = async () => ({ ...thread, labels: ['bug'] })
+  await assert.rejects(() => svc.updateChannel({ number: 11, topic: 'not a channel' }), /not a channel/)
   await assert.rejects(() => svc.updateChannel({ number: 11, state: 'weird' }), /state must be open or closed/)
   await assert.rejects(() => svc.updateChannel({ number: 11, title: '   ' }), /channel name must/)
   const noChat = new ChatService({ github, config: {} })

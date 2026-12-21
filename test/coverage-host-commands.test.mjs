@@ -115,7 +115,7 @@ const steeredA = []
 assert.ok(cmd('relay') && cmd('relay-doctor'), 'the two commands are registered on ctx.commands')
 
 await t('bundled skills are registered from the plugin directory with their frontmatter', () => {
-  assert.deepEqual(world.skills.map((s) => s.name).sort(), ['gitee-issue', 'github-issue', 'relay'])
+  assert.deepEqual(world.skills.map((s) => s.name).sort(), ['gitee-issue', 'github-issue', 'relay', 'relay-project-document'])
   for (const s of world.skills) {
     assert.equal(s.source, 'bundled', s.name)
     assert.ok(s.description.length > 20, s.name + ' has the frontmatter description')

@@ -179,6 +179,69 @@ test('simple POST writes forward the parsed body to the service', async () => {
   assert.deepEqual(wakes, [])
 })
 
+test('project document ensure is idempotent at the service; ordinary channels only accept title and topic', async () => {
+  const document = {
+    kind: 'project-document', revision: 1, body: '', hash: 'a'.repeat(64), topic: '',
+    updatedBy: 'me', updatedAt: 'now', updatedKind: 'human', history: [],
+  }
+  const svc = fakeService({
+    ensureProjectDocument: (input) => ({ repo: input.repo, number: 11, issue: { number: 11 }, document, created: false }),
+  })
+  const deps = base({ getService: () => svc })
+  const ensured = await drive(deps, '/project/document/ensure', {
+    method: 'POST', body: { repo: 'acme/app' },
+  })
+  assert.equal(ensured.status, 200)
+  assert.equal(ensured.__body.number, 11)
+  assert.deepEqual(svc.__calls.find((call) => call[0] === 'ensureProjectDocument').slice(1), [{ repo: 'acme/app' }])
+
+  const created = await drive(deps, '/channel', {
+    method: 'POST', body: { repo: 'acme/chat', title: '#Guide', topic: '讨论指南', document: '# ignored' },
+  })
+  assert.equal(created.status, 200)
+  assert.deepEqual(svc.__calls.find((call) => call[0] === 'createChannel').slice(1), [{
+    repo: 'acme/chat', title: '#Guide', topic: '讨论指南',
+  }])
+
+  const removed = await drive(deps, '/channel/document/propose', {
+    method: 'POST', body: { repo: 'acme/chat', number: 11 },
+  })
+  assert.equal(removed.status, 404)
+})
+
+test('project document drafting creates a job through the Host and exposes its status', async () => {
+  const starts = []
+  const job = {
+    id: 'job-1', sessionId: 'sess-draft', ownerSessionId: 'sess-owner',
+    repo: 'acme/app', number: 42, baseRevision: 1, baseHash: 'a'.repeat(64), status: 'running',
+  }
+  const deps = base({
+    documentDraftStart: async (input) => { starts.push(input); return job },
+    documentDraftGet: (id) => id === 'job-1' ? { ...job, status: 'done', revision: 2 } : null,
+  })
+
+  const started = await drive(deps, '/project/document/draft', {
+    method: 'POST',
+    body: { sessionId: 'sess-owner', repo: 'acme/app', number: 42, baseRevision: 1, baseHash: 'a'.repeat(64) },
+  })
+  assert.equal(started.status, 200)
+  assert.equal(started.__body.sessionId, 'sess-draft')
+  assert.deepEqual(starts, [{
+    ownerSessionId: 'sess-owner', repo: 'acme/app', number: 42, baseRevision: 1, baseHash: 'a'.repeat(64),
+  }])
+
+  const done = await drive(deps, '/project/document/draft/status?jobId=job-1')
+  assert.equal(done.status, 200)
+  assert.equal(done.__body.status, 'done')
+  assert.equal(done.__body.revision, 2)
+
+  const missing = await drive(deps, '/project/document/draft/status?jobId=nope')
+  assert.equal(missing.status, 404)
+
+  const unavailable = await drive(base(), '/project/document/draft', { method: 'POST', body: {} })
+  assert.equal(unavailable.status, 503)
+})
+
 test('POST /comment wakes the Agent only for an @me /agent self-mention, and reports a failed wake', async () => {
   const thread = { repo: 'acme/a', number: '3', thread: { title: 'T', isPull: true, url: 'u', updatedAt: 't' } }
   const ok = fakeService({ postComment: { comment: { body: 'can you look @me /agent', author: 'me' } }, getThread: thread })

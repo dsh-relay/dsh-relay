@@ -248,7 +248,7 @@ await t('NewIssueForm: submit disabled while empty, posts title/body, surfaces e
   assert(/创建失败：title is invalid/.test(show(tree)), 'failure surfaced')
 })
 
-await t('NewChannelForm: strips the leading #, posts the channel, surfaces errors, cancel fires', async () => {
+await t('NewChannelForm: strips the leading #, posts title and topic, surfaces errors, cancel fires', async () => {
   let done = null, cancelled = 0
   routes = { '/channel': (u, init) => { const b = JSON.parse(init.body); return ok({ issue: { number: 9, title: '#' + b.title } }) } }
   const props = { repo: 'acme/chat', onDone: (r) => { done = r }, onCancel: () => { cancelled++ } }
@@ -258,12 +258,12 @@ await t('NewChannelForm: strips the leading #, posts the channel, surfaces error
   const nameInput = findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '频道名')[0]
   nameInput.props.onChange({ target: { value: '##后端' } })
   tree = await settle(mod.NewChannelForm, props)
-  findAll(tree, (n) => n.type === 'textarea')[0].props.onChange({ target: { value: 'topic text' } })
+  findAll(tree, (n) => n.type === 'textarea' && n.props['aria-label'] === '话题')[0].props.onChange({ target: { value: '接口与数据约定' } })
   tree = await settle(mod.NewChannelForm, props)
   btn().props.onClick()
   tree = await settle(mod.NewChannelForm, props)
   const post = calls.find((c) => c.u.endsWith('/channel') && c.method === 'POST')
-  assert.deepEqual(post.body, { repo: 'acme/chat', title: '后端', topic: 'topic text' }, 'leading # stripped')
+  assert.deepEqual(post.body, { repo: 'acme/chat', title: '后端', topic: '接口与数据约定' }, 'leading # stripped and the ordinary channel topic posted')
   assert.equal(done.number, 9)
   clickText(tree, /^取消$/); assert.equal(cancelled, 1)
   routes['/channel'] = fail(500, 'boom')
@@ -275,18 +275,18 @@ await t('NewChannelForm: strips the leading #, posts the channel, surfaces error
   assert(/创建失败：boom/.test(show(tree)), 'channel create failure surfaced')
 })
 
-await t('ChannelEditForm: prefills from the thread, saves title/topic via /channel/update, surfaces errors', async () => {
+await t('ChannelEditForm: edits an ordinary channel name and topic, and keeps document channels to rename only', async () => {
   let done = null, cancelled = 0
   const detail = { number: 11, thread: { title: '#产品', body: 'old topic' } }
   routes = { '/channel/update': (u, init) => ok({ issue: JSON.parse(init.body) }) }
   const props = { repo: 'acme/chat', detail, onDone: (r) => { done = r }, onCancel: () => { cancelled++ } }
   let tree = await mount(mod.ChannelEditForm, props)
   const nameInput = findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '频道名')[0]
+  const topicInput = findAll(tree, (n) => n.type === 'textarea' && n.props['aria-label'] === '话题')[0]
   assert.equal(nameInput.props.value, '产品', 'title prefilled without the #')
-  assert.equal(findAll(tree, (n) => n.type === 'textarea')[0].props.value, 'old topic', 'topic prefilled')
+  assert.equal(topicInput.props.value, 'old topic', 'ordinary channel topic prefilled')
   nameInput.props.onChange({ target: { value: '#产品2' } })
-  tree = await settle(mod.ChannelEditForm, props)
-  findAll(tree, (n) => n.type === 'textarea')[0].props.onChange({ target: { value: 'new topic' } })
+  topicInput.props.onChange({ target: { value: 'new topic' } })
   tree = await settle(mod.ChannelEditForm, props)
   clickText(tree, /^保存$/)
   tree = await settle(mod.ChannelEditForm, props)
@@ -294,6 +294,22 @@ await t('ChannelEditForm: prefills from the thread, saves title/topic via /chann
   assert.deepEqual(post.body, { repo: 'acme/chat', number: 11, title: '产品2', topic: 'new topic' })
   assert.equal(done.title, '产品2')
   clickText(tree, /^取消$/); assert.equal(cancelled, 1)
+
+  calls.length = 0
+  const documentDetail = {
+    number: 12,
+    thread: { title: '#项目文档', body: '# 产品\n\n正文' },
+    channelDocument: { kind: 'project-document', revision: 3, hash: 'a'.repeat(64), body: '# 产品\n\n正文' },
+  }
+  tree = await mount(mod.ChannelEditForm, { ...props, detail: documentDetail })
+  assert.equal(findAll(tree, (n) => n.type === 'textarea').length, 0, 'project document body is not an ordinary topic field')
+  findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '频道名')[0].props.onChange({ target: { value: '项目说明' } })
+  tree = await settle(mod.ChannelEditForm, { ...props, detail: documentDetail })
+  clickText(tree, /^保存$/)
+  await settle(mod.ChannelEditForm, { ...props, detail: documentDetail })
+  const documentPost = calls.find((c) => c.u.endsWith('/channel/update') && c.method === 'POST')
+  assert.deepEqual(documentPost.body, { repo: 'acme/chat', number: 12, title: '项目说明' }, 'document channel save omits the Agent-owned body')
+
   routes['/channel/update'] = fail(403, 'not allowed')
   tree = await mount(mod.ChannelEditForm, props)
   clickText(tree, /^保存$/)

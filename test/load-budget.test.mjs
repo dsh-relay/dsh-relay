@@ -72,6 +72,15 @@ const bodies = {
   '/project': { sessionId: 'sess-1', cwd: '/work/acme-app', repo: P, repos: [P], workspace: { id: 'ws-app', title: 'Acme', path: '/work' }, session: { title: '登录页联调' } },
   '/repo': (u) => ({ repo: q(u, 'repo'), private: true, url: 'https://github.com/' + q(u, 'repo'), viewerCanWrite: true, org: q(u, 'repo').split('/')[0] }),
   '/channels': (u) => ({ channels: q(u, 'repo') === P ? channels : q(u, 'repo') === T ? [{ ...channels[1], number: 11, title: '#大厅', comments: 42 }] : [] }),
+  '/project/document/ensure': () => {
+    return {
+      repo: P,
+      number: 23,
+      issue: { number: 23, title: '项目文档', state: 'open', author: 'octocat', comments: 0, updatedAt: iso(1), url: 'https://github.com/acme/app/issues/23', assignees: [], labels: ['channel', 'relay-document'] },
+      document: { topic: '' },
+      created: true,
+    }
+  },
   '/threads': (u) => ({ threads: q(u, 'repo') === P ? threads : [] }),
   '/thread': (u) => (/number=21(&|$)/.test(u) ? channelDetail : detail),
   '/reactions': { supported: true, reactions: { 1: [{ content: '+1', count: 3, me: true }] } },

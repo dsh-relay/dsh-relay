@@ -13,7 +13,6 @@ Instructions for coding agents working in this repository.
 - [docs/COMMUNITY.md](docs/COMMUNITY.md) — the problem, the WoW-guild breakdown, AI & organisational structure, licence
 - [docs/DETAIL.md](docs/DETAIL.md) — behaviour, configuration, limits
 - [docs/PARKING.md](docs/PARKING.md) — parked ideas; issues labelled `on hold` are **not** to be started
-- `docs/superpowers/plans`, `docs/superpowers/specs` — plans and designs
 
 ## Run the tests
 

@@ -40,6 +40,7 @@ function makeClientCtx() {
   const ctx = {
     sidebarRightTabs: { register(def) { defs.push(def); return () => {} } },
     sidebarRight: { openTab(kind) { opened.push(kind); return 'tab-1' } },
+    uiWorkspace: { openSession() {} },
     slots: {
       inject(_key, fn) { return fn() },
       register(opts, component) { regs.push({ opts, component }); return () => {} },
@@ -55,7 +56,7 @@ await t('factory returns a Cordis client plugin injecting the right-sidebar serv
     if (name === 'react') return makeReact()
     throw new Error('unexpected require: ' + name)
   })
-  assert.deepEqual([...mod.inject].sort(), ['layout', 'sidebarRight', 'sidebarRightTabs', 'slots'])
+  assert.deepEqual([...mod.inject].sort(), ['layout', 'sidebarRight', 'sidebarRightTabs', 'slots', 'uiWorkspace'])
   assert.equal(typeof mod.apply, 'function')
 })
 
@@ -111,6 +112,8 @@ await t('registers exactly ONE right-sidebar tab (接力): the views are navigat
   assert.equal(bodies.length, 1, `one pane body, got ${bodies.map((r) => r.opts.key).join(', ')}`)
   assert.equal(bodies[0].opts.key, '@dsh-relay/relay')
   assert.equal(typeof bodies[0].component, 'function')
+  const injected = bodies[0].opts.inject()
+  assert.equal(typeof injected.documentDrafts.start, 'function', 'the pane receives the plugin-level draft controller')
   // The only main-panel occupant is the inbox page keyed relay-inbox (the
   // global 收件箱 nav row); the conversation panel itself is untouched.
   assert.deepEqual(c.regs.filter((r) => r.opts.name === 'main').map((r) => r.opts.key), ['relay-inbox'])
@@ -351,6 +354,32 @@ await t('renderMarkdown renders headings, bold, code, lists, fences, quotes and 
   assert.ok(json.includes('rl-mention'))
   assert.ok(json.includes('rl-md-heading'))
   assert.ok(json.includes('标题'))
+})
+
+await t('renderMarkdown keeps heading levels, table cells and horizontal rules distinct', () => {
+  const headings = JSON.stringify(mod.renderMarkdown('# One\n\n## Two\n\n### Three\n\n#### Four', 'h'))
+  for (const level of [1, 2, 3, 4]) {
+    assert.ok(headings.includes('rl-md-h' + level), 'heading level ' + level + ' is carried into the class list')
+  }
+  assert.ok(headings.includes('"role":"heading"') && headings.includes('"aria-level":1'), 'headings expose their semantic level')
+
+  const table = JSON.stringify(mod.renderMarkdown('| Name | Status | Note |\n| :--- | ---: | :---: |\n| API | ready | `a|b` |\n| UI | soon | left \\| right |', 't'))
+  assert.ok(table.includes('rl-md-table-wrap') && table.includes('rl-md-table'), 'a pipe table renders as a scrollable table')
+  assert.ok(table.includes('"type":"thead"') && table.includes('"type":"tbody"') && table.includes('"type":"th"') && table.includes('"type":"td"'), 'table sections and cells are real elements')
+  assert.ok(table.includes('"textAlign":"left"') && table.includes('"textAlign":"right"') && table.includes('"textAlign":"center"'), 'column alignment survives')
+  assert.ok(table.includes('rl-inline-code') && table.includes('left | right'), 'cell inline Markdown and escaped pipes stay readable')
+  assert.equal(table.includes('rl-md-p'), false, 'table source lines do not fall back to raw paragraphs')
+
+  const rule = JSON.stringify(mod.renderMarkdown('above\n\n---\n\nbelow', 'r'))
+  assert.ok(rule.includes('"type":"hr"') && rule.includes('rl-md-hr'), 'a thematic break renders as a horizontal rule')
+})
+
+await t('document typography sets a clear reading hierarchy and responsive tables', () => {
+  assert.match(mod.CSS, /\.rl-doc-body\s*\{[^}]*max-width:\s*46em;[^}]*line-height:\s*1\.7;/s, 'the project document has a readable measure and line height')
+  assert.match(mod.CSS, /\.rl-doc-body \.rl-md-heading\.rl-md-h1\s*\{[^}]*font-size:\s*var\(--rl-fs-18\)/s, 'the document title is larger than section headings')
+  assert.match(mod.CSS, /\.rl-doc-body \.rl-md-heading\.rl-md-h2\s*\{[^}]*margin:\s*24px 0 8px;[^}]*font-size:\s*var\(--rl-fs-15\)/s, 'sections get clear breathing room')
+  assert.match(mod.CSS, /\.rl-doc-body \.rl-md-list li\s*\{[^}]*margin:\s*3px 0;/s, 'document list items are not packed together')
+  assert.match(mod.CSS, /\.rl-md-table-wrap\s*\{[^}]*overflow-x:\s*auto;/s, 'wide tables scroll inside the pane instead of breaking the layout')
 })
 
 // ---- relative time (pure) -------------------------------------------------
@@ -741,32 +770,30 @@ await t('bilingual: user-authored content is not translated, while new UI copy i
     mod.setLangPref('zh')
   }
 })
-await t('ThreadList meta: relative time sits in the title row; no author line, comment count or wall-clock', () => {
+await t('ThreadList meta: rows stay title-only; author, comments and relative time sit in the hover title', () => {
   const threads = [
     { number: 12, title: '重设计消息行', author: 'octocat', comments: 3, updatedAt: '2026-12-19T21:12:00+08:00', state: 'open' },
     { number: 7, title: '另一个', author: 'mira', comments: 0, updatedAt: '2026-12-19T21:31:00+08:00', state: 'open', isPull: true },
   ]
-  const tree = mod.ThreadList({ threads, selected: 12, onSelect() {}, loading: false, error: null })
-  const s = JSON.stringify(tree)
-  assert.ok(!s.includes('条评论'), 'comment count is gone from the row')
-  assert.ok(!/\d{4}\/\d{1,2}\/\d{1,2}, \d{2}:\d{2}:\d{2}/.test(s), 'no toLocaleString wall-clock timestamp')
-  assert.ok(!s.includes('@octocat') && !s.includes('@mira'), 'author is no longer shown in list rows')
-  // Time is relative, like the message rows. Patch Date.now so the fixture
-  // is deterministic: 21:12 is 18 min before "now".
+  const nodes = (tree) => [tree, ...(tree?.children || []).flat(Infinity).flatMap(nodes)]
   const realNow = Date.now
   Date.now = () => Date.parse('2026-12-19T21:30:00+08:00')
   try {
-    const s2 = JSON.stringify(mod.ThreadList({ threads, selected: 12, onSelect() {}, loading: false, error: null }))
-    assert.ok(s2.includes('18 分钟前'), 'relative time reads like the message rows: ' + s2.slice(0, 200))
-    assert.ok(s2.includes('刚刚'), 'a just-updated thread reads 刚刚')
-    // Full timestamp is still available on hover.
-    assert.ok(s2.includes('2026'), 'absolute time kept as a hover title')
+    const tree = mod.ThreadList({ threads, selected: 12, onSelect() {}, loading: false, error: null })
+    const buttons = nodes(tree).filter((n) => n?.type === 'button' && /rl-item/.test(String(n.props?.className || '')))
+    const visible = JSON.stringify(buttons.map((b) => b.children))
+    assert.ok(!visible.includes('条评论'), 'comment count is gone from the row')
+    assert.ok(!visible.includes('@octocat') && !visible.includes('@mira'), 'author is no longer shown in list rows')
+    assert.ok(!visible.includes('分钟前') && !visible.includes('刚刚'), 'relative time no longer crowds the title row')
+    const hover = buttons.map((b) => String(b.props.title || ''))
+    assert.ok(/重设计消息行[\s\S]*#12[\s\S]*@octocat[\s\S]*3 条评论[\s\S]*更新于 18 分钟前/.test(hover[0]), 'hover carries the full metadata: ' + hover[0])
+    assert.ok(/更新于 刚刚/.test(hover[1]), 'a just-updated thread reads 刚刚 in the hover title')
   } finally {
     Date.now = realNow
   }
   // Bad/missing dates never crash the list.
-  const s3 = JSON.stringify(mod.ThreadList({ threads: [{ number: 1, title: 'x', author: 'a', comments: 1 }], selected: 0, onSelect() {}, loading: false, error: null }))
-  assert.ok(!s3.includes('Invalid Date'), 'missing updatedAt renders no garbage')
+  const missing = JSON.stringify(mod.ThreadList({ threads: [{ number: 1, title: 'x', author: 'a', comments: 1 }], selected: 0, onSelect() {}, loading: false, error: null }))
+  assert.ok(!missing.includes('Invalid Date'), 'missing updatedAt renders no garbage')
 })
 
 await t('dayDividers: a pill sits before the first root of each new day, but never before the very first root', () => {

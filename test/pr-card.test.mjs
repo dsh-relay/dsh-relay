@@ -57,7 +57,7 @@ const detail = {
 const props = {
   detail, loading: false, error: null, draft: '', setDraft() {}, sending: false, onSend: async () => {},
   onWake: (target, opts) => wakeCalls.push({ target, opts }), wakeNote: '',
-  channelActions: null, issueActions: null, onBack: null, repo: 'acme/chat', repoInfo: null, reactionsEnabled: false, viewerLogin: 'octocat',
+  channelActions: null, issueActions: null, onBack: null, repo: 'acme/chat', repoInfo: { private: false, viewerCanWrite: true }, reactionsEnabled: false, viewerLogin: 'octocat',
   onRefresh: () => {}, members: [], providerBase: 'https://github.com',
 }
 
@@ -172,5 +172,28 @@ pr = { ...pr, state: 'merged', merged: true }
 poll.fn()
 await new Promise((r) => setTimeout(r, 0))
 assert.equal(poll.cleared, true, 'polling stops once the PR is merged')
+
+// Write access is part of the affordance: an open, mergeable PR is still not
+// mergeable by someone who cannot write the base repository.
+pr = { ...pr, state: 'open', merged: false, mergeable: true, mergeableState: 'clean' }
+props.repoInfo = { private: false, viewerCanWrite: false }
+hooks = []; cursor = 0; pending = []
+tree = await settle()
+assert.ok(!find(tree, '合并'), 'a viewer without repo write permission gets no Merge button')
+assert.ok(!find(tree, '确认合并'), 'and no merge confirmation can open')
+
+// While write access is unknown, fail closed instead of showing an action
+// that will only come back as an upstream 404.
+props.repoInfo = null
+props.members = []
+hooks = []; cursor = 0; pending = []
+tree = await settle()
+assert.ok(!find(tree, '合并'), 'unknown write permission does not expose Merge')
+
+// The collaborator list is the existing fallback when repoInfo is unavailable.
+props.members = [{ login: 'octocat', role: 'write' }]
+hooks = []; cursor = 0; pending = []
+tree = await settle()
+assert.ok(find(tree, '合并'), 'a known collaborator with write role can still merge')
 
 console.log('pr card: ok')

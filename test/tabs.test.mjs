@@ -674,21 +674,17 @@ await t('UserCard: renders facts for a collaborator and offers a mention action'
     }))
     const emptyText = show(empty)
     assert(/还没有文档内容/.test(emptyText), 'an empty project document has a clear title')
-    assert(/让 Agent 结合当前项目和这段对话，起草第一版。/.test(emptyText), 'the empty state explains that the Agent drafts from context')
+    assert(/让 Agent 在新对话里读完项目，直接写回第一版。/.test(emptyText), 'the empty state explains the one-click conversation flow')
     assert(/让 Agent 起草首版/.test(emptyText), 'the empty state offers a direct first-draft action')
     const draft = findButton(empty, /让 Agent 起草首版/)
-    assert(draft && draft.props.disabled === true && draft.props.title === '当前 DSH 输入框不可用', 'the first-draft action is disabled without composer access')
-    assert(/当前 DSH 输入框不可用/.test(emptyText), 'the unavailable composer is stated in the empty state')
+    assert(draft && draft.props.disabled === true && draft.props.title === '当前 DSH 对话不可用', 'the first-draft action is disabled without conversation navigation')
+    assert(/当前 DSH 对话不可用/.test(emptyText), 'the unavailable conversation service is stated in the empty state')
   })
 
-  await t('project document: the empty-state action inserts a guarded first-draft request into DSH', async () => {
-    const inserted = []
-    const span = { start: 6, end: 6 }
-    const inputActions = {
-      captureInsertion: () => span,
-      insertText(text, at) { inserted.push({ text, at }); return true },
-    }
+  await t('project document: the empty-state action hands the draft to a new DSH conversation', async () => {
     const requested = []
+    let finishStart
+    const startResult = new Promise((resolve) => { finishStart = resolve })
     const emptyDetail = {
       ...detail,
       channelDocument: { ...revisionThree, revision: 1, body: '', hash: '4'.repeat(64), history: [] },
@@ -697,22 +693,68 @@ await t('UserCard: renders facts for a collaborator and offers a mention action'
       detail: emptyDetail,
       onDocumentDraft: (meta) => {
         requested.push(meta)
-        return mod.insertDocumentDraftRequest(inputActions, 'acme/chat', 31, meta)
+        return startResult
       },
     })
     let tree = await mount(mod.ThreadView, requestProps)
-    clickText(tree, /让 Agent 起草首版/)
+    const action = findButton(tree, /让 Agent 起草首版/)
+    assert(action && action.props.disabled !== true, 'the action is enabled when conversation navigation exists')
+    const clicked = action.props.onClick({ preventDefault() {} })
     tree = await settle(mod.ThreadView, requestProps)
 
     assert.equal(requested.length, 1, 'the first-draft action fires once')
     assert.deepEqual(requested[0], { revision: 1, hash: '4'.repeat(64) }, 'the action carries the displayed revision and hash')
-    assert.equal(inserted.length, 1, 'the actual DSH composer insertion runs')
-    assert.deepEqual(inserted[0].at, span, 'insertion keeps the current composer cursor')
-    const prompt = inserted[0].text
-    for (const fragment of ['acme/chat#31', '第 1 版', '4'.repeat(64), 'relay_document update', '写回前先和我确认', '冲突时不要覆盖']) {
-      assert(prompt.includes(fragment), 'first-draft prompt includes ' + fragment)
+    assert(/正在打开新对话…/.test(show(tree)), 'the pending state names the new conversation')
+    finishStart({ ok: true, status: 'running' })
+    await clicked
+    await settle(mod.ThreadView, requestProps)
+  })
+
+  await t('project document: a running draft disables the action, and a finished draft offers the conversation', async () => {
+    const emptyDetail = {
+      ...detail,
+      channelDocument: { ...revisionThree, revision: 1, body: '', hash: '4'.repeat(64), history: [] },
     }
-    assert(/已带入当前 DSH 输入框/.test(show(tree)), 'successful insertion is acknowledged')
+    const busy = await mount(mod.ThreadView, props({
+      detail: emptyDetail,
+      documentDraft: { status: 'running', sessionId: 'sess-draft' },
+      onDocumentDraft: () => {},
+    }))
+    const busyButton = findButton(busy, /Agent 正在起草…/)
+    assert(busyButton && busyButton.props.disabled === true, 'one document cannot start two draft conversations')
+
+    const opened = []
+    const done = await mount(mod.ThreadView, props({
+      documentDraft: { status: 'done', revision: 4, sessionId: 'sess-draft' },
+      onOpenDocumentDraft: (sessionId) => opened.push(sessionId),
+    }))
+    assert(/已由新对话写回第 4 版/.test(show(done)), 'the finished draft is acknowledged beside the new document')
+    clickText(done, /查看对话/)
+    assert.deepEqual(opened, ['sess-draft'], '查看对话 opens the exact drafting conversation')
+
+    const failed = await mount(mod.ThreadView, props({
+      documentDraft: { status: 'failed', error: '项目文档已经变化，请刷新后再试', sessionId: 'sess-draft' },
+      onOpenDocumentDraft: () => {},
+    }))
+    assert(/没有写回：项目文档已经变化，请刷新后再试/.test(show(failed)), 'a failed draft explains why the document stayed unchanged')
+  })
+
+  await t('project document: a failed draft start is shown inline and re-enables the action', async () => {
+    const emptyDetail = {
+      ...detail,
+      channelDocument: { ...revisionThree, revision: 1, body: '', hash: '4'.repeat(64), history: [] },
+    }
+    const requestProps = props({
+      detail: emptyDetail,
+      onDocumentDraft: async () => { throw new Error('项目文档已经变化，请刷新后再试') },
+    })
+    let tree = await mount(mod.ThreadView, requestProps)
+    const button = findButton(tree, /让 Agent 起草首版/)
+    await button.props.onClick({ preventDefault() {} })
+    tree = await settle(mod.ThreadView, requestProps)
+    assert(/项目文档已经变化，请刷新后再试/.test(show(tree)), 'the start error is shown where the action lives')
+    const again = findButton(tree, /让 Agent 起草首版/)
+    assert(again && again.props.disabled !== true, 'the button can be tried again after a refused start')
   })
 
   await t('project document: selected text enters the Agent prompt with its revision and hash', async () => {
@@ -849,6 +891,38 @@ await t('UserCard: renders facts for a collaborator and offers a mention action'
       assert.equal(inserted.length, 4000, 'no more than 4000 characters enter the composer')
       assert(/选选选/.test(inserted), 'the selected text itself is preserved')
     } finally {
+      stub.restore()
+    }
+  })
+
+  await t('project document: the selection toolbar stays clear of the selected text', async () => {
+    const stub = stubSelection('这段文字')
+    const oldWidth = globalThis.window.innerWidth
+    const oldHeight = globalThis.window.innerHeight
+    let box = { left: 40, top: 80, right: 140, bottom: 108, width: 100, height: 28 }
+    stub.selection.rangeCount = 1
+    stub.selection.getRangeAt = () => ({ getBoundingClientRect: () => box })
+    globalThis.window.innerWidth = 900
+    globalThis.window.innerHeight = 700
+    try {
+      let tree = await mount(mod.ThreadView, props())
+      let body = () => findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+      body().props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, props())
+      let bar = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-selection'))[0]
+      assert.equal(bar.props.style.top, '116px', 'the toolbar sits below a selection near the top')
+      assert.equal(bar.props.style.left, '40px')
+
+      box = { left: 40, top: 660, right: 140, bottom: 688, width: 100, height: 28 }
+      body().props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, props())
+      bar = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-selection'))[0]
+      assert.equal(bar.props.style.top, '616px', 'near the bottom it flips above the selection instead of leaving the viewport')
+    } finally {
+      if (oldWidth === undefined) delete globalThis.window.innerWidth
+      else globalThis.window.innerWidth = oldWidth
+      if (oldHeight === undefined) delete globalThis.window.innerHeight
+      else globalThis.window.innerHeight = oldHeight
       stub.restore()
     }
   })

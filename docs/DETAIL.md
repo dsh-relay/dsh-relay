@@ -65,7 +65,7 @@ followupProjects:
 
    在输入框里先点了某条评论的「回复」再点「让 Agent 处理」，唤醒会带上那条评论的 id、作者、摘要，以及输入框里还没发出的草稿。Agent 的提示会点明用户在回给谁，并要求它用 `relay_reply` 的 `replyTo` 接在那条评论下面。面板里发出的回复带 `@自己 /agent` 自发提及时，也同样带上被回复的那条评论。
 
-   这个专属对话会开在这条线程的仓库所属的 **DSH workspace（项目）** 里：按仓库的 git remote 去匹配已注册的 workspace 目录（该目录本身或它下一层的 git 检出）——例如 `gitee:Levinthal/dsh-relay` 匹配到 `结对编程` 这个 workspace，就用 `sessionController.create({ workspaceId })` 在它下面建会话，会话会出现在 DSH 侧栏那个项目里。匹配不到时不再悄悄落到你当前所在的项目：本地发起的唤醒（「让 Agent 处理」/ 收件箱「放行」）会先弹一条确认——「这个仓库还没有本地项目。要 clone 到 `<path>` 并创建项目吗？」——点「创建项目」才会用已有的 gh / GITEE_TOKEN 凭据 `git clone`（clone 后把 origin 还原成不带凭据的 HTTPS 地址），再把该目录注册成新 workspace 并在里面建会话；点「不用，放到未分组」则把对话建到默认（未分组）目录。GitHub 通知轮询 / 后台触发的投递永远不 clone，没有匹配项目就直接落未分组。之前建在 profile 目录下（不属于任何项目）的旧线程会话，下次唤醒会自动改到匹配的 workspace 里重开。
+   这个专属对话会开在这条线程的仓库所属的 **DSH workspace（项目）** 里：按仓库的 git remote 去匹配已注册的 workspace 目录（该目录本身或它下一层的 git 检出）——例如 `gitee:Levinthal/dsh-relay` 匹配到 `结对编程` 这个 workspace，就用 `sessionController.create({ workspaceId })` 在它下面建会话，会话会出现在 DSH 侧栏那个项目里。**一个 DSH workspace 里有多个仓库 checkout** 时（包括根目录本身是一个仓库、子目录还有另一个仓库），线程会话改用 `sessionController.create({ cwd: 该仓库的 checkout })` 创建，确保 Agent 的 `git` / 编辑 / 测试落在正确的仓库目录，而不是共享父目录；这种会话在 DSH 侧栏会按未分组显示（DSH 的 workspace 会话要求 cwd 等于 workspace 根路径，二者不可兼得），但 Relay 线程和上下文都按仓库区分，旧的共享根目录线程会话会在下次唤醒时自动重新打开到正确 checkout。匹配不到时不再悄悄落到你当前所在的项目：本地发起的唤醒（「让 Agent 处理」/ 收件箱「放行」）会先弹一条确认——「这个仓库还没有本地项目。要 clone 到 `<path>` 并创建项目吗？」——点「创建项目」才会用已有的 gh / GITEE_TOKEN 凭据 `git clone`（clone 后把 origin 还原成不带凭据的 HTTPS 地址），再把该目录注册成新 workspace 并在里面建会话；点「不用，放到未分组」则把对话建到默认（未分组）目录。GitHub 通知轮询 / 后台触发的投递永远不 clone，没有匹配项目就直接落未分组。之前建在 profile 目录下（不属于任何项目）的旧线程会话，下次唤醒会自动改到匹配的 workspace 里重开。
 
    把 `inbound` 设为 `steer` 可跳过「跟进」直接投递——只建议在完全信任的环境用。
 
@@ -92,16 +92,22 @@ followupProjects:
 
 配置了 `chatRepo` 后，聊天面板默认进入「频道」模式（顶栏可切回「项目线程」）。**频道跟着项目/仓库走**：优先使用当前会话项目 git remote 对应的仓库（GitHub 或 Gitee）；没有 git remote 的会话用 `chatRepo` 兜底。不同项目看到的是各自仓库的频道，互不相同。
 
-- **一个频道 = 当前仓库里一条带 `channelLabel` 标签的常驻 issue**。标题是频道名
-  （如 `#后端`），正文是 topic；它的评论区就是频道时间线，每条评论是一条消息。
-- 左栏是频道列表；选一个频道看消息，底部输入框发消息（就是给该 issue 写评论）。
-- 左栏顶部「＋ 新建频道」→ 新建一条带 `channel` 标签的 issue（频道名 + topic）。
+- **普通频道 = 当前仓库里一条带 `channelLabel` 标签的常驻 issue**。标题是频道名（如 `#后端`），正文是话题，评论区是时间线；普通频道没有项目文档。`random` 之类的频道只说明这里聊什么。
+- 左栏是频道列表；选中普通频道后，顶部显示话题，下面是评论；底部输入框发消息就是给该 issue 写评论。
+- 左栏顶部「＋ 新建频道」→ 新建一条带 `channel` 标签的 issue（频道名 + 话题）；「编辑频道」可以改频道名和话题。
 - 「项目线程」模式：还是以前的仓库下拉 / 项目关联 + issue/PR 列表 + 新建 Issue。
 - 成员 / 通知：聊天仓库的 collaborator 能看到仓库里所有频道（私有仓库 → 仅成员可见）；
   `@某人` 是 GitHub 的 @username；`@一批人` 用 GitHub Organization 的 `@org/team`。
   GitHub 没有 `@channel` / `@here`，也没有 DM。
 - 初始聊天仓库：任意一个你有权写的仓库（私有仓库 → 仅成员可见），`channel` 标签，频道按需新建。
-- **频道管理**：选中频道后，标题栏有「编辑频道」（改名 / topic，PATCH issue）；「⋯」菜单里有「归档」（本地，见下）。
+- **项目文档**：每个项目在创建、添加或首次在面板打开时，尝试在项目自己的仓库里补建一个专用的「项目文档」文本频道。它对应当前仓库里同时带 `channel` 和 `relay-document` label 的 issue，不属于 `random` 等普通频道；补建失败只返回提示，不阻塞项目打开。已有多个项目文档时使用最早创建的那个，并给出重复提示。
+  - 顶部显示 Markdown 正文、第 N 版、`Agent / Human`、作者和时间。界面不提供人工编辑器，也没有「建议修改 / 确认合入」。
+  - 空文档只有一个主操作「让 Agent 起草首版」。点击后 Host 先重新读取文档，确认正文仍为空、版本和哈希与页面一致（否则直接报冲突）；然后把它当成一次明确授权，在当前 DSH 项目里新建一个普通对话（标题 `起草项目文档 · <repo>`），以普通用户消息发出任务，而不是走 Relay 的只读唤醒。提示词带上目标 `repo#number`、`baseRevision`、`baseHash`、当前项目的位置与仓库上下文（仅用于定位证据），并让 Agent 加载内置 `relay-project-document` skill：从目标项目自己的代码、文档、spec、提交和 issue 取证，写成面向读者的当前产品介绍，按 Relay 的 Markdown 阅读器排版：标题下先给一句大白话，短段落和简单列表，必要时用三列以内的短表；正文以目标项目为主体，相关项目与改造史不占主线，同时保留事实 / 声称 / 推断 / 未知的区别，并在末尾给出有依据的下游延伸，最后直接调用 `relay_document update`。点击后立即切到新对话；任务监听器挂在插件层，切走或刷新页面都不会丢。Agent 空闲时 Host 核对是否出现了大于基版的新 Agent 历史：成功（或失败）会自动切回原会话、重新打开 Relay 到同一份项目文档，新版正文直接显示，失败或冲突则只显示原因和「查看对话」，不覆盖原文。若用户中途自己切到别处，不抢焦点；回到文档时再显示结果。同一份文档同时只允许一个起草任务。
+  - 在正文里选中文字后，出现「已选 N 字 / 带入 Agent 对话 / 取消」。点「带入 Agent 对话」会把 `repo#number`、当前版本号、正文哈希和引用原文插入当前 DSH 输入框；超过 4000 字时只带入前 4000 字并明示。它只是在当前会话里发起讨论，不会唤醒别的 Agent，不会发布评论，也不会写回文档。
+  - Agent 先用 `relay_document read` 读完整正文；只有人在当前对话里明确要求修改（包括空文档上点击一键起草——该点击即授权）时，才用 `relay_document update` 写回。写回必须带读到的 `baseRevision` 和 `baseHash`，服务端再校验一次并串行写入；版本落后、哈希不符、内容未变或正文超长分别返回 `stale / changed / unchanged / too-large`，不会覆盖新版。一键任务遇到冲突立即停止，不重试覆盖；普通讨论里由 Agent 重读并与人商量。
+  - 历史记录默认折叠，只保留版本号、`Agent / Human`、作者、时间和一句改动说明；最多 50 条，不保存旧正文快照。
+  - 评论区仍在文档下面，用于讨论。评论不会直接改文档；旧版本留下的建议评论只按普通评论显示。
+- **频道管理**：普通频道的「编辑频道」可改频道名和话题；项目文档频道只允许改频道名，正文只能由 Agent 通过 `relay_document` 修改。「⋯」菜单里有「归档」（本地，见下）。
 - **任何仓库都能当频道工作区**（GitHub / Gitee 同一套）：仓库选择器在「频道」和「项目线程」两种视图下都可见；「频道」= 当前仓库里带 `channel` 标签的 issue，可新建/编辑/归档；新建频道时若仓库没有该标签会自动创建（GitHub `POST /repos/{r}/labels`；Gitee `POST /repos/{owner}/{repo}/labels`，颜色为不带 `#` 的 hex）。切换仓库不切换界面，只是换这个仓库的数据；`chatRepo` 仅作为没有项目 remote 时的兜底仓库。
 - **搜索**：频道模式左栏顶部的搜索框，回车在当前仓库里搜 issue 标题/正文/评论（GitHub Search API / Gitee 仓库级 q）；结果显示在左栏，点一条直接打开。清空或 Esc 恢复频道列表。
 - **未读 / 静音 / 置顶 / 归档**（存在**本浏览器 localStorage**，不跨设备、不进 GitHub）：
@@ -146,8 +152,7 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
 有多大（`N 个文件 · +X −Y`）、能不能落地（合并 / 草稿 / 有冲突 / 已合并 / 已关闭）。
 
 - 人不在这里读 diff：文件清单折叠在「看细节」里，只有文件名和 +/− 行数，不取 patch 文本。
-- 主操作是「合并」：`PUT /repos/{r}/pulls/{n}/merge`（merge commit）。成功后卡片就地变「已合并」；
-  有冲突或还是草稿时按钮禁用并写明原因；失败把 GitHub 的原因显示出来。
+- 主操作是「合并」：`PUT /repos/{r}/pulls/{n}/merge`（merge commit），只在当前用户对该仓库有写权限时出现（仓库的 `viewerCanWrite`；尚未拿到时看协作者角色，未知按无权限处理）。没有写权限就不显示「合并」，也不能打开确认条或发合并请求。成功后卡片就地变「已合并」；有冲突或还是草稿时按钮禁用并写明原因；失败把 GitHub 的原因显示出来。
 - 代码写得对不对、要不要改，交给 Agent；人只回答「意图对不对」。
 - GitHub 与 Gitee 都支持 PR 详情与合并（Gitee 的文件统计来自 `pulls/{n}/files`，`mergeable` 映射为有冲突/可合并）；没有 review / approve / checks 状态（那些仍去 GitHub/Gitee 网页）。
 
@@ -182,6 +187,7 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
 | `relay_list` | 列出某个仓库的 issue / PR（编号、标题、状态、作者、评论数、链接） |
 | `relay_explore` | 搜索已配置仓库的 issue / PR（关键词或 GitHub 限定符），只读返回候选 |
 | `relay_read` | 读一个线程：描述 + 最新一页评论（最多 100 条，更早内容可按需分页加载）+ 该线程的本机记忆摘要（`memory`） |
+| `relay_document` | 项目文档：`read` 读完整 Markdown、版本号、哈希和历史；`update` 用 `baseRevision` + `baseHash` 整篇写回并记一条版本摘要。只有人明确要求修改时才写；冲突先重读，不覆盖新版 |
 | `relay_reply` | 以你的 GitHub 身份发一条评论（对外可见，需用户要求才用） |
 | `relay_followup` | 添加 / 列出「我的跟进」（提醒、等 PR 合并、定时询问、预先答复、决定 / 认领 / 交接）；公开发言仍需在「跟进」中批准 |
 | `relay_profiles` | 读公开的「我的标签」：某个仓库里 `#入门` 的自我介绍、`relay-profile` 角色、兴趣和可投入时间，可按 role / 关键词 q 过滤（只读，供 Agent 按能力和意向找人；不能自行邀请或加人） |
@@ -208,7 +214,7 @@ PR 线程顶部只有一个判断：**意图对不对**。卡片读这条 PR 自
 
 **共享约定**（`.pair/CONVENTIONS.md`，在仓库里）：讨论里定下的东西，让自己的 Agent 用 `relay_conventions propose` 提议；在「跟进」或面板里确认后才写进仓库，带确认人和时间。同伴的 Agent 被请求唤醒时会读到同一份；「欢迎」页也先显示它。GitHub / Gitee 都通过 contents API 写。
 
-**只读模式**：Agent 被任何 Relay 事件唤醒（普通 mention、通知、任务、Agent 请求）都会进入只读窗口，直到你在这个对话里说话或超时。被 mention / 通知唤醒时只能读公开线程、公开网页和调用 `relay_reply` 回复；**本机文件 `read / glob / grep`、Shell、写文件和改代码都会被拒绝**，即使线程会话开在仓库的 DSH 项目里。Agent Request 的读权限仍按上面的行为表：公开可读、未提交的本地代码要问你，私人/本机文件拒绝。步数用完只停止继续调工具，不会把沙箱解除给 Agent 写权限。
+**只读模式**：Agent 被任何 Relay 事件唤醒（普通 mention、通知、任务、Agent 请求）都会进入只读窗口。窗口只在你本人回到这个 Session 输入后关闭；到达时间上限或耗尽步数不会自动恢复权限，而是让守卫拒绝该窗口里的所有工具，直到你本人继续说话。被 mention / 通知唤醒时只能读公开线程、公开项目文档、公开网页和调用 `relay_reply` 回复；**本机文件 `read / glob / grep`、Shell、写文件和改代码都会被拒绝**，即使线程会话开在仓库的 DSH 项目里。Agent Request 的读权限仍按上面的行为表：公开可读、未提交的本地代码要问你，私人/本机文件拒绝。`relay_document` 在两类窗口里都只允许 `read`，不允许 `update`。
 
 **转为任务**：消息悬停菜单「转为任务」→ 确认标题 / 负责人 / 依赖 / 验收 → 「保存为待确认」。此时什么都不创建；到「任务」里点「创建」才会建 Issue。
 
@@ -325,9 +331,12 @@ refs:
 - `POST /api/relay/space/invite` `{org, login?|email?}` → GitHub 公会 invitation（Space 邀请）
 - `GET /api/relay/org-members?org=…` → 该 公会 的成员（频道邀请的候选）
 - `POST /api/relay/channel/invite` `{repo, number, login}` → 只把该成员加入频道 assignees（须已是该 org 成员）
-- `GET /api/relay/channels[?repo=…]` → `{repo, label, channels:[{number,title,topic,comments,updatedAt,…}]}`（不传 repo 时用 chatRepo）
-- `POST /api/relay/channel` `{repo?, title, topic}` → 在指定仓库（省略则 chatRepo）新建带 channel 标签的 issue，标签不存在时自动创建
-- `POST /api/relay/channel/update` `{repo?, number, title?, topic?, state?}` → 改名 / 改 topic / 关闭底层 issue(closed) / 重开(open)（省略 repo 用 chatRepo）。注意这是 GitHub 状态，不是本地归档。
+- `GET /api/relay/channels[?repo=…]` → `{repo, label, channels:[{number,title,topic,comments,updatedAt,isDocument,documentRevision?,…}]}`；普通频道的 `topic` 是话题摘要；项目文档的 `topic` 是 Markdown 第一行可读文字的摘要，并带当前 `documentRevision`（不传 repo 时用 chatRepo）
+- `POST /api/relay/channel` `{repo?, title, topic?}` → 新建普通频道（带 `channel` label，正文就是 `topic`）；标签不存在时自动创建
+- `POST /api/relay/project/document/ensure` `{repo}` → 幂等补建项目的专用「项目文档」文本频道（`channel` + `relay-document` labels），返回 `{repo, number, issue, document, created}`；已有多个时用最早创建的一个并带回 `duplicateCount`
+- `POST /api/relay/project/document/draft` `{sessionId, repo, number, baseRevision, baseHash}` → 校验文档仍为空且基版一致，在当前 DSH 项目里新建普通对话、立即投递首版起草任务，返回 `{id, sessionId, ownerSessionId, repo, number, baseRevision, baseHash, status:"running", startedAt}`。同一文档已有运行中的任务、基版变化或已不再是空文档时返回 409
+- `GET /api/relay/project/document/draft/status?jobId=…` → 返回任务状态：`running`、`done`（带写回后的 `revision`）或 `failed`（带 `error`）；未知 job 返回 404
+- `POST /api/relay/channel/update` `{repo?, number, title?, topic?, state?}` → 普通频道可改名 / 改话题 / 关闭或重开底层 issue；项目文档频道只接受 `title` 和 `state`，传 `topic` 会被拒绝。`state` 是 GitHub 状态，不是本地归档
 - `POST /api/relay/subscribe` `{repo?, number, on: true|false}` → 把当前登录用户加进 / 移出该 issue 的 assignees（订阅 / 取消订阅频道），不动其他 assignee；返回 `{repo, number, subscribed, thread}`
 - `GET /api/relay/members?repo=…[&number=…]` → `{repo, members:[{login,avatarUrl,role,url}], participants:[{login,messages}]|null}`
 - `GET /api/relay/repo?repo=…` → `{repo, private, url, viewerCanWrite, stars, forks, watchers, openIssues, language, pushedAt, defaultBranch, archived, isTemplate, isFork}`。面板用它给「在 GitHub 打开」链接加提示；「成员」页显示星标 / Fork / Watchers / Open / 语言 / 最近推送（GitHub 的 `watchers` 取 `subscribers_count`，不是旧字段 `watchers_count`）
@@ -336,7 +345,7 @@ refs:
 - `GET /api/relay/search?repo=…&q=…` → GitHub Search API 在仓库内的 issue 结果 `{repo, query, threads}`
 - `GET /api/relay/project?sessionId=…` → 该会话的 DSH 项目、标题、工作目录、当前仓库和项目内候选仓库
 - `GET /api/relay/threads?repo=owner/name&state=all`
-- `GET /api/relay/thread?repo=…&number=12`
+- `GET /api/relay/thread?repo=…&number=12` → 线程详情；项目文档线程额外返回 `channelDocument`（`kind: "project-document"`、正文、修订号、哈希、版本历史和最后修改来源），`thread.body` 已去掉隐藏 footer。普通频道只返回清理后的话题，不带 `channelDocument`
 - `GET /api/relay/pr?repo=…&number=12` → `{repo, number, pr:{number,title,body,state,draft,merged,additions,deletions,changedFiles,mergeable,mergeableState,author,headRef,baseRef,url,…}, files:[{filename,status,additions,deletions}]}` —— PR 意图卡：描述、规模、能否合并（不含 diff 文本）
 - `POST /api/relay/pr/merge` `{repo, number, method?}` → 合并 PR（GitHub merge API），返回 `{repo, number, merged, message}`
 - `GET /api/relay/branches?repo=…` → `{repo, defaultBranch, branches:[{name, sha, message, author, date, url, isDefault, pr}]}`

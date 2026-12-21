@@ -589,7 +589,7 @@ await t('provider: routers fall back per capability when a client lacks the meth
   const minimal = {
     async viewer() { return { login: 'mini' } },
     async listThreads() { return [] },
-    async getThread() { return { number: 1 } },
+    async getThread() { return { number: 1, labels: ['channel'] } },
     async listComments() { return [] },
     async repoInfo() { return { repo: 'o/r' } },
     async listCollaborators() { return [] },
@@ -654,7 +654,7 @@ function svcStub(extra = {}, repos = ['acme/a']) {
   const base = {
     async viewer() { return { login: 'me' } },
     async listThreads() { return [] },
-    async getThread() { return { number: 1 } },
+    async getThread() { return { number: 1, labels: ['channel'] } },
     async listComments() { return [{ id: 5, author: 'a', body: 'hi', createdAt: 'c1', url: 'u' }] },
     async postComment(repo, n, body) { calls.push(['postComment', repo, n, body]); return { id: 9, author: 'me', body, createdAt: 'c', url: 'u' } },
     async createIssue(repo, title, body) { return { number: 13, title, body, state: 'open', author: 'me', url: 'u', comments: 0, updatedAt: 'u', labels: ['channel'], assignees: [] } },

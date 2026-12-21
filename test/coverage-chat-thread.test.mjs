@@ -1367,7 +1367,7 @@ await t('pin and archive from the thread menu: the pin persists, archiving also 
   tree = await headMenu(tree)
   menuItem(tree, '归档').props.onClick()
   tree = await settlePanel(8)
-  assert.equal(calls.filter((c) => c.method === 'POST' && !c.u.includes('/usage')).length, 0, 'archiving is local, nothing but usage tracking is POSTed')
+  assert.equal(calls.filter((c) => c.method === 'POST' && !c.u.includes('/usage') && !c.u.includes('/project/document/ensure')).length, 0, 'archiving is local; only usage tracking and the opening document check may POST')
   assert.equal(findNode(tree, (n) => n.props.role === 'menuitem' && deepText(n).join('') === '归档'), null, 'the menu closed after archiving')
 })
 
@@ -1410,7 +1410,7 @@ await t('edit channel: the form POSTs /channel/update and the head shows the new
   findNode(tree, (n) => n.type === 'button' && deepText(n).join('') === '保存').props.onClick()
   tree = await settlePanel(8)
   const post = calls.find((c) => c.method === 'POST' && c.u.includes('/channel/update'))
-  assert.deepEqual(post.body, { repo: 'acme/team', number: 11, title: '新名字' }, 'the update POSTs only the new name')
+  assert.deepEqual(post.body, { repo: 'acme/team', number: 11, title: '新名字', topic: '随便聊' }, 'the ordinary-channel update POSTs the new name and its current topic')
   assert.ok(/新名字/.test(flat(tree)), 'the thread head reflects the rename')
 })
 

@@ -48,6 +48,7 @@ async function startMock() {
       created_at: '2026-12-19T09:59:00Z', html_url: 'https://github.com/acme/pair-mesh/issues/12#issuecomment-501',
     }],
     otherComments: new Map(), giteeIssues: [], giteeComments: [], giteePolls: 0,
+    labels: ['relay-task'], failDocument: false,
   }
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
@@ -61,13 +62,28 @@ async function startMock() {
     if (req.method === 'GET' && p === '/repos/acme/ui/issues/1') return send(200, { number: 1, title: 'ui issue', state: 'open', user: { login: 'xiaoli' }, body: 'ui issue body', labels: [], assignees: [], html_url: 'u', created_at: '2026-12-18T10:00:00Z', updated_at: '2026-12-19T10:00:00Z' })
     if (req.method === 'GET' && p === '/repos/acme/ui/issues/1/comments') return send(200, [])
     if (req.method === 'GET' && p === '/repos/acme/chat/issues') return send(200, [])
-    if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues') return send(200, [threadIssue, expiredTaskIssue, ...state.created])
+    if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues') {
+      if (state.failDocument && String(u.searchParams.get('labels') || '').includes('relay-document')) {
+        return send(503, { message: 'document service unavailable' })
+      }
+      return send(200, [threadIssue, expiredTaskIssue, ...state.created])
+    }
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12') return send(200, threadIssue)
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12/comments') return send(200, [...state.comments12].reverse())
     if (req.method === 'POST' && p === '/repos/acme/pair-mesh/issues/12/comments') {
       return readBody((b) => { state.posts.push(b); send(201, { id: 900 + state.posts.length, user: { login: 'tester' }, body: b.body, created_at: '2026-12-19T11:00:00Z', html_url: 'new' }) })
     }
-    if (req.method === 'GET' && p === '/repos/acme/pair-mesh/labels/relay-task') return send(200, { name: 'relay-task' })
+    const labelPath = /^\/repos\/acme\/pair-mesh\/labels\/([^/]+)$/.exec(p)
+    if (req.method === 'GET' && labelPath) {
+      const name = decodeURIComponent(labelPath[1])
+      return state.labels.includes(name) ? send(200, { name }) : send(404, { message: 'Not Found' })
+    }
+    if (req.method === 'POST' && p === '/repos/acme/pair-mesh/labels') {
+      return readBody((b) => {
+        if (!state.labels.includes(b.name)) state.labels.push(b.name)
+        send(201, { name: b.name, color: b.color })
+      })
+    }
     const subAdd = /^\/repos\/acme\/pair-mesh\/issues\/(\d+)\/sub_issues$/.exec(p)
     if (req.method === 'POST' && subAdd) return readBody((b) => { state.subIssues = (state.subIssues ??= []).concat({ parent: subAdd[1], id: b.sub_issue_id }); send(201, { number: Number(subAdd[1]) }) })
     const subDel = /^\/repos\/acme\/pair-mesh\/issues\/(\d+)\/sub_issue$/.exec(p)
@@ -503,6 +519,11 @@ await t('createProjectForRepo: clones the clean URL with GIT_ASKPASS, resets ori
   })
   assert.equal(r.ok, true)
   assert.equal(r.workspaceId, 'ws-9')
+  const documentIssue = mock.state.created.find((issue) => issue.labels.some((label) => label.name === 'relay-document'))
+  assert.ok(documentIssue, 'creating a project also creates its dedicated project document channel')
+  assert.equal(r.documentNumber, documentIssue.number)
+  assert.equal(documentIssue.title, '项目文档')
+  assert.deepEqual(documentIssue.labels.map((label) => label.name).sort(), ['channel', 'relay-document'])
   assert.deepEqual(created, [target])
   assert.equal(gitCalls[0][2], 'https://github.com/acme/pair-mesh.git', 'the clone URL is the clean one')
   assert.ok(!gitCalls.flat().join(' ').includes('test-token'), 'the token never appears in git argv')
@@ -512,10 +533,13 @@ await t('createProjectForRepo: clones the clean URL with GIT_ASKPASS, resets ori
   assert.match(gitCalls[1].join(' '), /set-url origin https:\/\/github\.com\/acme\/pair-mesh\.git/, 'origin is reset to the clean URL')
   await assert.rejects(() => gc.createProjectForRepo('not-a-repo'), /invalid repository/)
   services.workspaceRegistry = { list: () => [{ id: 'ws-1', path: checkout, title: 'proj' }], create: async () => { throw new Error('should not create again') } }
+  mock.state.failDocument = true
   const existing = await gc.createProjectForRepo('acme/pair-mesh', {
     runGit: async () => { throw new Error('should not clone again') },
   })
   assert.equal(existing.already, true, 'a repo whose workspace exists is not cloned again')
+  assert.match(existing.documentWarning, /document service unavailable/, 'a document-channel failure does not block opening an existing project')
+  mock.state.failDocument = false
   delete services.workspaceRegistry
 })
 
@@ -1339,6 +1363,68 @@ await t('threadSessionFor: a project without an id and the workingDirectory serv
   delete services.sessionController
   delete services.sessionTitle
   world.handlers.get('agent/disposed').forEach((h) => h({ agent: { id: pathAgent.id } }))
+})
+
+await t('threadSessionFor: a workspace with two repositories runs each thread in its own checkout', async () => {
+  const root = path.join(baseDir, 'multi-repo')
+  const web = path.join(root, 'web')
+  const api = path.join(root, 'api')
+  for (const [dir, remote] of [[web, 'https://github.com/acme/web.git'], [api, 'https://github.com/acme/api.git']]) {
+    fs.mkdirSync(dir, { recursive: true })
+    execFileSync('git', ['init', '-q', dir])
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', remote])
+  }
+  const previous = {
+    workspaceRegistry: services.workspaceRegistry,
+    sessionController: services.sessionController,
+    sessionTitle: services.sessionTitle,
+  }
+  const creates = []
+  const createdIds = []
+  try {
+    services.workspaceRegistry = { list: () => [{ id: 'ws-multi', path: root, title: '双仓项目' }] }
+    services.sessionController = {
+      create: async (request) => {
+        creates.push(request)
+        const id = 'sess-multi-' + creates.length
+        createdIds.push(id)
+        const agent = steerRecorder(id, request.cwd || root)
+        world.agents.set(id, agent)
+        for (const fn of world.handlers.get('agent/created') ?? []) fn({ agent })
+        return { sessionId: id }
+      },
+    }
+    services.sessionTitle = { get: () => ({ title: '' }), rename: () => {} }
+
+    const webEvent = { repo: 'acme/web', number: 401, title: '网页修复', reason: 'manual' }
+    const first = await gc.deliverEvent(webEvent)
+    assert.equal(first.error, undefined, JSON.stringify(first))
+    assert.deepEqual(creates[0], { cwd: web }, 'the web thread opens in the web checkout, not the shared workspace')
+    assert.equal(first.sessionId, createdIds[0])
+
+    const apiEvent = { repo: 'acme/api', number: 402, title: '接口修复', reason: 'manual' }
+    const second = await gc.deliverEvent(apiEvent)
+    assert.equal(second.error, undefined, JSON.stringify(second))
+    assert.deepEqual(creates[1], { cwd: api }, 'the api thread opens in the api checkout')
+    assert.notEqual(second.sessionId, first.sessionId, 'different repositories do not share one thread Session')
+
+    const third = await gc.deliverEvent(webEvent)
+    assert.equal(third.sessionId, first.sessionId, 'a thread reuses its live checkout Session')
+    assert.equal(creates.length, 2, 'reuse does not create another Session')
+
+    // Older Relay releases opened every thread in the shared workspace root.
+    // That Session must be replaced when the workspace has multiple repos.
+    world.agents.get(first.sessionId).session.header.cwd = root
+    const repaired = await gc.deliverEvent(webEvent)
+    assert.equal(creates.length, 3, 'a wrong-root Session is re-homed')
+    assert.deepEqual(creates[2], { cwd: web }, 're-homed to the repository checkout')
+    assert.notEqual(repaired.sessionId, first.sessionId, 'the stale workspace-root Session is not reused')
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete services[key]
+      else services[key] = value
+    }
+  }
 })
 
 await t('createProjectForRepo: registry failures are reported, not swallowed', async () => {

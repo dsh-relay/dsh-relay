@@ -244,7 +244,7 @@ window.__ModuleLoader__.load({
       "首次设置": "First-time setup",
       "接力": "Relay",
       "把仓库讨论搬进右侧栏": "Bring repo discussions into the sidebar",
-      "直接打开跟进": "Open Follow-ups",
+      "直接打开收件箱": "Open Inbox",
       "账号": "Accounts",
       "要聊哪个仓库": "Which repository to open",
       "拉不到仓库列表：": "Could not load repository list: ",
@@ -254,11 +254,10 @@ window.__ModuleLoader__.load({
       "未连接": "Not connected",
       "还没有连接代码托管账号": "No code host account connected",
       "连接账号": "Connect account",
-      "打开跟进": "Open Follow-ups",
+      "打开收件箱": "Open Inbox",
       "聊天": "Chat",
       "分支": "Branches",
       "成员": "Members",
-      "跟进": "Follow-ups",
       "动态": "Activity",
       "设置": "Settings",
       "发送评论": "Send comment",
@@ -280,12 +279,12 @@ window.__ModuleLoader__.load({
       "恢复记忆": "Restore memory",
       "新建跟进": "New follow-up",
       "跟进行动": "Follow-up action",
-      "跟进打开线程": "Follow-ups · open thread",
+      "收件箱打开线程": "Inbox · open thread",
       "打开接力": "Open Relay",
       "查看聊天": "View chat",
       "查看分支": "View branches",
       "查看成员": "View members",
-      "查看跟进": "View Follow-ups",
+      "查看收件箱": "View Inbox",
       "查看记忆": "View memory",
       "查看动态": "View activity",
       "查看设置": "View settings",
@@ -421,7 +420,6 @@ window.__ModuleLoader__.load({
       "移除项目「{name}」？只会从 Relay 列表移除，不会删除仓库或记忆。": "Remove project \"{name}\"? This only removes it from Relay — the repository and memory are untouched.",
       "已移除项目": "Project removed",
       "这个仓库不在项目列表中": "This repository is not in the project list",
-      "团队仓库不能从项目中移除": "A team repository cannot be removed from Projects",
       "在 GitHub 管理公会邀请": "Manage guild invitations on GitHub",
       "公会": "Guild",
       "打开 GitHub 公会邀请": "Open GitHub guild invitations",
@@ -449,8 +447,8 @@ window.__ModuleLoader__.load({
       "已接手 ": "Accepted ",
       "展开项目": "Expand Projects",
       "折叠项目": "Collapse Projects",
-      "展开公会": "Expand Guild",
-      "折叠公会": "Collapse Guild",
+      "展开 Space": "Expand Space",
+      "折叠 Space": "Collapse Space",
       "展开频道": "Expand channels",
       "折叠频道": "Collapse channels",
       "展开 Issue": "Expand issues",
@@ -549,7 +547,6 @@ window.__ModuleLoader__.load({
       "验收条件（可空）": "Acceptance condition (optional)",
       "保存为待确认": "Save for confirmation",
       "协作": "Collaboration",
-      "项目约定": "Project conventions",
       "待处理": "Pending",
       "没有待处理的通知。": "No pending notifications.",
       "放行给 Agent：送进对话处理，并跳到这条线程": "Approve for Agent: deliver to the conversation and open this thread",
@@ -604,8 +601,6 @@ window.__ModuleLoader__.load({
       "复制风格分析提示词": "Copy style-analysis prompt",
       "已复制提示词": "Prompt copied",
       "按角色筛选": "Filter by role",
-      "找搭子": "Find a partner",
-      "还没有发过招募贴。": "No recruiting posts yet.",
       "意图": "Intent",
       "已合并": "Merged",
       "草稿": "Draft",
@@ -677,7 +672,7 @@ window.__ModuleLoader__.load({
       "更新中…": "Updating…",
       "更新": "Update",
       " 请接手": " asked to take over",
-      "公会操作": "Guild actions",
+      "Space 操作": "Space actions",
       "邀请到哪个公会": "Invite to guild",
       "读取图片失败": "Could not read the image",
       "图片上传失败：": "Image upload failed: ",
@@ -781,7 +776,6 @@ window.__ModuleLoader__.load({
       [/^我的跟进 · (\d+)$/, 'Follow-ups · $1'],
       [/^待确认 · (\d+)$/, 'To confirm · $1'],
       [/^等待中 · (\d+)$/, 'Waiting on · $1'],
-      [/^项目约定 · (\d+)$/, 'Project conventions · $1'],
       // Before the generic "等 …" rule: a person we wait on reads differently from a dependency.
       [/^等 @(.+) 回复$/, 'Waiting for @$1 to reply'],
       [/^等 (.+)$/, 'waiting on $1'],
@@ -790,7 +784,7 @@ window.__ModuleLoader__.load({
       [/^请求 @(\S+) 接手$/, 'asked @$1 to take over'],
       [/^Agent 动态 · (\d+)$/, 'Agent Activity · $1'],
       [/^仓库成员 · (\d+)$/, 'Members · $1'],
-      [/^跟进 · (\d+)$/, 'Follow-ups · $1'],
+      [/^收件箱 · (\d+)$/, 'Inbox · $1'],
       [/^总点击 (\d+) 次$/, '$1 total clicks'],
       [/^回复 (.+)$/, 'Reply to $1'],
       [/^切换 (.+)$/, 'Switch $1'],
@@ -1067,7 +1061,7 @@ window.__ModuleLoader__.load({
         // The team is a legitimate place, so it never reads as a deviation;
         // from a project Session it still offers the one-step way back.
         const back = Boolean(project) && project !== current
-        return { ...none, tone: 'anchor', label: '公会', showBack: back, backTo: back ? project : '', backLabel: back ? '← 回到当前项目' : '' }
+        return { ...none, tone: 'anchor', label: 'Space', showBack: back, backTo: back ? project : '', backLabel: back ? '← 回到当前项目' : '' }
       }
       // manual: a deviation, with the way back when an anchor exists
       const canGoBack = Boolean(anchor) && anchor.repo !== current
@@ -2524,12 +2518,6 @@ a.rl-btn { cursor: pointer; }
 .rl-popout-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--rl-rule); }
 .rl-popout-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-12-5); font-weight: 600; color: var(--rl-ink); }
 .rl-popout-frame { flex: 1 1 auto; width: 100%; border: 0; background: #fff; }
-.rl-recruit-list { display: flex; flex-direction: column; gap: 4px; }
-.rl-recruit-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--rl-r-card); background: transparent; text-decoration: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
-.rl-recruit-body { padding: 4px 10px 10px; }
-.rl-recruit-row:hover { background: var(--rl-hover); }
-.rl-recruit-title { font-size: var(--rl-fs-13-5); font-weight: 600; color: var(--rl-ink); }
-.rl-recruit-meta { font-size: var(--rl-fs-11-5); color: var(--rl-muted); }
 .rl-page-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-18); font-weight: 700; line-height: 1.25; color: var(--rl-ink); }
 .rl-page-actions { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 /* Every page body shares the chat's gutter and reading measure. */
@@ -2583,11 +2571,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
    neither owns a full-width row of its own. */
 .rl-sidebar-brandline { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 0 4px 0 6px; margin-bottom: 6px; }
 .rl-sidebar-wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.3; }
-.rl-sidebar-partner { appearance: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; min-height: 28px; padding: 0 7px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
-.rl-sidebar-partner:hover:not(:disabled) { background: var(--rl-rail-control); color: var(--rl-ink); }
-.rl-sidebar-partner:active:not(:disabled) { background: var(--rl-active); }
-.rl-sidebar-partner:disabled { opacity: 0.45; cursor: not-allowed; }
-.rl-sidebar-partner svg { flex: 0 0 auto; }
 .rl-team-mark { display: inline-flex; flex: 0 0 auto; width: 22px; height: 22px; border-radius: var(--rl-r-action); overflow: hidden; }
 .rl-team-mark svg { display: block; width: 22px; height: 22px; }
 .rl-inbox-entry { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 0 0 8px; padding: 4px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-ink); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 600; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
@@ -3006,11 +2989,6 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 .rl-welcome-empty { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; }
 .rl-welcome-line { color: var(--rl-muted); font-size: var(--rl-fs-12-5); }
 /* the team's conventions rest under the empty line as plain reading */
-.rl-welcome-conventions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; margin-top: 24px; text-align: left; }
-.rl-welcome-conv-list { display: flex; flex-direction: column; gap: 10px; }
-.rl-welcome-conv { display: flex; flex-direction: column; gap: 2px; }
-.rl-welcome-conv-head { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 600; line-height: 1.4; }
-.rl-welcome-conv-body { color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; overflow-wrap: anywhere; }
 /* a form is a page, not a card: same gutter, same measure, visible labels */
 .rl-form-screen { flex: 1; min-height: 0; overflow-y: auto; padding: 4px var(--rl-gutter) 24px; display: flex; flex-direction: column; gap: 20px; }
 .rl-form-head { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
@@ -3388,7 +3366,6 @@ a.rl-btn-mini { text-decoration: none; }
   .rl-sidebar .rl-space-org-toggle,
   .rl-sidebar .rl-team-empty,
   .rl-sidebar .rl-project-add-btn,
-  .rl-sidebar .rl-sidebar-partner,
   .rl-sidebar .rl-settings-gear { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4917,18 +4894,9 @@ a.rl-btn-mini { text-decoration: none; }
 
     /**
      * The repo has nothing to open yet (no channel, no open thread): a single
-     * line plus the way in. The project's conventions still rest under it —
-     * a first-time reader should see what the team has agreed.
+     * line plus the way in.
      */
     function Welcome({ onNewChannel, onNewIssue, repo, onAddProject }) {
-      const [conv, setConv] = useState(null)
-      useEffect(() => {
-        let cancelled = false
-        if (!repo) { setConv(null); return undefined }
-        api('/conventions?repo=' + encodeURIComponent(repo)).then((d) => { if (!cancelled) setConv(d && d.shared ? d.shared : null) }).catch(() => { if (!cancelled) setConv(null) })
-        return () => { cancelled = true }
-      }, [repo])
-      const entries = (conv && Array.isArray(conv.entries)) ? conv.entries : []
       if (repo === '') {
         return h('div', { className: 'rl-main rl-welcome' },
           h('div', { className: 'rl-welcome-empty' },
@@ -4946,13 +4914,6 @@ a.rl-btn-mini { text-decoration: none; }
           h('button', { type: 'button', className: 'rl-btn rl-btn-soft rl-btn-mini', onClick: onNewChannel }, '新建频道'),
           h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: onNewIssue }, '新建 Issue'),
         ),
-        entries.length ? h('section', { className: 'rl-welcome-conventions' },
-          h('h3', { className: 'rl-section-title' }, '项目约定 · ' + entries.length),
-          h('div', { className: 'rl-welcome-conv-list' }, entries.slice(0, 6).map((e) => h('div', { key: e.id, className: 'rl-welcome-conv' },
-            h('span', { className: 'rl-welcome-conv-head' }, raw(e.heading)),
-            h('span', { className: 'rl-welcome-conv-body' }, raw(String(e.body || '').replace(/\s+/g, ' ').slice(0, 200))),
-          ))),
-        ) : null,
       )
     }
 
@@ -5316,7 +5277,6 @@ a.rl-btn-mini { text-decoration: none; }
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: '我的标签', badge: rows.length || null, onBack }),
         h('div', { className: 'rl-inbox-body' },
-          h(PeopleTabs, { tab: 'tags', onOpenView }),
           error ? h('div', { className: 'rl-notice rl-error', role: 'alert' },
             error,
             h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', onClick: () => setTick((v) => v + 1) }, '重试'),
@@ -6182,7 +6142,7 @@ a.rl-btn-mini { text-decoration: none; }
             // First run is the panel's welcome state, so it opens on the mark.
             h('div', { className: 'rl-wizard-mark' }, h(RelayMark, { size: 58 })),
             h('div', { className: 'rl-wizard-title' }, '把仓库讨论搬进右侧栏'),
-            openInbox ? h('button', { type: 'button', className: 'rl-inbox-entry', onClick: openInbox }, h(InboxIcon, { size: 16 }), '直接打开跟进') : null,
+            openInbox ? h('button', { type: 'button', className: 'rl-inbox-entry', onClick: openInbox }, h(InboxIcon, { size: 16 }), '直接打开收件箱') : null,
           ),
 
           h('section', { className: 'rl-wizard-section', 'aria-labelledby': 'rl-wizard-account' },
@@ -6238,7 +6198,7 @@ a.rl-btn-mini { text-decoration: none; }
           ),
           h('div', { className: 'rl-row rl-disconnected-actions' },
             h('button', { type: 'button', className: 'rl-btn rl-btn-primary', onClick: onConnect }, '连接账号'),
-            openInbox ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost', onClick: openInbox }, '打开跟进') : null,
+            openInbox ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost', onClick: openInbox }, '打开收件箱') : null,
           ),
         ),
         openSettings ? h(SettingsGear, { onClick: openSettings }) : null,
@@ -6246,53 +6206,17 @@ a.rl-btn-mini { text-decoration: none; }
     }
 
 
-    // 找搭子：我们公开发过的招募贴一览。发新帖时在这里加一条。
-    const RECRUIT_POSTS = [
-      {
-        title: '招搭子：一起把「接力」做成 DSH 里的开源协作层',
-        url: 'https://github.com/dsh-relay/dsh-relay/issues/42',
-        repo: 'dsh-relay/dsh-relay',
-        date: '2026-12-20',
-        body: "## 我们在做什么\n\n**接力（Relay）** 是 DeepSeek Harness（DSH）的一个插件：把 GitHub / Gitee 的 issue / PR 线程当作聊天频道，和当前对话并排看。你在频道里 `@你` 会进对方的收件箱，`@你 /agent` 才会唤醒你的 Agent；任务、Agent 请求、权限、记忆也都在同一边栏里。\n目标：让一群人和他们的 Agent 像在一个 Slack 里协作，而数据全部留在 GitHub 上（issue 就是频道，评论就是消息）。\n\n- 仓库：https://github.com/dsh-relay/dsh-relay （public · MPL-2.0 + NO CLAUDE）\n- 公开频道：[#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)\n- 10 分钟上手：`docs/ONBOARDING.md`\n- 待认领任务板：#25\n\n## 想找什么样的搭子\n\n- **DSH 插件开发**：写过 Host / Client 插件、用过 Cordis 接口、愿意碰 DSH 的 API\n- **前端**：接力是「无构建的 React + 原生 CSS」，就一个 `client.js`\n- **Agent 协作 / 多 Agent / MCP 方向**：愿意一起把「陌生人怎么进来、任务怎么认领」想清楚的人\n- **文档、翻译、试用反馈** 也一样需要——不用写代码\n\n## 怎么加入\n\n先安装好 DSH 和接力插件，再来找搭子：\n\n1. 在 DSH 的 **Plugins → Add plugin** 里填 npm 包名 `@dsh-relay/relay`，启用插件后刷新页面（详见 [README](https://github.com/dsh-relay/dsh-relay#readme)）；\n2. 打开 Relay，在 [#社区](https://github.com/dsh-relay/community/issues/1) 或 [#入门](https://github.com/dsh-relay/community/issues/2) 回一句：你是谁、想做什么、这周能花多少时间；\n3. 想动手就从 #25 的「待认领」里挑一个，回一句「我来」。\n\n只有装好插件，频道、通知、任务和 Agent 请求才能在 DSH 里连起来一起用。\n\n## 也 @ 几位做了相邻项目的朋友\n\n不是拉群，就是看到你们做的东西和接力在同一个问题上：\n\n- @mcsweb —— [dsh-plugin-team-chat](https://github.com/mcsweb/dsh-plugin-team-chat)（self-hosted 团队聊天 + 邀请码）\n- @DandanLLab —— [dsh-plugin-team-group](https://github.com/DandanLLab/dsh-plugin-team-group)（团队小组、邀请审批）\n- @MichaelShii —— [dsh-plugin-teamflow](https://github.com/MichaelShii/dsh-plugin-teamflow)（团队研发流水线）\n\n你们要是觉得这事儿值得聊，来 #社区 说两句就好。\n\n",
-      },
-    ]
-
-    function RecruitPanel({ onBack, onOpenView }) {
-      const [open, setOpen] = useState(null)
-      return h('div', { className: 'rl-root rl-page rl-inbox-page' },
-        h(PageBar, { title: '找搭子', onBack }),
-        h('div', { className: 'rl-inbox-body' },
-          h(PeopleTabs, { tab: 'recruit', onOpenView }),
-          RECRUIT_POSTS.length
-            ? h('div', { className: 'rl-recruit-list' },
-                RECRUIT_POSTS.map((p, i) => h('div', { key: p.url, className: 'rl-recruit-item' },
-                  h('button', {
-                    type: 'button', className: 'rl-recruit-row', 'aria-expanded': open === i ? 'true' : 'false',
-                    onClick: () => setOpen(open === i ? null : i),
-                  },
-                    h('span', { className: 'rl-recruit-title' }, raw(p.title)),
-                    h('span', { className: 'rl-recruit-meta' }, p.repo + (p.date ? ' · ' + p.date : '')),
-                  ),
-                  open === i ? h('div', { className: 'rl-recruit-body rl-md' }, renderMarkdown(p.body || '', 'recruit-')) : null,
-                )),
-              )
-            : h('div', { className: 'rl-empty' }, '还没有发过招募贴。'),
-        ),
-      )
-    }
-
     const RELAY_VIEW_STORAGE = 'dsh-relay/view'
     const RELAY_VIEWS = {
       chat: { label: '聊天', group: 0 },
       branches: { label: '分支', group: 1 },
       members: { label: '成员', group: 1 },
-      inbox: { label: '跟进', group: 2 },
+      inbox: { label: '收件箱', group: 2 },
       tasks: { label: '任务', group: 2 },
       requests: { label: '请求', group: 2 },
       permissions: { label: '权限', group: 3 },
       memory: { label: '记忆', group: 3 },
       tags: { label: '我的标签', group: 3 },
-      recruit: { label: '找搭子', group: 3 },
       activity: { label: '动态', group: 3 },
       settings: { label: '设置', group: 4 },
     }
@@ -6307,8 +6231,8 @@ a.rl-btn-mini { text-decoration: none; }
       'channel.subscribe': '订阅频道', 'channel.invite': '邀请成员', 'issue.create': '新建 Issue', 'issue.close': '关闭 Issue', 'issue.reopen': '重新打开',
       'thread.pin': '置顶', 'thread.archive': '归档', 'search.run': '搜索', 'repo.switch': '切换仓库',
       'memory.write': '写入记忆', 'memory.restore': '恢复记忆', 'followup.create': '新建跟进', 'followup.action': '跟进行动',
-      'inbox.open_thread': '跟进打开线程', 'tab.relay': '打开接力', 'view.chat': '查看聊天', 'view.branches': '查看分支',
-      'view.members': '查看成员', 'view.inbox': '查看跟进', 'view.memory': '查看记忆', 'view.activity': '查看动态', 'view.settings': '查看设置',
+      'inbox.open_thread': '收件箱打开线程', 'tab.relay': '打开接力', 'view.chat': '查看聊天', 'view.branches': '查看分支',
+      'view.members': '查看成员', 'view.inbox': '查看收件箱', 'view.memory': '查看记忆', 'view.activity': '查看动态', 'view.settings': '查看设置',
     }
 
     /** Settings view: preferences, credentials, permissions, and diagnostics. */
@@ -6501,7 +6425,7 @@ a.rl-btn-mini { text-decoration: none; }
         go('chat')
       }
       const viewPane = (v) => v === 'chat'
-        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, documentDrafts: props?.documentDrafts, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), openRecruit: () => go('recruit'), onOpenView: go })
+        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, documentDrafts: props?.documentDrafts, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), onOpenView: go })
         : v === 'branches' ? h(BranchesPanel, { onBack: back, active: v === view })
           : v === 'members' ? h(MembersPanel, { onBack: back, active: v === view })
             : v === 'inbox' ? h(InboxPanel, { sessionId: props && props.sessionId, active: v === view, onOpenView: go, onBack: back, openThread })
@@ -6510,7 +6434,6 @@ a.rl-btn-mini { text-decoration: none; }
                   : v === 'permissions' ? h(PermissionsView, { onBack: back, active: v === view })
                     : v === 'memory' ? h(MemoryPanel, { sessionId: props && props.sessionId, onBack: back, active: v === view })
                       : v === 'tags' ? h(TagsPanel, { onBack: back, onOpenView: go, active: v === view })
-                      : v === 'recruit' ? h(RecruitPanel, { onBack: back, onOpenView: go, active: v === view })
                       : v === 'settings' ? h(SettingsPanel, { onBack: back, onOpenView: go, langPref: readLangPref(), lang, active: v === view, onLangChange: (pref) => { setLangPref(pref); setLang(activeLang()) } })
                         : h(AgentActivityPanel, { onBack: back, active: v === view })
       return h('div', { className: 'rl-root rl-shell' },
@@ -6729,8 +6652,8 @@ a.rl-btn-mini { text-decoration: none; }
       const hasWorkspace = Boolean(context?.workspace || context?.cwd)
       const defaultChat = hasWorkspace ? '' : status.chatRepo
       // Repositories explicitly treated as Projects. A project keeps its own
-      // channels when one is created; it must never be reclassified into the
-      // Guild just because it now carries channel issues.
+      // channels when one is created; it must never be reclassified into a
+      // Space just because it now carries channel issues.
       const [projectRepos, setProjectRepos] = useState(() => {
         try {
           const raw = JSON.parse(localStorage.getItem('dsh-relay/project-repos') || '[]')
@@ -8185,15 +8108,11 @@ a.rl-btn-mini { text-decoration: none; }
               h('div', { className: 'rl-sidebar-brandline' },
                 h('span', { className: 'rl-team-mark', title: 'Relay', 'aria-label': 'Relay' }, h(RelayMark, { size: 22 })),
                 h('span', { className: 'rl-sidebar-wordmark' }, '接力'),
-                h('button', {
-                  type: 'button', className: 'rl-sidebar-partner', title: '找搭子',
-                  onClick: () => { if (props && typeof props.openRecruit === 'function') props.openRecruit() },
-                }, h(InviteIcon, { size: 14 }), h('span', null, '找搭子')),
               ),
               h('button', {
                 type: 'button', className: 'rl-inbox-entry rl-sidebar-attention',
                 onClick: () => { if (props && typeof props.openInbox === 'function') props.openInbox() },
-              }, h(InboxIcon, { size: 16 }), h('span', { className: 'rl-inbox-entry-label' }, '跟进'), h(InboxBadge)),
+              }, h(InboxIcon, { size: 16 }), h('span', { className: 'rl-inbox-entry-label' }, '收件箱'), h(InboxBadge)),
               // DSH workspaces are the anchor: projects come before community
               // spaces, and each project owns its own flat three-section tree.
               h('div', { className: 'rl-projects' },
@@ -8361,17 +8280,17 @@ a.rl-btn-mini { text-decoration: none; }
                   h('div', { className: 'rl-projects-head rl-team-head' },
                     h('button', {
                       type: 'button', className: 'rl-section-toggle' + (spaceUnread ? ' has-unread' : ''), 'aria-expanded': spaceOpen ? 'true' : 'false',
-                      title: spaceOpen ? '折叠公会' : '展开公会', onClick: () => toggleSpaceOpen(si),
+                      title: spaceOpen ? '折叠 Space' : '展开 Space', onClick: () => toggleSpaceOpen(si),
                     },
                       h('span', { className: 'rl-project-caret' + (spaceOpen ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
-                      h('h3', { className: 'rl-projects-title' }, sp.name || '公会'),
+                      h('h3', { className: 'rl-projects-title' }, sp.name || 'Space'),
                       // The numeric badge is for a folded Space; opened, the unread dots on its channels say it already.
                       spaceUnread && !spaceOpen ? h('span', { className: 'rl-team-unread', 'aria-label': spaceUnread + ' 个未读', title: spaceUnread + ' 个频道有新消息' }, spaceUnread) : null,
                     ),
                     h('div', { className: 'rl-menu-wrap', ref: spaceMenuIdx === si ? spaceMenuRef : null },
                       h('button', {
                         type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-haspopup': 'menu',
-                        'aria-expanded': spaceMenuIdx === si ? 'true' : 'false', 'aria-label': '公会操作', title: '公会操作',
+                        'aria-expanded': spaceMenuIdx === si ? 'true' : 'false', 'aria-label': 'Space 操作', title: 'Space 操作',
                         onClick: () => setSpaceMenuIdx((v) => (v === si ? null : si)),
                       }, h(PlusIcon)),
                       spaceMenuIdx === si ? h('div', { className: 'rl-menu rl-space-menu', role: 'menu' },
@@ -8874,16 +8793,6 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
-    function PeopleTabs({ tab, onOpenView }) {
-      if (typeof onOpenView !== 'function') return null
-      return h('div', { className: 'rl-workbench-tabs', role: 'tablist', 'aria-label': tr('社区') },
-        [['recruit', '找搭子'], ['tags', '我的标签']].map(([id, label]) => h('button', {
-          key: id, type: 'button', role: 'tab', className: 'rl-workbench-tab' + (tab === id ? ' is-active' : ''),
-          'aria-selected': tab === id ? 'true' : 'false', onClick: () => { if (tab !== id) onOpenView(id) },
-        }, tr(label))),
-      )
-    }
-
     /** Personal follow-ups and repository notifications share the sidebar, not the Agent queue. */
     // ---- collaboration views: 我的任务 / Agent 请求 / 权限 --------------------------
     // Three read-mostly projections of the Host's collaboration layer. They
@@ -9329,7 +9238,7 @@ a.rl-btn-mini { text-decoration: none; }
 
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, {
-          title: '跟进', badge: count || null, onBack,
+          title: '收件箱', badge: count || null, onBack,
           actions: [
             h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', disabled: busy, 'aria-expanded': section === 'add' ? 'true' : 'false',
               onClick: () => setSection(section === 'add' ? '' : 'add') }, '新建跟进'),
@@ -9535,7 +9444,7 @@ a.rl-btn-mini { text-decoration: none; }
       messageMarks,
       channelName,
       // Panels, exported so tests can mount a view without the shell.
-      RelayShell, ChatPanel, BranchesPanel, MembersPanel, MemoryPanel, AgentActivityPanel, InboxPanel, SettingsPanel, RecruitPanel,
+      RelayShell, ChatPanel, BranchesPanel, MembersPanel, MemoryPanel, AgentActivityPanel, InboxPanel, SettingsPanel,
       RELAY_VIEWS,
       userCardAnchor,
       USER_CARD_H,
