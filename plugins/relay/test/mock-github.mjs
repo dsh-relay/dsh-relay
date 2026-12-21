@@ -10,6 +10,7 @@ export async function startMockGitHub() {
     labels: new Set(),
     requests: [],
     notifications: [],
+    repoPermissions: { push: true, admin: false },
   }
   const now = '2026-12-21T10:00:00Z'
   state.issues.set(1, {
@@ -60,6 +61,14 @@ export async function startMockGitHub() {
             issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
           },
         },
+      })
+    }
+    if (req.method === 'GET' && url.pathname === '/repos/acme/demo') {
+      return send(res, 200, {
+        private: false,
+        html_url: 'https://github.com/acme/demo',
+        owner: { type: 'Organization', login: 'acme' },
+        permissions: state.repoPermissions,
       })
     }
     if (url.pathname === '/repos/acme/demo/issues' && req.method === 'GET') {

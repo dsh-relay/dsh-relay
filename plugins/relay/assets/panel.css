@@ -1321,6 +1321,12 @@ html[data-relay-can-fullscreen]:not([data-relay-display-mode="fullscreen"]) .rel
   flex-wrap: wrap;
 }
 
+.rl-doc-readonly {
+  color: var(--rl-muted);
+  font-size: var(--rl-fs-11-5);
+  line-height: 1.45;
+}
+
 .rl-doc-confirm {
   display: flex;
   align-items: center;

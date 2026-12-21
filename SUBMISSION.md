@@ -26,14 +26,14 @@
 | 工具注解 | 已就绪 | 19 个工具全部带 `readOnlyHint` / `destructiveHint` / `openWorldHint` |
 | 生命周期钩子 | 无 | 没有 `hooks/`，没有 `.app.json` |
 | 凭据 | 无 | 包内没有 token、账号或测试凭据 |
-| 上传 ZIP | 生成后放 `dist/relay-0.1.4.zip` | 已加入 `.gitignore` |
+| 上传 ZIP | 生成后放 `dist/relay-0.1.5.zip` | 已加入 `.gitignore` |
 
 ## 列表字段
 
 | 字段 | 当前值 | 公开提交限制 |
 | --- | --- | --- |
 | `name` | `relay` | ≤64，字母数字和 `-` |
-| `version` | `0.1.4` | 语义化版本 |
+| `version` | `0.1.5` | 语义化版本 |
 | `interface.displayName` | `接力 Relay`（8） | ≤30，单行 |
 | `interface.shortDescription` | `把 Issue 和 PR 变成协作频道`（19） | ≤30，单行 |
 | `interface.longDescription` | 见 `plugin.json` | ≤4000 |
@@ -118,7 +118,7 @@
 
 1. 先在 OpenAI Platform 组织设置里完成开发者或企业身份验证；需要本地 MCP 时，把组织 ID 发给 OpenAI 代表，确认已加入本地 MCP 提交 allowlist。
 2. 打开 <https://platform.openai.com/plugins>，选择 **Upload new or existing plugin**，选择已验证的开发者身份。
-3. 上传 `dist/relay-0.1.4.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
+3. 上传 `dist/relay-0.1.5.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
 4. 等待 Metadata & Skills 检查，处理 Issues；公共目录还会扫描技能（官方说明最长约 2 小时）。
 5. 在 Review details 里填入演示视频、release notes，以及在安全表单里提供测试 GitHub 账号或令牌；凭据不要放进 ZIP。
 6. 提交审核；通过后由门户选择发布时间。

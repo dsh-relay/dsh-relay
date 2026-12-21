@@ -27,7 +27,7 @@ codex plugin marketplace add /path/to/codex-plugins
 codex plugin add relay@dsh-relay
 ```
 
-装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.4`。要新开会话，工具、技能和面板才会加载。
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.5`。要新开会话，工具、技能和面板才会加载。
 
 不要加 `--sparse .agents/plugins`：插件源码在 `plugins/relay/`，只检出 `.agents/plugins` 会让安装找不到插件目录；整个仓库不到 2 MB。
 
@@ -74,6 +74,11 @@ codex plugin add relay@dsh-relay
 ![窄栏下的收件箱](./docs/screenshots/narrow.png)
 
 ![窄栏下的频道文档修改](./docs/screenshots/narrow-channel.png)
+
+## 0.1.5 更新
+
+- `relay_read` 读取频道时额外返回 `viewerCanWrite`（能查到仓库权限时），与 `dsh-relay` 的频道权限判断一致。
+- 没有写权限的成员在建议卡片上看到「等待有写权限的成员合入」，不再显示点了会被拒绝的「合入第 N 版」按钮。
 
 ## 0.1.4 更新
 

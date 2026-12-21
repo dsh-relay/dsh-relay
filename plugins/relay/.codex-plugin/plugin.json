@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Bring Relay's GitHub/Gitee issues, versioned channel documents, follow-ups, memory, shared tasks and Agent Requests into Codex.",
   "author": {
     "name": "dsh-relay contributors",

@@ -46,8 +46,21 @@ test('connects with Relay config, lists channels and reads a thread', async (t) 
   await runtime.memoryWrite({ scope: 'workspace', slot: 'requirements', content: '登录页先不接短信。', repo: 'acme/demo' })
   const read = await runtime.readThread({ number: '1' })
   assert.equal(read.title, '#后端')
+  assert.equal(read.viewerCanWrite, true)
   assert.match(read.memory, /登录页先不接短信/)
   assert.equal(read.comments[0].author, 'bob')
+})
+
+test('channel reads report a read-only viewer without changing thread content', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  mock.state.repoPermissions = { push: false, admin: false }
+  const read = await runtime.readThread({ number: '1' })
+  assert.equal(read.viewerCanWrite, false)
+  assert.equal(read.channelDocument.revision, 1)
+  assert.equal(read.channelDocument.body, '后端频道')
+  const issue = await runtime.channel({ action: 'issue', title: '普通线程', body: '正文' })
+  const plain = await runtime.readThread({ number: String(issue.issue.number) })
+  assert.equal('viewerCanWrite' in plain, false)
 })
 
 test('reply publishes through the API and records the dsh-agent marker', async (t) => {

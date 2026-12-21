@@ -671,6 +671,13 @@ export class RelayRuntime {
     const { number, thread, channelDocument, comments, hasEarlier } = await service.getThread({ repo, number: args.number })
     const channelLabel = String(this.config.channelLabel || 'channel')
     const isChannel = Array.isArray(thread?.labels) && thread.labels.includes(channelLabel)
+    let viewerCanWrite
+    if (isChannel) {
+      try {
+        const info = await service.repoInfo({ repo })
+        if (info && typeof info.viewerCanWrite === 'boolean') viewerCanWrite = info.viewerCanWrite
+      } catch { /* permission hint is best effort */ }
+    }
     let answers = []
     try {
       const login = this.selfLogin(repo)
@@ -693,6 +700,7 @@ export class RelayRuntime {
       author: thread.author,
       body: thread.body,
       ...(channelDocument ? { channelDocument } : {}),
+      ...(viewerCanWrite === undefined ? {} : { viewerCanWrite }),
       url: thread.url,
       createdAt: thread.createdAt,
       updatedAt: thread.updatedAt,

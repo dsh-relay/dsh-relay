@@ -694,6 +694,7 @@
     const rebasing = Boolean(state.docEditor.open && String(state.docEditor.rebaseId) === String(comment.id));
     const nextRevision = Number(doc.revision) + 1;
     const confirm = String(state.docConfirmId) === String(comment.id);
+    const canMerge = state.thread?.viewerCanWrite !== false;
     const conflictText = status !== 'ready' && status !== 'merged' && status !== 'invalid'
       ? docConflictText(status, proposal.baseRevision, doc.revision)
       : '';
@@ -706,7 +707,11 @@
       ? `<span class="rl-doc-proposal-state is-merged">已合入第 ${escapeHtml(mergedRevisionFor(comment, doc))} 版</span>`
       : (status !== 'ready' ? '<span class="rl-doc-proposal-state is-conflict">有冲突</span>' : '');
     let actions = '';
-    if (status === 'ready') {
+    if (status === 'ready' && !canMerge) {
+      actions = `<div class="rl-doc-proposal-actions">
+        <span class="rl-doc-readonly">等待有写权限的成员合入</span>
+      </div>`;
+    } else if (status === 'ready') {
       if (confirm) {
         actions = `<div class="rl-doc-proposal-actions">
           <div class="rl-doc-confirm" role="group" aria-label="确认合入文档">
