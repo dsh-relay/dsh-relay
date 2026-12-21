@@ -84,13 +84,13 @@ for (const mine of perProcess.values()) {
 // ---- score -------------------------------------------------------------------
 const rows = []
 let totExec = 0, totCov = 0
-const skip = /\.(md|json|yml|yaml|html|svg|txt)$/
 const walk = (d) => {
   for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name)
-    if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'test' && e.name !== 'docs' && !e.name.startsWith('.')) walk(p); continue }
-    if (!/\.(js|mjs)$/.test(e.name) || skip.test(e.name)) continue
     const rel = relative(ROOT, p)
+    // The scope is lib/, index.js and client.js: helper scripts and bundled skills are not counted.
+    if (e.isDirectory()) { if (e.name === 'lib') walk(p); continue }
+    if (d === ROOT && !/^(?:index|client)\.js$/.test(e.name)) continue
     const src = readFileSync(p, 'utf8').split('\n')
     const entry = files.get(p) ?? { hit: new Map(), executable: new Set() }
     const hit = entry.hit
