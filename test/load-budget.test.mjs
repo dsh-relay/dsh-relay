@@ -261,7 +261,9 @@ const BUDGETS = {
   // reactions request moved from after the comments to alongside /thread.
   'chat+thread':   { rounds: [2, 0], settled: [2, 1], before: 17, total: 17 },
   'branches':      { rounds: [1, 0], settled: [1, 1], before: 1,  total: 1 },
-  'members':       { rounds: [1, 0], settled: [1, 1], before: 3,  total: 3 },
+  // members asks for the repo facts and the contributors too (the 代码贡献 section,
+  // added on main after this file was written): all five go out in one round.
+  'members':       { rounds: [1, 0], settled: [1, 1], before: 5,  total: 5 },
   'inbox':         { rounds: [0, 0], settled: [1, 1], before: 0,  total: 2 },
   'memory':        { rounds: [0, 0], settled: [0, 0], before: 0,  total: 0 },
   'activity':      { rounds: [0, 0], settled: [0, 0], before: 0,  total: 0 },
