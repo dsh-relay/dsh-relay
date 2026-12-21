@@ -668,7 +668,7 @@ export class RelayRuntime {
     await this.connect()
     const service = this.requireService()
     const repo = this.resolveRepo(args.repo)
-    const { number, thread, comments, hasEarlier } = await service.getThread({ repo, number: args.number })
+    const { number, thread, channelDocument, comments, hasEarlier } = await service.getThread({ repo, number: args.number })
     const channelLabel = String(this.config.channelLabel || 'channel')
     const isChannel = Array.isArray(thread?.labels) && thread.labels.includes(channelLabel)
     let answers = []
@@ -692,6 +692,7 @@ export class RelayRuntime {
       isPull: thread.isPull,
       author: thread.author,
       body: thread.body,
+      ...(channelDocument ? { channelDocument } : {}),
       url: thread.url,
       createdAt: thread.createdAt,
       updatedAt: thread.updatedAt,
@@ -855,7 +856,15 @@ export class RelayRuntime {
     const action = args.action || 'list'
     const repo = args.repo ? this.resolveRepo(args.repo) : this.resolveRepo('', { optional: true })
     if (action === 'list') return service.listChannels({ repo })
-    if (action === 'create') return service.createChannel({ repo, title: args.title, topic: args.topic || '' })
+    if (action === 'create') {
+      return service.createChannel({
+        repo,
+        title: args.title,
+        ...(args.document !== undefined
+          ? { document: args.document }
+          : { topic: args.topic || '' }),
+      })
+    }
     if (action === 'update') {
       return service.updateChannel({
         repo,
@@ -865,11 +874,33 @@ export class RelayRuntime {
         ...(args.state !== undefined ? { state: args.state } : {}),
       })
     }
+    if (action === 'document_propose') {
+      return service.proposeChannelDoc({
+        repo,
+        number: args.number,
+        op: args.op,
+        target: args.target,
+        replacement: args.replacement,
+        baseRevision: args.baseRevision,
+        baseHash: args.baseHash,
+      })
+    }
+    if (action === 'document_merge') {
+      if (args.confirmed !== true) {
+        throw new Error('Merging a document proposal rewrites the channel document. Call again with confirmed=true only after the user explicitly approves it.')
+      }
+      return service.mergeChannelDoc({
+        repo,
+        number: args.number,
+        proposalCommentId: args.proposalCommentId,
+        confirmed: args.confirmed,
+      })
+    }
     if (action === 'subscribe') return service.setSubscription({ repo, number: args.number, on: Boolean(args.on) })
     if (action === 'search') return service.searchThreads({ repo, q: args.q })
     if (action === 'issue') return service.createIssue({ repo, title: args.title, body: args.body || '' })
     if (action === 'close') return service.setIssueState({ repo, number: args.number, state: args.state || 'closed' })
-    throw new Error('action must be list, create, update, subscribe, search, issue or close')
+    throw new Error('action must be list, create, update, document_propose, document_merge, subscribe, search, issue or close')
   }
 
   async pull(args = {}) {

@@ -179,3 +179,139 @@ test('inbox parks polled notifications and accepts one without auto-reading ever
   assert.equal(accepted.thread.number, '1')
   assert.equal(runtime.inbox.size, 0)
 })
+
+test('channel documents read legacy channels, propose comments and merge only after confirmation', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const legacy = await runtime.readThread({ number: '1' })
+  assert.equal(legacy.channelDocument.revision, 1)
+  assert.equal(legacy.channelDocument.body, '后端频道')
+  assert.equal(legacy.channelDocument.topic, '后端频道')
+  assert.equal('encoded' in legacy.channelDocument, false)
+  const listed = await runtime.channel({ action: 'list', repo: 'acme/demo' })
+  assert.equal(listed.channels[0].topic, '后端频道')
+
+  const bodyBefore = mock.state.issues.get(1).body
+  const proposal = await runtime.channel({
+    action: 'document_propose', repo: 'acme/demo', number: '1',
+    op: 'append', replacement: '发版前先跑全量测试。',
+    baseRevision: legacy.channelDocument.revision, baseHash: legacy.channelDocument.hash,
+  })
+  assert.equal(proposal.conflict, undefined)
+  assert.equal(proposal.comment.docProposal.status, 'ready')
+  assert.equal(proposal.comment.docProposal.op, 'append')
+  assert.equal(mock.state.issues.get(1).body, bodyBefore)
+  assert.match(mock.state.comments.get(1).at(-1).body, /relay-doc-proposal:v1:/)
+
+  const annotated = await runtime.readThread({ number: '1' })
+  const proposalComment = annotated.comments.find((comment) => String(comment.id) === String(proposal.comment.id))
+  assert.equal(proposalComment.docProposal.status, 'ready')
+  assert.equal(proposalComment.body.includes('relay-doc-proposal'), false)
+
+  const writesBefore = mock.state.requests.filter((request) => request.method !== 'GET').length
+  await assert.rejects(
+    () => runtime.channel({
+      action: 'document_merge', repo: 'acme/demo', number: '1',
+      proposalCommentId: String(proposal.comment.id),
+    }),
+    /confirmed=true/,
+  )
+  assert.equal(mock.state.requests.filter((request) => request.method !== 'GET').length, writesBefore)
+
+  const merged = await runtime.channel({
+    action: 'document_merge', repo: 'acme/demo', number: '1',
+    proposalCommentId: String(proposal.comment.id), confirmed: true,
+  })
+  assert.equal(merged.merged, true)
+  assert.equal(merged.alreadyMerged, false)
+  assert.equal(merged.document.revision, 2)
+  assert.equal(merged.document.body, '后端频道\n\n发版前先跑全量测试。')
+  assert.equal(merged.proposal.docProposal.status, 'merged')
+  assert.match(mock.state.issues.get(1).body, /relay-channel-doc:v1:/)
+
+  const reread = await runtime.readThread({ number: '1' })
+  assert.equal(reread.channelDocument.revision, 2)
+  assert.equal(reread.body, '后端频道\n\n发版前先跑全量测试。')
+  const mergedAgain = await runtime.channel({
+    action: 'document_merge', repo: 'acme/demo', number: '1',
+    proposalCommentId: String(proposal.comment.id), confirmed: true,
+  })
+  assert.equal(mergedAgain.alreadyMerged, true)
+  assert.equal(mergedAgain.document.revision, 2)
+
+  const stale = await runtime.channel({
+    action: 'document_propose', repo: 'acme/demo', number: '1',
+    op: 'append', replacement: '旧版本补充',
+    baseRevision: legacy.channelDocument.revision, baseHash: legacy.channelDocument.hash,
+  })
+  assert.equal(stale.conflict, true)
+  assert.equal(stale.reason, 'stale')
+  assert.equal(stale.document.revision, 2)
+
+  const changed = await runtime.channel({
+    action: 'document_propose', repo: 'acme/demo', number: '1',
+    op: 'append', replacement: '哈希不符',
+    baseRevision: reread.channelDocument.revision, baseHash: 'b'.repeat(64),
+  })
+  assert.equal(changed.conflict, true)
+  assert.equal(changed.reason, 'changed')
+
+  const missing = await runtime.channel({
+    action: 'document_propose', repo: 'acme/demo', number: '1',
+    op: 'replace', target: '不存在', replacement: 'x',
+    baseRevision: reread.channelDocument.revision, baseHash: reread.channelDocument.hash,
+  })
+  assert.equal(missing.conflict, true)
+  assert.equal(missing.reason, 'target-missing')
+
+  const replaceProposal = await runtime.channel({
+    action: 'document_propose', repo: 'acme/demo', number: '1',
+    op: 'replace', target: '发版前先跑全量测试。', replacement: '发版前跑单元测试和冒烟。',
+    baseRevision: reread.channelDocument.revision, baseHash: reread.channelDocument.hash,
+  })
+  assert.equal(replaceProposal.comment.docProposal.status, 'ready')
+
+  const issue = mock.state.issues.get(1)
+  issue.body = issue.body.replace('后端频道', '后端频道（外部修改）')
+  const conflicted = await runtime.channel({
+    action: 'document_merge', repo: 'acme/demo', number: '1',
+    proposalCommentId: String(replaceProposal.comment.id), confirmed: true,
+  })
+  assert.equal(conflicted.merged, false)
+  assert.equal(conflicted.conflict, true)
+  assert.equal(conflicted.reason, 'changed')
+  assert.match(mock.state.issues.get(1).body, /外部修改/)
+  assert.doesNotMatch(mock.state.issues.get(1).body, /单元测试和冒烟/)
+})
+
+test('creating and updating channels keeps the dsh-relay document version rules', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const created = await runtime.channel({
+    action: 'create', repo: 'acme/demo', title: '#发布', document: '# 发布\n\n每周五发版。',
+  })
+  assert.equal(created.issue.title, '#发布')
+  assert.equal(created.channelDocument.revision, 1)
+  assert.equal(created.channelDocument.body, '# 发布\n\n每周五发版。')
+  assert.equal(created.channelDocument.updatedBy, 'alice')
+  const number = String(created.issue.number)
+  const body = mock.state.issues.get(Number(number)).body
+  assert.match(body, /^# 发布\n\n每周五发版。\n\n<!-- relay-channel-doc:v1:/)
+
+  const renamed = await runtime.channel({ action: 'update', repo: 'acme/demo', number, title: '#发布节奏' })
+  assert.equal(renamed.issue.title, '#发布节奏')
+  assert.equal(renamed.channelDocument, undefined)
+  assert.equal(mock.state.issues.get(Number(number)).body, body)
+
+  const updated = await runtime.channel({ action: 'update', repo: 'acme/demo', number, topic: '新正文' })
+  assert.equal(updated.channelDocument.revision, 2)
+  assert.equal(updated.channelDocument.body, '新正文')
+  const same = await runtime.channel({ action: 'update', repo: 'acme/demo', number, topic: '新正文' })
+  assert.equal(same.channelDocument.revision, 2)
+
+  const legacy = await runtime.channel({ action: 'create', repo: 'acme/demo', title: '#旧接口', topic: '旧话题' })
+  assert.equal(legacy.channelDocument.revision, 1)
+  assert.equal(legacy.channelDocument.body, '旧话题')
+
+  const listed = await runtime.channel({ action: 'list', repo: 'acme/demo' })
+  const createdRow = listed.channels.find((row) => String(row.number) === number)
+  assert.equal(createdRow.topic, '新正文')
+})

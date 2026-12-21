@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import readline from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { startMockGitHub } from './mock-github.mjs'
 
 const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -50,6 +51,14 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
       assert.equal(typeof tool.annotations?.[key], 'boolean', `${tool.name} needs annotations.${key}`)
     }
   }
+  const channelTool = listed.result.tools.find((tool) => tool.name === 'relay_channel')
+  assert.ok(channelTool.inputSchema.properties.action.enum.includes('document_propose'))
+  assert.ok(channelTool.inputSchema.properties.action.enum.includes('document_merge'))
+  for (const key of ['document', 'op', 'target', 'replacement', 'baseRevision', 'baseHash', 'proposalCommentId', 'confirmed']) {
+    assert.ok(channelTool.inputSchema.properties[key], `relay_channel schema needs ${key}`)
+  }
+  assert.match(channelTool.description, /confirmed=true/)
+  assert.match(channelTool.description, /document_propose/)
 
   const resources = await request('resources/list', {})
   assert.equal(resources.result.resources[0].uri, 'ui://relay/panel.html')
@@ -62,6 +71,13 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   assert.match(resource.result.contents[0].text, /window\.relayMcp/)
   assert.match(resource.result.contents[0].text, /relay-open-side/)
   assert.match(resource.result.contents[0].text, /requestDisplayMode/)
+  assert.match(resource.result.contents[0].text, /rl-sidebar-nav/)
+  assert.match(resource.result.contents[0].text, /data-nav="followups"/)
+  assert.match(resource.result.contents[0].text, /收件箱与跟进/)
+  assert.match(resource.result.contents[0].text, /频道文档/)
+  assert.match(resource.result.contents[0].text, /document_propose/)
+  assert.match(resource.result.contents[0].text, /document_merge/)
+  assert.match(resource.result.contents[0].text, /data-doc-action/)
   assert.deepEqual(resource.result.contents[0]._meta['openai/ui'], {
     availableDisplayModes: ['inline', 'fullscreen'],
     preferredDisplayMode: 'fullscreen',
@@ -76,4 +92,80 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   })
   const memory = await call('relay_memory_read', { scope: 'personal' })
   assert.match(memory.context[0].slots[0].content, /先给本人看原文/)
+})
+
+test('MCP relay_channel document actions round-trip through a mock GitHub', async (t) => {
+  const mock = await startMockGitHub()
+  t.after(() => mock.close())
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-mcp-docs-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const configPath = join(directory, 'config.json')
+  await writeFile(configPath, JSON.stringify({
+    provider: 'github',
+    repos: ['acme/demo'],
+    chatRepo: 'acme/demo',
+    token: 'test-token',
+    apiBase: mock.url,
+    cacheSeconds: 0,
+  }))
+  const child = spawn(process.execPath, [join(pluginRoot, 'mcp', 'server.mjs')], {
+    env: { ...process.env, CODEX_RELAY_CONFIG: configPath, CODEX_RELAY_NO_GH: '1' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  t.after(() => child.kill())
+  const lines = readline.createInterface({ input: child.stdout })
+  const pending = new Map()
+  lines.on('line', (line) => {
+    const message = JSON.parse(line)
+    pending.get(message.id)?.(message)
+    pending.delete(message.id)
+  })
+  let id = 0
+  const request = (method, params) => new Promise((resolve, reject) => {
+    id += 1
+    pending.set(id, resolve)
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    setTimeout(() => reject(new Error(`timeout: ${method}`)), 3000).unref()
+  })
+  const call = async (name, args) => {
+    const response = await request('tools/call', { name, arguments: args })
+    if (response.result.isError) throw new Error(response.result.content[0].text)
+    return JSON.parse(response.result.content[0].text)
+  }
+
+  await request('initialize', { protocolVersion: '2025-03-26' })
+  const read = await call('relay_read', { number: '1' })
+  assert.equal(read.channelDocument.revision, 1)
+  assert.equal(read.channelDocument.body, '后端频道')
+  const proposal = await call('relay_channel', {
+    action: 'document_propose',
+    number: '1',
+    op: 'append',
+    replacement: '每周五发版。',
+    baseRevision: read.channelDocument.revision,
+    baseHash: read.channelDocument.hash,
+  })
+  assert.equal(proposal.comment.docProposal.status, 'ready')
+  assert.equal(mock.state.issues.get(1).body, '后端频道')
+
+  const denied = await request('tools/call', {
+    name: 'relay_channel',
+    arguments: {
+      action: 'document_merge',
+      number: '1',
+      proposalCommentId: String(proposal.comment.id),
+    },
+  })
+  assert.equal(denied.result.isError, true)
+  assert.match(denied.result.content[0].text, /confirmed=true/)
+
+  const merged = await call('relay_channel', {
+    action: 'document_merge',
+    number: '1',
+    proposalCommentId: String(proposal.comment.id),
+    confirmed: true,
+  })
+  assert.equal(merged.document.revision, 2)
+  assert.equal(merged.document.body, '后端频道\n\n每周五发版。')
+  assert.equal(merged.proposal.docProposal.status, 'merged')
 })

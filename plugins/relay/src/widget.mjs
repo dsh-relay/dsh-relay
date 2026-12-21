@@ -104,7 +104,7 @@ function bridge() {
 
   try {
     app = new apps.App(
-      { name: 'relay-panel', version: '0.1.3' },
+      { name: 'relay-panel', version: '0.1.4' },
       { availableDisplayModes: ['inline', 'fullscreen'] },
       { autoResize: true },
     );
@@ -163,7 +163,7 @@ export function panelResource() {
         availableDisplayModes: ['inline', 'fullscreen'],
         preferredDisplayMode: 'fullscreen',
       },
-      'openai/widgetDescription': '接力 Relay 的频道、收件箱、我的跟进和共享任务面板。',
+      'openai/widgetDescription': '接力 Relay 的频道、频道文档、收件箱、我的跟进和共享任务面板。',
       'openai/widgetPrefersBorder': false,
       'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
     },

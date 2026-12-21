@@ -14,7 +14,11 @@
     busy: false,
     error: '',
     notice: '',
+    flash: '',
     scrollToBottom: false,
+    docEditor: { open: false, rebaseId: null, op: 'append', target: '', replacement: '', error: '' },
+    docConfirmId: null,
+    expandedDiffs: {},
   };
 
   const AVATAR_TONES = [
@@ -40,6 +44,11 @@
   };
   const TASK_STATUS_LABELS = { todo: '待办', in_progress: '进行中', waiting: '等依赖', done: '已完成' };
   const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
+  const DOC_DIFF_LINES = 12;
+
+  function emptyDocEditor() {
+    return { open: false, rebaseId: null, op: 'append', target: '', replacement: '', error: '' };
+  }
 
   function escapeHtml(value) {
     return String(value ?? '')
@@ -116,12 +125,15 @@
 
   const Icons = {
     inbox: (size = 16) => svgIcon('<path d="M4 13l2.2-6.6A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.4L20 13"/><path d="M4 13h4l1.5 2.5h5L16 13h4v4.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V13Z"/>', size),
+    clock: (size = 16) => svgIcon('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 1.5"/>', size),
     refresh: (size = 15) => svgIcon('<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>', size),
     external: (size = 15) => svgIcon('<path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M9 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2"/>', size),
     arrowLeft: (size = 15) => svgIcon('<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>', size),
     chevron: (size = 12) => svgIcon('<path d="m9 6 6 6-6 6"/>', size),
     send: (size = 15) => svgIcon('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>', size),
     spark: (size = 15) => svgIcon('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z"/>', size),
+    note: (size = 15) => svgIcon('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6"/><path d="M9 16h4"/>', size),
+    edit: (size = 13) => svgIcon('<path d="M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 3 3"/>', size),
   };
 
   function relayMark(size = 22) {
@@ -325,7 +337,7 @@
     if (state.busy && !options.replace) return;
     const seq = ++runSeq;
     const current = () => seq === runSeq;
-    setState({ busy: true, error: '', notice: busyMessage || '' });
+    setState({ busy: true, error: '', notice: busyMessage || '', flash: '' });
     try {
       await window.relayMcp.ready;
       await task(current);
@@ -345,11 +357,15 @@
     setState({ repo: result.repo || target, channels: result.channels || [], thread: null, tasks: [] });
   }
 
-  async function openThread(number, repo, current) {
+  async function openThread(number, repo, current, options = {}) {
     const target = repo || state.repo || state.thread?.repo || '';
     const result = await call('relay_read', { number: String(number), ...(target ? { repo: target } : {}) });
     if (current && !current()) return;
-    setState({ thread: result, scrollToBottom: true });
+    setState({
+      thread: result,
+      scrollToBottom: true,
+      ...(options.keepDocEditor ? {} : { docEditor: emptyDocEditor(), docConfirmId: null, expandedDiffs: {} }),
+    });
   }
 
   async function openIssue(repo, number, current) {
@@ -361,7 +377,7 @@
     }
     const thread = await call('relay_read', { number: String(number), ...(target ? { repo: target } : {}) });
     if (current && !current()) return;
-    setState({ view: 'channels', thread, error: '', notice: '', scrollToBottom: true });
+    setState({ view: 'channels', thread, error: '', notice: '', flash: '', scrollToBottom: true, docEditor: emptyDocEditor(), docConfirmId: null, expandedDiffs: {} });
   }
 
   async function loadInbox(poll, current) {
@@ -387,22 +403,27 @@
 
   function switchView(view) {
     if (view === 'channels') {
-      setState({ view: 'channels', thread: null, error: '', notice: '' });
+      setState({ view: 'channels', thread: null, error: '', notice: '', flash: '' });
       return;
     }
     if (state.view === view) return;
-    setState({ view, thread: null, error: '', notice: '', ...(view === 'tasks' ? { tasks: [] } : {}) });
+    setState({ view, thread: null, error: '', notice: '', flash: '', ...(view === 'tasks' ? { tasks: [] } : {}) });
     if (view === 'inbox') run((current) => loadInbox(false, current), '加载收件箱…', { replace: true });
     if (view === 'followups') run((current) => loadFollowups(current), '加载跟进…', { replace: true });
     if (view === 'tasks') run((current) => loadTasks(current), '加载任务…', { replace: true });
   }
 
-  function activityCount() {
-    return state.inbox.length + state.followups.filter((item) => item.attention || item.status === 'approval').length;
+  function inboxCount() {
+    return state.inbox.length;
+  }
+
+  function followupAttentionCount() {
+    return state.followups.filter((item) => item.attention || item.status === 'approval').length;
   }
 
   function isChannelThread(thread) {
     if (!thread) return false;
+    if (thread.channelDocument) return true;
     if (/^\s*#/.test(String(thread.title || ''))) return true;
     return (state.channels || []).some((channel) => String(channel.number) === String(thread.number) && state.view === 'channels');
   }
@@ -411,6 +432,7 @@
   function noticeHtml() {
     if (state.error) return `<div class="rl-notice rl-error" role="alert">${escapeHtml(state.error)}</div>`;
     if (state.busy && state.notice) return `<div class="rl-notice" role="status">${escapeHtml(state.notice)}</div>`;
+    if (state.flash) return `<div class="rl-notice" role="status">${escapeHtml(state.flash)}</div>`;
     return '';
   }
 
@@ -473,7 +495,8 @@
     const repos = data?.repos || [];
     const activeRepo = state.repo || data?.chatRepo || repos[0] || '';
     const login = data?.login || '';
-    const count = activityCount();
+    const inboxTotal = inboxCount();
+    const followupTotal = followupAttentionCount();
     let projects = '';
     if (!data) {
       projects = state.error
@@ -506,7 +529,11 @@
       foot = `<span class="rl-avatar rl-foot-avatar" style="background:${tone[0]};color:${tone[1]}" aria-hidden="true">${escapeHtml(String(login).slice(0, 1).toUpperCase())}</span>
         <span class="rl-foot-identity" title="@${escapeHtml(login)}">@${escapeHtml(login)}</span>`;
     }
-    const followupActive = state.view !== 'channels';
+    const inboxActive = state.view === 'inbox';
+    const followupActive = state.view === 'followups' || state.view === 'tasks';
+    const badge = (value, label) => value
+      ? `<span class="rl-inbox-badge" aria-label="${value} 条${label}">${value > 99 ? '99+' : value}</span>`
+      : '';
     return `<aside class="rl-sidebar" aria-label="接力导航">
       <div class="rl-sidebar-scroll">
         <div class="rl-sidebar-brandline">
@@ -515,11 +542,18 @@
           <button class="rl-sidebar-partner relay-open-side" id="relay-open-side" type="button" title="在侧栏打开接力面板">在侧栏打开</button>
         </div>
         ${notice ? `<div class="rl-notice-sidebar">${notice}</div>` : ''}
-        <button class="rl-inbox-entry ${followupActive ? 'is-current' : ''}" type="button" data-nav="inbox">
-          ${Icons.inbox(16)}
-          <span class="rl-inbox-entry-label">跟进</span>
-          ${count ? `<span class="rl-inbox-badge" aria-label="${count} 条待处理">${count > 99 ? '99+' : count}</span>` : ''}
-        </button>
+        <nav class="rl-sidebar-nav" aria-label="收件箱与跟进">
+          <button class="rl-inbox-entry ${inboxActive ? 'is-current' : ''}" type="button" data-nav="inbox"${inboxActive ? ' aria-current="page"' : ''}>
+            ${Icons.inbox(16)}
+            <span class="rl-inbox-entry-label">收件箱</span>
+            ${badge(inboxTotal, '待处理通知')}
+          </button>
+          <button class="rl-inbox-entry ${followupActive ? 'is-current' : ''}" type="button" data-nav="followups"${followupActive ? ' aria-current="page"' : ''}>
+            ${Icons.clock(16)}
+            <span class="rl-inbox-entry-label">跟进</span>
+            ${badge(followupTotal, '跟进待处理')}
+          </button>
+        </nav>
         <div class="rl-projects">
           <div class="rl-projects-head">
             <span class="rl-projects-title">项目</span>
@@ -532,6 +566,182 @@
     </aside>`;
   }
 
+  /* ---- channel document ---- */
+  function channelDocumentOf(thread) {
+    if (!thread) return null;
+    if (thread.channelDocument) return thread.channelDocument;
+    if (!isChannelThread(thread)) return null;
+    return {
+      revision: 1,
+      body: thread.body || '',
+      hash: '',
+      topic: '',
+      updatedBy: '',
+      updatedAt: '',
+      history: [],
+    };
+  }
+
+  function docConflictText(reason, baseRevision, currentRevision) {
+    if (reason === 'stale') return `基于第 ${baseRevision} 版，当前是第 ${currentRevision} 版`;
+    if (reason === 'changed') return '文档内容已经变化，不能直接合入';
+    if (reason === 'target-missing') return '要替换的原文已不在当前文档中';
+    if (reason === 'target-ambiguous') return '要替换的原文在当前文档中出现多次';
+    if (reason === 'too-large') return '合入后会超过文档长度上限';
+    if (reason === 'invalid') return '这条建议已经失效';
+    return '这条建议暂时不能合入';
+  }
+
+  function proposalStatus(comment, doc) {
+    const proposal = comment?.docProposal;
+    if (!proposal) return '';
+    if (proposal.status === 'merged' || proposal.mergedRevision) return 'merged';
+    if ((doc.history || []).some((row) => row.proposal != null && String(row.proposal) === String(comment.id))) return 'merged';
+    if (Number(proposal.baseRevision) !== Number(doc.revision)) return 'stale';
+    if (proposal.baseHash && doc.hash && proposal.baseHash !== doc.hash) return 'changed';
+    return proposal.status || 'ready';
+  }
+
+  function mergedRevisionFor(comment, doc) {
+    const proposal = comment.docProposal || {};
+    if (proposal.mergedRevision) return proposal.mergedRevision;
+    const row = (doc.history || []).find((entry) => entry.proposal != null && String(entry.proposal) === String(comment.id));
+    return row ? row.revision : doc.revision;
+  }
+
+  function docDiffRows(proposal) {
+    const lines = (value) => String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
+    const rows = [];
+    if (proposal.op === 'replace') {
+      for (const text of lines(proposal.target)) rows.push({ kind: 'del', text });
+    }
+    if (String(proposal.replacement ?? '') !== '') {
+      for (const text of lines(proposal.replacement)) rows.push({ kind: 'add', text });
+    }
+    return rows;
+  }
+
+  function docEditorHtml(doc, inline = false) {
+    const editor = state.docEditor;
+    const replacing = editor.op === 'replace';
+    const canSubmit = replacing ? Boolean(editor.target.trim()) : Boolean(editor.replacement.trim());
+    const busy = Boolean(state.busy);
+    return `<form class="rl-doc-editor${inline ? ' is-rebase' : ''}" id="relay-doc-form" aria-label="${inline ? '按最新版重新提出' : '建议修改文档'}">
+      ${inline ? `<div class="rl-doc-editor-title">按第 ${escapeHtml(doc.revision)} 版重新提出</div>` : ''}
+      <div class="rl-doc-editor-top">
+        <div class="rl-doc-op-tabs" role="group" aria-label="修改方式">
+          <button type="button" class="rl-doc-op-tab${!replacing ? ' is-active' : ''}" data-doc-op="append" aria-pressed="${!replacing ? 'true' : 'false'}">补充</button>
+          <button type="button" class="rl-doc-op-tab${replacing ? ' is-active' : ''}" data-doc-op="replace" aria-pressed="${replacing ? 'true' : 'false'}">替换</button>
+        </div>
+        <span class="rl-doc-base">基于第 ${escapeHtml(doc.revision)} 版</span>
+      </div>
+      <div class="rl-doc-fields${replacing ? ' is-replace' : ''}">
+        ${replacing ? `<label class="rl-doc-field-wrap">
+          <span class="rl-doc-field-label">要改的原文</span>
+          <textarea class="rl-textarea rl-doc-field" id="relay-doc-target" aria-label="要改的原文" placeholder="从当前文档中复制一段原文">${escapeHtml(editor.target)}</textarea>
+        </label>` : ''}
+        <label class="rl-doc-field-wrap">
+          <span class="rl-doc-field-label">${replacing ? '改成' : '补充内容'}</span>
+          <textarea class="rl-textarea rl-doc-field" id="relay-doc-replacement" aria-label="${replacing ? '改成' : '补充内容'}" placeholder="${replacing ? '留空会删除原文，支持 Markdown' : '支持 Markdown'}">${escapeHtml(editor.replacement)}</textarea>
+        </label>
+      </div>
+      ${editor.error ? `<div class="rl-doc-editor-error" role="alert">${escapeHtml(editor.error)}</div>` : ''}
+      <div class="rl-doc-editor-actions">
+        <span class="rl-grow"></span>
+        <button type="button" class="rl-btn rl-btn-ghost rl-btn-mini" data-doc-action="cancel-editor"${busy ? ' disabled' : ''}>取消</button>
+        <button type="submit" class="rl-btn rl-btn-primary rl-btn-mini" id="relay-doc-submit"${busy || !canSubmit ? ' disabled' : ''}>${busy ? '发布中…' : (inline ? '重新提出' : '发布建议')}</button>
+      </div>
+    </form>`;
+  }
+
+  function channelDocHtml(thread) {
+    const doc = channelDocumentOf(thread);
+    if (!doc) return '';
+    const editor = state.docEditor;
+    const editing = Boolean(editor.open && editor.rebaseId == null);
+    const metaParts = [];
+    if (doc.updatedBy) metaParts.push(`<span>@${escapeHtml(doc.updatedBy)}</span>`);
+    if (doc.updatedAt) {
+      metaParts.push(`<time datetime="${escapeHtml(doc.updatedAt)}" title="${escapeHtml(when(doc.updatedAt))}">${escapeHtml(relativeWhen(doc.updatedAt))}</time>`);
+    }
+    const meta = metaParts.length
+      ? `<div class="rl-doc-meta">${metaParts.join('<span aria-hidden="true">·</span>')}</div>`
+      : '';
+    return `<section class="rl-channel-doc" aria-label="频道文档">
+      <div class="rl-doc-head">
+        <div class="rl-doc-heading">
+          ${Icons.note(15)}
+          <span class="rl-doc-title">频道文档</span>
+          <span class="rl-doc-version">第 ${escapeHtml(doc.revision)} 版</span>
+        </div>
+        <span class="rl-grow"></span>
+        <button class="rl-btn rl-btn-ghost rl-btn-mini rl-doc-edit-btn" type="button" data-doc-action="toggle-editor" aria-expanded="${editing ? 'true' : 'false'}">${Icons.edit(13)}${editing ? '收起' : '建议修改'}</button>
+      </div>
+      ${meta}
+      ${doc.body
+        ? `<div class="rl-doc-body rl-body-text rl-md">${markdownHtml(doc.body)}</div>`
+        : '<div class="rl-doc-empty">还没有文档。可以先写一段这个频道在做什么。</div>'}
+      ${editing ? docEditorHtml(doc, false) : ''}
+    </section>`;
+  }
+
+  function docProposalHtml(comment, doc) {
+    const proposal = comment.docProposal || {};
+    const status = proposalStatus(comment, doc);
+    const rows = docDiffRows(proposal);
+    const expanded = Boolean(state.expandedDiffs[comment.id]);
+    const shown = expanded ? rows : rows.slice(0, DOC_DIFF_LINES);
+    const rebasing = Boolean(state.docEditor.open && String(state.docEditor.rebaseId) === String(comment.id));
+    const nextRevision = Number(doc.revision) + 1;
+    const confirm = String(state.docConfirmId) === String(comment.id);
+    const conflictText = status !== 'ready' && status !== 'merged' && status !== 'invalid'
+      ? docConflictText(status, proposal.baseRevision, doc.revision)
+      : '';
+    const busy = Boolean(state.busy);
+    const diffHtml = shown.map((row) => {
+      const tag = row.kind === 'del' ? 'del' : 'ins';
+      return `<${tag} class="rl-doc-diff-line is-${row.kind}"><span class="rl-doc-diff-sign" aria-hidden="true">${row.kind === 'del' ? '−' : '+'}</span><span class="rl-doc-diff-text">${escapeHtml(row.text || ' ')}</span></${tag}>`;
+    }).join('');
+    const stateBadge = status === 'merged'
+      ? `<span class="rl-doc-proposal-state is-merged">已合入第 ${escapeHtml(mergedRevisionFor(comment, doc))} 版</span>`
+      : (status !== 'ready' ? '<span class="rl-doc-proposal-state is-conflict">有冲突</span>' : '');
+    let actions = '';
+    if (status === 'ready') {
+      if (confirm) {
+        actions = `<div class="rl-doc-proposal-actions">
+          <div class="rl-doc-confirm" role="group" aria-label="确认合入文档">
+            <span class="rl-doc-confirm-text">确认把这条建议合入第 ${nextRevision} 版？</span>
+            <button type="button" class="rl-btn rl-btn-ghost rl-btn-mini" data-doc-action="merge-cancel"${busy ? ' disabled' : ''}>取消</button>
+            <button type="button" class="rl-btn rl-btn-primary rl-btn-mini" data-doc-action="merge-confirm" data-comment-id="${escapeHtml(comment.id)}"${busy ? ' disabled' : ''}>${busy ? '合入中…' : '确认合入'}</button>
+          </div>
+        </div>`;
+      } else {
+        actions = `<div class="rl-doc-proposal-actions">
+          <button type="button" class="rl-btn rl-btn-primary rl-btn-mini" data-doc-action="merge" data-comment-id="${escapeHtml(comment.id)}"${busy ? ' disabled' : ''}>合入第 ${nextRevision} 版</button>
+        </div>`;
+      }
+    } else if (status !== 'merged' && status !== 'invalid' && !rebasing) {
+      actions = `<div class="rl-doc-proposal-actions">
+        <button type="button" class="rl-btn rl-btn-soft rl-btn-mini" data-doc-action="rebase" data-comment-id="${escapeHtml(comment.id)}"${busy ? ' disabled' : ''}>${Icons.edit(13)}按最新版重新提出</button>
+      </div>`;
+    }
+    return `<div class="rl-doc-proposal is-${escapeHtml(status)}" role="group" aria-label="文档修改建议">
+      <div class="rl-doc-proposal-head">
+        <span class="rl-doc-proposal-kind">${proposal.op === 'append' ? '补充文档' : '替换文档'}</span>
+        <span class="rl-doc-proposal-base">基于第 ${escapeHtml(proposal.baseRevision)} 版</span>
+        <span class="rl-grow"></span>
+        ${stateBadge}
+      </div>
+      <div class="rl-doc-diff" aria-label="修改内容">
+        ${diffHtml || '<span class="rl-doc-diff-empty">（空）</span>'}
+        ${rows.length > DOC_DIFF_LINES ? `<button type="button" class="rl-doc-diff-more" data-doc-action="expand-diff" data-comment-id="${escapeHtml(comment.id)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起差异' : `展开其余 ${rows.length - DOC_DIFF_LINES} 行`}</button>` : ''}
+      </div>
+      ${conflictText ? `<div class="rl-doc-proposal-conflict" role="status">${escapeHtml(conflictText)}</div>` : ''}
+      ${actions}
+      ${rebasing ? docEditorHtml(doc, true) : ''}
+    </div>`;
+  }
+
   /* ---- thread ---- */
   function shouldGroup(previous, current) {
     if (!previous || !current || previous.author !== current.author) return false;
@@ -542,7 +752,7 @@
   }
 
   function messageHtml(comment, previous) {
-    const grouped = shouldGroup(previous, comment);
+    const grouped = shouldGroup(previous, comment) && !comment.docProposal;
     const agent = Boolean(comment.agent);
     const author = String(comment.author || 'ghost');
     const tone = avatarTone(author);
@@ -559,11 +769,16 @@
           <span class="rl-author">${escapeHtml(name)}</span>
           ${timeText ? `<time class="rl-msg-time" datetime="${escapeHtml(createdAt)}" title="${escapeHtml(when(createdAt))}">${escapeHtml(timeText)}</time>` : ''}
         </div>`;
+    let content = `<div class="rl-body-text rl-md">${markdownHtml(comment.body || '')}</div>`;
+    if (comment.docProposal) {
+      const doc = channelDocumentOf(state.thread);
+      if (doc) content = docProposalHtml(comment, doc);
+    }
     return `<div class="rl-msg ${grouped ? 'is-grouped' : ''} ${agent ? 'is-agent' : ''}">
       ${avatar}
       <div class="rl-msg-body">
         ${head}
-        <div class="rl-body-text rl-md">${markdownHtml(comment.body || '')}</div>
+        ${content}
       </div>
     </div>`;
   }
@@ -578,7 +793,7 @@
     if (channel) {
       const name = channelName(thread.title) || String(thread.title || '');
       const tone = avatarTone(name);
-      const topic = String(thread.body || '').replace(/\s+/g, ' ').trim();
+      const topic = thread.channelDocument ? '' : String(thread.body || '').replace(/\s+/g, ' ').trim();
       return `<div class="rl-thread-head is-channel">
         ${back}
         <div class="rl-thread-title">
@@ -609,7 +824,10 @@
     const channel = isChannelThread(thread);
     const comments = Array.isArray(thread.comments) ? thread.comments : [];
     const blocks = [];
-    if (!channel && thread.body) {
+    if (channel) {
+      const docBlock = channelDocHtml(thread);
+      if (docBlock) blocks.push(docBlock);
+    } else if (thread.body) {
       blocks.push(`<div class="rl-topic-body rl-md">${markdownHtml(thread.body)}</div>`);
     }
     if (thread.memory) {
@@ -810,13 +1028,16 @@
   }
 
   function followupsPageHtml() {
-    const tabs = [['inbox', '收件箱'], ['followups', '跟进'], ['tasks', '任务']];
-    const count = activityCount();
+    const inboxTotal = inboxCount();
+    const followupTotal = followupAttentionCount();
+    const taskTotal = (state.tasks || []).length;
+    const tabs = [['inbox', '收件箱', inboxTotal], ['followups', '跟进', followupTotal], ['tasks', '任务', taskTotal]];
     const isTasks = state.view === 'tasks';
-    const title = isTasks ? '任务' : '跟进';
-    const badge = isTasks
-      ? (state.tasks.length ? `<span class="rl-page-count">· ${state.tasks.length}</span>` : '')
-      : (count ? `<span class="rl-inbox-badge" aria-label="${count} 条待处理">${count > 99 ? '99+' : count}</span>` : '');
+    const title = isTasks ? '任务' : (state.view === 'inbox' ? '收件箱' : '跟进');
+    const currentCount = state.view === 'inbox' ? inboxTotal : (state.view === 'followups' ? followupTotal : taskTotal);
+    const badge = currentCount
+      ? `<span class="rl-inbox-badge" aria-label="${currentCount} 条待处理">${currentCount > 99 ? '99+' : currentCount}</span>`
+      : '';
     let body = '';
     if (state.view === 'inbox') body = inboxBodyHtml();
     else if (state.view === 'followups') body = followupsBodyHtml();
@@ -833,7 +1054,7 @@
       </div>
       <div class="rl-inbox-body">
         <div class="rl-workbench-tabs" role="tablist" aria-label="跟进视图">
-          ${tabs.map(([key, label]) => `<button class="rl-workbench-tab ${state.view === key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${state.view === key ? 'true' : 'false'}" data-view="${key}">${label}</button>`).join('')}
+          ${tabs.map(([key, label, tabCount]) => `<button class="rl-workbench-tab ${state.view === key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${state.view === key ? 'true' : 'false'}" data-view="${key}">${label}${tabCount ? `<span class="rl-tab-count">${tabCount > 99 ? '99+' : tabCount}</span>` : ''}</button>`).join('')}
         </div>
         ${body}
       </div>
@@ -894,6 +1115,98 @@
     else if (state.view === 'tasks') run((current) => loadTasks(current), '刷新任务…');
   }
 
+  function startDocRebase(comment) {
+    const proposal = comment?.docProposal;
+    if (!proposal) return;
+    setState({
+      docConfirmId: null,
+      docEditor: {
+        open: true,
+        rebaseId: comment.id,
+        op: proposal.op === 'replace' ? 'replace' : 'append',
+        target: proposal.target || '',
+        replacement: proposal.replacement || '',
+        error: '',
+      },
+      expandedDiffs: { ...state.expandedDiffs, [comment.id]: true },
+    });
+  }
+
+  function submitDocProposal() {
+    const thread = state.thread;
+    if (!thread || state.busy) return;
+    const doc = channelDocumentOf(thread);
+    if (!doc) return;
+    const editor = { ...state.docEditor };
+    const rebasing = editor.rebaseId != null;
+    const op = editor.op === 'replace' ? 'replace' : 'append';
+    const target = op === 'replace' ? editor.target : '';
+    const replacement = editor.replacement || '';
+    if (op === 'append' && !replacement.trim()) {
+      setState({ docEditor: { ...editor, error: '写点要补充的内容。' } });
+      return;
+    }
+    if (op === 'replace' && !target.trim()) {
+      setState({ docEditor: { ...editor, error: '填上要修改的原文。' } });
+      return;
+    }
+    run(async (current) => {
+      const result = await call('relay_channel', {
+        action: 'document_propose',
+        repo: thread.repo || state.repo,
+        number: String(thread.number),
+        op,
+        target,
+        replacement,
+        baseRevision: Number(doc.revision) || 1,
+        baseHash: doc.hash,
+      });
+      if (!current()) return;
+      if (result?.conflict) {
+        const latest = result.document || doc;
+        const reason = result.reason || 'stale';
+        const message = reason === 'stale'
+          ? `文档已更新到第 ${latest.revision} 版，请按最新版再提交`
+          : docConflictText(reason, doc.revision, latest.revision);
+        await openThread(thread.number, thread.repo || state.repo, current, { keepDocEditor: true });
+        if (!current()) return;
+        setState({ docEditor: { ...state.docEditor, error: message } });
+        return;
+      }
+      const latest = result.document || doc;
+      setState({
+        thread: { ...thread, channelDocument: latest, body: latest.body },
+        docEditor: emptyDocEditor(),
+        docConfirmId: null,
+        flash: rebasing ? '已按最新版重新提出' : '修改建议已发到评论',
+      });
+      await openThread(thread.number, thread.repo || state.repo, current);
+    }, rebasing ? '重新提出建议…' : '发布修改建议…');
+  }
+
+  function mergeDocProposal(comment) {
+    const thread = state.thread;
+    if (!thread || !comment?.docProposal || state.busy) return;
+    run(async (current) => {
+      const result = await call('relay_channel', {
+        action: 'document_merge',
+        repo: thread.repo || state.repo,
+        number: String(thread.number),
+        proposalCommentId: String(comment.id),
+        confirmed: true,
+      });
+      if (!current()) return;
+      setState({ docConfirmId: null });
+      if (result?.conflict) {
+        await openThread(thread.number, thread.repo || state.repo, current);
+        return;
+      }
+      const latest = result.document || channelDocumentOf(thread);
+      setState({ flash: `已合入第 ${latest.revision} 版` });
+      await openThread(thread.number, thread.repo || state.repo, current);
+    }, '合入文档…');
+  }
+
   function sendReply() {
     const box = root.querySelector('#relay-reply-body');
     const body = box?.value || '';
@@ -907,15 +1220,16 @@
 
   function bind() {
     root.querySelectorAll('[data-nav]').forEach((node) => node.addEventListener('click', () => {
-      if (node.dataset.nav === 'channels') {
+      const nav = node.dataset.nav;
+      if (nav === 'channels') {
         switchView('channels');
         return;
       }
-      if (node.dataset.nav === 'inbox' && state.view === 'inbox') {
-        run((current) => loadInbox(false, current), '刷新收件箱…');
-      } else {
-        switchView('inbox');
+      if (nav === state.view && ['inbox', 'followups', 'tasks'].includes(nav)) {
+        refreshCurrentPage();
+        return;
       }
+      if (['inbox', 'followups', 'tasks'].includes(nav)) switchView(nav);
     }));
     root.querySelectorAll('[data-view]').forEach((node) => node.addEventListener('click', () => switchView(node.dataset.view)));
     root.querySelectorAll('[data-repo]').forEach((node) => node.addEventListener('click', () => {
@@ -1013,6 +1327,79 @@
       if (!repo || !number) return;
       run((current) => openIssue(repo, number, current), '读取线程…');
     }));
+    root.querySelectorAll('[data-doc-op]').forEach((node) => node.addEventListener('click', () => {
+      if (state.busy) return;
+      setState({
+        docEditor: {
+          ...state.docEditor,
+          op: node.dataset.docOp === 'replace' ? 'replace' : 'append',
+          error: '',
+        },
+      });
+    }));
+    root.querySelectorAll('[data-doc-action]').forEach((node) => node.addEventListener('click', () => {
+      const action = node.dataset.docAction;
+      if (action === 'toggle-editor') {
+        const current = state.docEditor;
+        if (current.open && current.rebaseId == null) setState({ docEditor: emptyDocEditor() });
+        else setState({ docEditor: { ...emptyDocEditor(), open: true } });
+        return;
+      }
+      if (action === 'cancel-editor') {
+        setState({ docEditor: emptyDocEditor() });
+        return;
+      }
+      if (action === 'rebase') {
+        const comment = (state.thread?.comments || []).find((item) => String(item.id) === String(node.dataset.commentId));
+        if (comment) startDocRebase(comment);
+        return;
+      }
+      if (action === 'merge') {
+        setState({ docConfirmId: node.dataset.commentId });
+        return;
+      }
+      if (action === 'merge-cancel') {
+        setState({ docConfirmId: null });
+        return;
+      }
+      if (action === 'merge-confirm') {
+        const comment = (state.thread?.comments || []).find((item) => String(item.id) === String(node.dataset.commentId));
+        if (comment) mergeDocProposal(comment);
+        return;
+      }
+      if (action === 'expand-diff') {
+        const id = node.dataset.commentId;
+        setState({ expandedDiffs: { ...state.expandedDiffs, [id]: !state.expandedDiffs[id] } });
+      }
+    }));
+    const docForm = root.querySelector('#relay-doc-form');
+    if (docForm) {
+      docForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        submitDocProposal();
+      });
+      const targetBox = root.querySelector('#relay-doc-target');
+      const replacementBox = root.querySelector('#relay-doc-replacement');
+      const syncDocSubmit = () => {
+        const editor = state.docEditor;
+        const canSubmit = editor.op === 'replace' ? Boolean(editor.target.trim()) : Boolean(editor.replacement.trim());
+        const button = root.querySelector('#relay-doc-submit');
+        if (button) button.disabled = state.busy || !canSubmit;
+      };
+      const clearDocError = () => {
+        state.docEditor.error = '';
+        root.querySelector('.rl-doc-editor-error')?.remove();
+        syncDocSubmit();
+      };
+      if (targetBox) targetBox.addEventListener('input', () => {
+        state.docEditor.target = targetBox.value;
+        clearDocError();
+      });
+      if (replacementBox) replacementBox.addEventListener('input', () => {
+        state.docEditor.replacement = replacementBox.value;
+        clearDocError();
+      });
+    }
   }
 
   /* ---- boot + host bridge compatibility ---- */

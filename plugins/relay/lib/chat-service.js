@@ -4,6 +4,20 @@
  * logic on either side.
  */
 import { normalizeRepo, normalizeIssueNumber } from './github.js'
+import {
+  MAX_CHANNEL_DOC_CHARS,
+  advanceChannelDocument,
+  annotateDocProposal,
+  applyDocProposal,
+  hasDocProposalMarker,
+  normalizeChannelDocumentHash,
+  normalizeDocProposal,
+  parseChannelDocument,
+  parseDocProposalComment,
+  publicChannelDocument,
+  renderChannelDocument,
+  renderDocProposalComment,
+} from './channel-doc.js'
 
 /** GitHub issue comments are capped at 65536 characters; stay well below it. */
 export const MAX_COMMENT_CHARS = 60_000
@@ -90,6 +104,7 @@ export class ChatService {
   #chatRepo
   #channelLabel
   #viewers = new Map()
+  #docLocks = new Map()
 
   constructor({ github, config = {} }) {
     this.#github = github
@@ -225,10 +240,71 @@ export class ChatService {
         : this.#github.listComments(r, n).then((comments) => ({ comments, page: 1, hasEarlier: false })),
     ])
     const rawComments = page.comments || []
-    const comments = rawComments.map(parseReplyMarker)
+    const isChannel = this.#isChannel(thread)
+    const doc = isChannel ? parseChannelDocument(thread.body, thread) : null
+    const cleanThread = doc ? { ...thread, body: doc.body } : thread
+    const comments = rawComments.map((comment) => this.#shapeComment(comment, doc))
       // Chat order: oldest at the top, newest at the bottom (top → down).
       .sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0))
-    return { repo: r, number: n, thread, comments, commentsPage: page.page || 1, hasEarlier: Boolean(page.hasEarlier) }
+    return {
+      repo: r,
+      number: n,
+      thread: cleanThread,
+      ...(doc ? { channelDocument: publicChannelDocument(doc) } : {}),
+      comments,
+      commentsPage: page.page || 1,
+      hasEarlier: Boolean(page.hasEarlier),
+    }
+  }
+
+  #isChannel(thread) {
+    return Array.isArray(thread?.labels) && thread.labels.includes(this.#channelLabel)
+  }
+
+  #shapeComment(comment, doc = null) {
+    const parsed = parseReplyMarker(comment)
+    if (!doc) return parsed
+    const withProposal = parseDocProposalComment(parsed)
+    return withProposal.docProposal ? annotateDocProposal(withProposal, doc) : withProposal
+  }
+
+  #withDocLock(repo, number, fn) {
+    const key = `${repo}#${number}`
+    const previous = this.#docLocks.get(key) || Promise.resolve()
+    const run = previous.catch(() => {}).then(fn)
+    this.#docLocks.set(key, run)
+    return run.finally(() => {
+      if (this.#docLocks.get(key) === run) this.#docLocks.delete(key)
+    })
+  }
+
+  async #findRawComment(repo, number, commentId) {
+    const wanted = String(commentId)
+    let page = typeof this.#github.listCommentsPage === 'function'
+      ? await this.#github.listCommentsPage(repo, number)
+      : { comments: await this.#github.listComments(repo, number), page: 1, hasEarlier: false }
+    let rows = Array.isArray(page.comments) ? [...page.comments] : []
+    let seen = new Set(rows.map((row) => String(row?.id)))
+    let found = rows.find((row) => String(row?.id) === wanted)
+    let currentPage = Number(page.page) || 1
+    let searchedPages = 1
+    // GitHub pages count forward from the oldest comment, while Gitee uses
+    // page 1 for the newest comments. Walk from "latest" toward older pages
+    // in the direction each provider actually supports.
+    const provider = typeof this.#github.providerOf === 'function' ? this.#github.providerOf(repo) : 'github'
+    const step = provider === 'gitee' ? 1 : -1
+    while (!found && page.hasEarlier && searchedPages < 50) {
+      currentPage += step
+      if (currentPage < 1) break
+      searchedPages++
+      page = await this.#github.listCommentsPage(repo, number, { page: currentPage })
+      const next = Array.isArray(page.comments) ? page.comments : []
+      const fresh = next.filter((row) => !seen.has(String(row?.id)))
+      for (const row of fresh) seen.add(String(row?.id))
+      rows = [...rows, ...fresh]
+      found = rows.find((row) => String(row?.id) === wanted)
+    }
+    return found || null
   }
 
   /** Load one earlier page of comments (the page number comes from hasEarlier/commentsPage). */
@@ -239,9 +315,14 @@ export class ChatService {
     if (!Number.isInteger(p) || p < 1) throw new Error('page must be a positive integer')
     if (typeof this.#github.listCommentsPage !== 'function') throw new Error('earlier comments are not supported by this provider')
     const out = await this.#github.listCommentsPage(r, n, { page: p })
+    let doc = null
+    if ((out.comments || []).some((comment) => hasDocProposalMarker(comment.body))) {
+      const thread = await this.#github.getThread(r, n)
+      if (this.#isChannel(thread)) doc = parseChannelDocument(thread.body, thread)
+    }
     return {
       repo: r, number: n, page: out.page || p, hasEarlier: Boolean(out.hasEarlier),
-      comments: (out.comments || []).map(parseReplyMarker)
+      comments: (out.comments || []).map((comment) => this.#shapeComment(comment, doc))
         .sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)),
     }
   }
@@ -299,28 +380,43 @@ export class ChatService {
     return {
       repo,
       label: this.#channelLabel,
-      channels: threads.map((t) => ({
-        ...threadSummary(t),
-        topic: String(t.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 140),
-      })),
+      channels: threads.map((t) => {
+        const doc = parseChannelDocument(t.body, t)
+        return { ...threadSummary(t), topic: doc.topic }
+      }),
     }
   }
 
   /** Create a new channel: an issue in the chat repo with the channel label. */
-  async createChannel({ repo: repoArg, title, topic } = {}) {
+  async createChannel({ repo: repoArg, title, topic, document } = {}) {
     const repo = repoArg ? this.#ref(repoArg) : this.#chatRepo
     if (!repo) throw new Error('chatRepo is not configured')
     if (typeof title !== 'string' || title.trim().length === 0) {
       throw new Error('channel name must contain non-whitespace text')
     }
     if (title.trim().length > 100) throw new Error('channel name is too long (max 100 characters)')
-    const b = typeof topic === 'string' ? topic : ''
-    if (b.length > MAX_COMMENT_CHARS) throw new Error('channel topic is too long')
+    const source = document !== undefined ? document : topic
+    if (source !== undefined && typeof source !== 'string') throw new Error('channel document must be a string')
+    const b = source ?? ''
+    if (b.length > MAX_CHANNEL_DOC_CHARS) {
+      const kind = document !== undefined ? 'channel document' : 'channel topic'
+      throw new Error(`${kind} is too long (max ${MAX_CHANNEL_DOC_CHARS} characters)`)
+    }
+    const me = await this.#viewerFor(repo)
+    const at = new Date().toISOString()
+    const initialDoc = {
+      revision: 1,
+      body: b,
+      updatedBy: String(me?.login ?? ''),
+      updatedAt: at,
+      history: [{ revision: 1, by: String(me?.login ?? ''), at, proposal: null }],
+    }
+    const body = renderChannelDocument(initialDoc)
     if (typeof this.#github.ensureLabel === 'function') await this.#github.ensureLabel(repo, this.#channelLabel)
-    const issue = await this.#github.createIssue(repo, title.trim(), b, [this.#channelLabel])
+    const issue = await this.#github.createIssue(repo, title.trim(), body, [this.#channelLabel])
     // The creator is subscribed to the channel they just made.
     const updated = await this.#subscribeSelf(repo, issue, true)
-    return { repo, issue: threadSummary(updated) }
+    return { repo, issue: threadSummary(updated), channelDocument: publicChannelDocument(parseChannelDocument(body, { author: me?.login, createdAt: at })) }
   }
 
   /**
@@ -472,30 +568,166 @@ export class ChatService {
     return { repo: r, members, participants }
   }
 
-  /** Edit a channel (title = name, body = topic) and/or open/close it. */
+  /**
+   * Edit a channel's name/state, or directly replace its document. Direct
+   * replacement advances the version so proposals based on the old text
+   * become conflicts instead of silently landing on top of the new text.
+   */
   async updateChannel({ repo: repoArg, number, title, topic, state } = {}) {
     const repo = repoArg ? this.#ref(repoArg) : this.#chatRepo
     if (!repo) throw new Error('chatRepo is not configured')
     const n = normalizeIssueNumber(number)
-    const patch = {}
-    if (title !== undefined) {
-      if (typeof title !== 'string' || title.trim().length === 0) {
-        throw new Error('channel name must contain non-whitespace text')
+    const applyUpdate = async () => {
+      const patch = {}
+      if (title !== undefined) {
+        if (typeof title !== 'string' || title.trim().length === 0) {
+          throw new Error('channel name must contain non-whitespace text')
+        }
+        if (title.trim().length > 100) throw new Error('channel name is too long (max 100 characters)')
+        patch.title = title.trim()
       }
-      if (title.trim().length > 100) throw new Error('channel name is too long (max 100 characters)')
-      patch.title = title.trim()
+      if (topic !== undefined) {
+        if (typeof topic !== 'string') throw new Error('channel topic must be a string')
+        if (topic.length > MAX_CHANNEL_DOC_CHARS) {
+          throw new Error(`channel topic is too long (max ${MAX_CHANNEL_DOC_CHARS} characters)`)
+        }
+        if (typeof this.#github.invalidateThread === 'function') this.#github.invalidateThread(repo, n)
+        const current = await this.#github.getThread(repo, n)
+        if (!this.#isChannel(current)) throw new Error('thread is not a channel')
+        const doc = parseChannelDocument(current.body, current)
+        const nextBody = String(topic).replace(/\r\n?/g, '\n')
+        if (nextBody !== doc.body) {
+          const me = await this.#viewerFor(repo)
+          const next = advanceChannelDocument(doc, {
+            body: nextBody,
+            by: String(me?.login ?? ''),
+            at: new Date().toISOString(),
+            proposal: null,
+          })
+          patch.body = renderChannelDocument(next)
+        }
+      }
+      if (state !== undefined) {
+        if (state !== 'open' && state !== 'closed') throw new Error('state must be open or closed')
+        patch.state = state
+      }
+      const issue = await this.#github.updateIssue(repo, n, patch)
+      const doc = topic !== undefined
+        ? parseChannelDocument(issue.body, { author: issue.author, createdAt: issue.createdAt, updatedAt: issue.updatedAt })
+        : null
+      return { repo, issue: threadSummary(issue), ...(doc ? { channelDocument: publicChannelDocument(doc) } : {}) }
     }
-    if (topic !== undefined) {
-      if (typeof topic !== 'string') throw new Error('channel topic must be a string')
-      if (topic.length > MAX_COMMENT_CHARS) throw new Error('channel topic is too long')
-      patch.body = topic
+    return topic !== undefined ? this.#withDocLock(repo, n, applyUpdate) : applyUpdate()
+  }
+
+  /**
+   * Add a suggested edit as a normal channel comment. Nothing in the issue
+   * body changes here; the comment stays in the timeline for discussion.
+   */
+  async proposeChannelDoc({ repo: repoArg, number, op, target, replacement, baseRevision, baseHash } = {}) {
+    const repo = repoArg ? this.#ref(repoArg) : this.#chatRepo
+    if (!repo) throw new Error('chatRepo is not configured')
+    const n = normalizeIssueNumber(number)
+    return this.#withDocLock(repo, n, async () => {
+      if (typeof this.#github.invalidateThread === 'function') this.#github.invalidateThread(repo, n)
+      const thread = await this.#github.getThread(repo, n)
+      if (!this.#isChannel(thread)) throw new Error('thread is not a channel')
+      const doc = parseChannelDocument(thread.body, thread)
+      const wantedRevision = Number(baseRevision)
+      if (!Number.isSafeInteger(wantedRevision) || wantedRevision < 1) throw new Error('baseRevision must be a positive integer')
+      const wantedHash = normalizeChannelDocumentHash(baseHash)
+      if (wantedRevision !== doc.revision) {
+        return {
+          repo, number: n, conflict: true, reason: 'stale',
+          document: publicChannelDocument(doc),
+        }
+      }
+      if (wantedHash !== doc.hash) {
+        return {
+          repo, number: n, conflict: true, reason: 'changed',
+          document: publicChannelDocument(doc),
+        }
+      }
+      const proposal = normalizeDocProposal({
+        op, target, replacement, baseRevision: doc.revision, baseHash: wantedHash,
+      })
+      const applied = applyDocProposal(doc, proposal)
+      if (!applied.ok) {
+        return {
+          repo, number: n, conflict: true, reason: applied.reason,
+          document: publicChannelDocument(doc),
+        }
+      }
+      const rendered = renderDocProposalComment(proposal)
+      const posted = await this.#github.postComment(repo, n, rendered.body)
+      const comment = annotateDocProposal(parseDocProposalComment(parseReplyMarker(posted)), doc)
+      return {
+        repo, number: n, baseRevision: doc.revision,
+        comment, document: publicChannelDocument(doc),
+      }
+    })
+  }
+
+  /**
+   * Merge one proposal comment into the channel document. The current issue
+   * and proposal comment are re-read under a per-channel lock; only an exact
+   * base revision/hash and a unique replace target can produce a new version.
+   */
+  async mergeChannelDoc({ repo: repoArg, number, proposalCommentId, confirmed } = {}) {
+    if (confirmed !== true) throw new Error('human confirmation is required to merge a channel document proposal')
+    const repo = repoArg ? this.#ref(repoArg) : this.#chatRepo
+    if (!repo) throw new Error('chatRepo is not configured')
+    const n = normalizeIssueNumber(number)
+    if (proposalCommentId === undefined || proposalCommentId === null || String(proposalCommentId).trim() === '') {
+      throw new Error('proposalCommentId is required')
     }
-    if (state !== undefined) {
-      if (state !== 'open' && state !== 'closed') throw new Error('state must be open or closed')
-      patch.state = state
-    }
-    const issue = await this.#github.updateIssue(repo, n, patch)
-    return { repo, issue: threadSummary(issue) }
+    return this.#withDocLock(repo, n, async () => {
+      if (typeof this.#github.invalidateThread === 'function') this.#github.invalidateThread(repo, n)
+      const [thread, rawComment] = await Promise.all([
+        this.#github.getThread(repo, n),
+        this.#findRawComment(repo, n, proposalCommentId),
+      ])
+      if (!this.#isChannel(thread)) throw new Error('thread is not a channel')
+      if (!rawComment) throw new Error('proposal comment not found')
+      const doc = parseChannelDocument(thread.body, thread)
+      const parsedComment = parseDocProposalComment(parseReplyMarker(rawComment))
+      if (!parsedComment.docProposal) throw new Error('comment is not a document proposal')
+      const existing = doc.history.find((row) => row.proposal != null && String(row.proposal) === String(rawComment.id))
+      if (existing) {
+        return {
+          repo, number: n, merged: true, alreadyMerged: true, conflict: false,
+          document: publicChannelDocument(doc),
+          proposal: annotateDocProposal(parsedComment, doc),
+        }
+      }
+      const applied = applyDocProposal(doc, parsedComment.docProposal)
+      if (!applied.ok) {
+        return {
+          repo, number: n, merged: false, conflict: true, reason: applied.reason,
+          document: publicChannelDocument(doc),
+          proposal: annotateDocProposal(parsedComment, doc),
+        }
+      }
+      const me = await this.#viewerFor(repo)
+      const at = new Date().toISOString()
+      const next = advanceChannelDocument(doc, {
+        body: applied.body,
+        by: String(me?.login ?? ''),
+        at,
+        proposal: rawComment.id,
+      })
+      const updated = await this.#github.updateIssue(repo, n, { body: renderChannelDocument(next) })
+      return {
+        repo,
+        number: n,
+        merged: true,
+        alreadyMerged: false,
+        conflict: false,
+        document: publicChannelDocument(next),
+        proposal: annotateDocProposal(parsedComment, next),
+        issue: threadSummary(updated),
+      }
+    })
   }
 
   /** Search issues of a repo (GitHub search API). */

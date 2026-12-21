@@ -1,6 +1,6 @@
 # dsh-relay · Codex 插件市场
 
-[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`。
+[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`。频道、频道文档、收件箱、跟进和共享任务都在侧栏里；频道文档和建议与最新 `dsh-relay` 读写同一套仓库数据。
 
 ![接力 Relay 的频道和线程](./docs/screenshots/channels.png)
 
@@ -27,7 +27,7 @@ codex plugin marketplace add /path/to/codex-plugins
 codex plugin add relay@dsh-relay
 ```
 
-装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.3`。要新开会话，工具、技能和面板才会加载。
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.1.4`。要新开会话，工具、技能和面板才会加载。
 
 不要加 `--sparse .agents/plugins`：插件源码在 `plugins/relay/`，只检出 `.agents/plugins` 会让安装找不到插件目录；整个仓库不到 2 MB。
 
@@ -61,13 +61,25 @@ codex plugin add relay@dsh-relay
 
 ## 面板
 
-`relay_panel` 在当前会话的 side panel 打开面板，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「跟进」和频道树，右侧是线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
+`relay_panel` 在当前会话的 side panel 打开面板，沿用 dsh-relay 的 Quiet Rail：左侧轨道放「收件箱」「跟进」和频道树，右侧是频道文档、线程、收件箱、跟进和共享任务。浅色、暗色和窄栏都从宿主颜色派生。
 
 ![跟进和审批预览](./docs/screenshots/followups.png)
+
+![频道文档的建议、冲突和合入](./docs/screenshots/channel-suggestions.png)
+
+![合入频道文档前的二次确认](./docs/screenshots/channel-merge.png)
 
 ![暗色主题下的频道线程](./docs/screenshots/dark.png)
 
 ![窄栏下的收件箱](./docs/screenshots/narrow.png)
+
+![窄栏下的频道文档修改](./docs/screenshots/narrow-channel.png)
+
+## 0.1.4 更新
+
+- 对齐最新 `dsh-relay` 的频道文档：频道正文顶部常驻、隐藏版本尾标、旧频道按第 1 版读取；成员先发补充/替换建议评论，有写权限的人二次确认后合入并升版；版本落后、正文被外部改动、替换原文缺失或不唯一时显示冲突，不覆盖正文。
+- 面板新增「频道文档」「建议修改」、差异评论、冲突提示和合入确认。
+- 左上角拆出独立的「收件箱」和「跟进」入口，各自显示待处理计数。
 
 ## 仓库结构
 
