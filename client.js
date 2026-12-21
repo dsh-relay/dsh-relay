@@ -3576,7 +3576,7 @@ a.rl-btn-mini { text-decoration: none; }
       if (error) return h('div', { className: 'rl-main' }, backButton,
         h('div', { className: 'rl-empty rl-error' },
           h('span', { className: 'rl-empty-title' }, '没能读出这条会话'),
-          h('span', { className: 'rl-empty-hint' }, error),
+          h('span', { className: 'rl-empty-hint', title: String(error) }, /fetch failed|Failed to fetch|NetworkError|ETIMEDOUT|ECONNRESET|socket hang up/i.test(String(error)) ? '连不上代码托管 —— 检查网络后再点重试。' : error),
           typeof onRefresh === 'function' ? h('button', { type: 'button', className: 'rl-btn rl-empty-cta', onClick: onRefresh }, '重试') : null,
         ))
       if (!detail) return h('div', { className: 'rl-main' }, backButton, h('div', { className: 'rl-empty' }, '选择一个频道'))
@@ -5606,6 +5606,10 @@ a.rl-btn-mini { text-decoration: none; }
               tab ? h('div', { className: 'rl-token-form' },
                 h('input', { type: 'password', className: 'rl-input', 'aria-label': '令牌', placeholder: tab === 'gitee' ? '粘贴 Gitee 私人令牌' : '粘贴 GitHub token', value: token, onChange: (e) => setToken(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && token.trim()) saveToken(tab) } }),
                 h('button', { type: 'button', className: 'rl-btn rl-btn-primary', disabled: busy || !token.trim(), onClick: () => saveToken(tab) }, busy ? '保存中…' : '保存令牌'),
+                h('div', { className: 'rl-chat-hint' },
+                  tab === 'gitee'
+                    ? ['没有令牌？去 ', h('a', { key: 'l', href: 'https://gitee.com/profile/personal_access_tokens', target: '_blank', rel: 'noreferrer noopener' }, 'gitee.com → 设置 → 私人令牌'), ' 新建（勾选 projects / issues）。']
+                    : ['没有令牌？去 ', h('a', { key: 'l', href: 'https://github.com/settings/tokens', target: '_blank', rel: 'noreferrer noopener' }, 'github.com → Settings → Developer settings → Personal access tokens'), ' 新建（勾选 repo、notifications）。']),
               ) : null,
             ),
           ),
@@ -5881,6 +5885,9 @@ a.rl-btn-mini { text-decoration: none; }
       const activeRef = useRef(true)
       activeRef.current = props?.active !== false
       const [status, setStatus] = useState({ phase: 'loading' })
+      // One-time welcome: after the first successful connection, say where to go.
+      const [showWelcome, setShowWelcome] = useState(() => { try { return localStorage.getItem('dsh-relay/welcome-seen') !== '1' } catch { return false } })
+      const dismissWelcome = () => { try { localStorage.setItem('dsh-relay/welcome-seen', '1') } catch { /* private mode */ } setShowWelcome(false) }
       const repoRefKey = (r) => repoRefKeyForContext(r, status.provider)
       // The user may step past the first-run wizard; the choice sticks so a
       // reload does not put the wall back. "连接账号" on the empty panel clears it.
@@ -7174,6 +7181,10 @@ a.rl-btn-mini { text-decoration: none; }
               ? h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', onClick: props.openSettings }, '去设置里连接 ' + provider)
               : null)
         })(),
+        connected && showWelcome && repo ? h('div', { className: 'rl-chat-hint rl-welcome-card' },
+          h('span', { className: 'rl-grow' }, '欢迎用接力：在左侧选一个频道说句话；去 #入门 贴上你的标签；去 #社区 打个招呼。'),
+          h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: dismissWelcome }, '知道了'),
+        ) : null,
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
           status.error,
           h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', onClick: () => setStatus((s) => ({ ...s, error: '' })) }, '关闭'),
