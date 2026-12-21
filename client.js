@@ -76,6 +76,8 @@ window.__ModuleLoader__.load({
       "回复 ": "Reply ",
       "回复": "Reply",
       "这个仓库还没有 issue 或 PR。": "No issues or PRs in this repository yet.",
+      "这个仓库还没有 issue。": "No issues in this repository yet.",
+      "这个仓库还没有 pull request。": "No pull requests in this repository yet.",
       " 条消息": " messages",
       " · 成员": " · members",
       "@ 提及": "@ Mention",
@@ -1961,7 +1963,7 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 /* =====================================================================
-   Relay · Soft Wave — DESIGN.md as one stylesheet.
+   Relay · Quiet Rail — DESIGN.md as one stylesheet.
    Tokens come from the host theme aliases; accent, type scale, radius,
    depth and motion are Soft Wave's own. No override layers: a rule lives
    here once, under the section that owns it.
@@ -1983,13 +1985,17 @@ window.__ModuleLoader__.load({
   --rl-skeleton: var(--dsw-alias-bg-skeleton, var(--rl-surface-2));
   --rl-code-bg: var(--dsw-alias-markdown-code-block, var(--rl-surface-2));
   --rl-code-inline-bg: var(--dsw-alias-markdown-inline-code, var(--rl-surface-2));
-  /* Accent — Soft Wave's own blue (the host brand token is monochrome) */
+  /* Accent — one blue, reserved for selection, links and ordinary unread. */
   --rl-accent: #3f66f0;
   --rl-accent-hover: #2f50d8;
   --rl-accent-ink: var(--rl-accent);
   --rl-on-accent: #fff;
   --rl-tint: color-mix(in srgb, var(--rl-accent) 13%, var(--rl-bg));
   --rl-tint-strong: color-mix(in srgb, var(--rl-accent) 22%, var(--rl-bg));
+  /* Quiet Rail — the sidebar follows DSH's own neutral navigation ground. */
+  --rl-rail: color-mix(in srgb, var(--rl-ink) 4%, var(--rl-bg));
+  --rl-rail-control: color-mix(in srgb, var(--rl-ink) 7%, var(--rl-bg));
+  --rl-rail-active: color-mix(in srgb, var(--rl-accent) 12%, var(--rl-rail));
   /* Type — the host UI sans; six sizes, three weights */
   --rl-fs-11: 11px; --rl-fs-11-5: 11.5px; --rl-fs-12-5: 12.5px;
   --rl-fs-13-5: 13.5px; --rl-fs-15: 15px; --rl-fs-18: 18px;
@@ -2005,7 +2011,7 @@ window.__ModuleLoader__.load({
   --rl-gutter: 22px; --rl-measure: 760px;
 }
 /* The host's light theme gives bg, layer-1 and layer-2 one and the same
-   colour, so Soft Wave derives its two surface steps from ink + bg. */
+   colour, so Quiet Rail derives its surface steps from ink + bg. */
 body:not([data-ds-dark-theme]) :is(.rl-root, .rl-header-action) {
   --rl-surface: color-mix(in srgb, var(--rl-ink) 3%, var(--rl-bg));
   --rl-surface-2: color-mix(in srgb, var(--rl-ink) 7%, var(--rl-bg));
@@ -2072,8 +2078,8 @@ a.rl-btn { cursor: pointer; }
 /* Badges (radius 8) and pills (999). Numbers are tabular. */
 .rl-badge { display: inline-flex; align-items: center; flex: 0 0 auto; height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); background: var(--rl-surface-2); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rl-badge-accent { background: var(--rl-tint); color: var(--rl-accent-ink); }
-.rl-item.is-unread .rl-channel-name { font-weight: 700; color: var(--rl-accent-ink); }
-/* Unread = a quiet accent tick at the left edge + a bolder name — not a second dot. */
+.rl-item.is-unread .rl-channel-name { font-weight: 700; color: var(--rl-ink); }
+/* Unread = a quiet accent edge + a bolder name, plus the channel's own dot. */
 /* Avatars: a pastel disc decided by the name, plus the initial. */
 .rl-avatar { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; object-fit: cover; font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1; }
 /* Checkbox as a switch (radius 999 is on the scale; the native box is not styled). */
@@ -2154,40 +2160,54 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-repo-strip.rl-repo-strip--inline { flex: 0 1 auto; min-width: 0; }
 .rl-repo-strip--inline .rl-repo-name { font-weight: 500; color: var(--rl-muted); }
 .rl-repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-project-context { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 12px; border-bottom: 1px solid var(--rl-rule); background: var(--rl-surface); }
-.rl-project-context-icon { flex: 0 0 auto; color: var(--rl-accent-ink); padding-top: 1px; }
-.rl-project-context-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.rl-project-context-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.rl-project-context-row > :first-child { flex: 1; }
-.rl-project-context-scope { flex: none; color: var(--rl-muted); font-size: var(--rl-fs-11-5); }
-.rl-project-context-scope.is-external { font-weight: 600; color: var(--rl-accent-ink); }
-.rl-project-context-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-ink); font-size: var(--rl-fs-12-5); font-weight: 650; line-height: 1.35; }
-.rl-project-context-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.45; }
+.rl-project-context { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 36px; padding: 6px 12px; border-bottom: 1px solid var(--rl-rule); background: var(--rl-bg); }
+.rl-project-context-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; }
+.rl-project-context-icon { flex: 0 0 auto; color: var(--rl-muted); }
+.rl-project-context-title { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-ink); font-size: var(--rl-fs-12-5); font-weight: 650; line-height: 1.35; }
+.rl-project-context-path, .rl-project-context-session { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.4; }
+.rl-project-context-path { flex: 0 2 auto; }
+.rl-project-context-session { flex: 0 1 auto; }
+.rl-project-context-path::before, .rl-project-context-session::before { content: "·"; margin-right: 6px; color: var(--rl-muted); }
+.rl-project-context-tail { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.rl-project-context-thread { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.4; }
+.rl-project-context-scope { flex: 0 0 auto; padding: 2px 6px; border-radius: var(--rl-r-action); background: var(--rl-rail); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; }
+.rl-project-context-scope.is-external { background: var(--rl-surface-2); color: var(--rl-ink); box-shadow: inset 0 0 0 1px var(--rl-rule-strong); }
 
-/* =====================================================================
-   Chat — sidebar (one divider, one text edge at 8 + 10px)
-   ===================================================================== */
 .rl-body { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.rl-sidebar { width: 252px; flex: 0 0 252px; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--rl-surface); border-right: 1px solid var(--rl-rule-strong); }
-.rl-sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 8px; }
-/* The Relay mark leads the 团队 head: it names the space, it does not own a row. */
+.rl-sidebar { width: 252px; flex: 0 0 252px; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--rl-rail); border-right: 1px solid var(--rl-rule-strong); }
+.rl-sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+/* The rail leads with the product mark + one low-frequency people action, so
+   neither owns a full-width row of its own. */
+.rl-sidebar-brandline { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 0 4px 0 6px; margin-bottom: 6px; }
+.rl-sidebar-wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.3; }
+.rl-sidebar-partner { appearance: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; min-height: 28px; padding: 0 7px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
+.rl-sidebar-partner:hover:not(:disabled) { background: var(--rl-rail-control); color: var(--rl-ink); }
+.rl-sidebar-partner:active:not(:disabled) { background: var(--rl-active); }
+.rl-sidebar-partner:disabled { opacity: 0.45; cursor: not-allowed; }
+.rl-sidebar-partner svg { flex: 0 0 auto; }
 .rl-team-mark { display: inline-flex; flex: 0 0 auto; width: 22px; height: 22px; border-radius: var(--rl-r-action); overflow: hidden; }
 .rl-team-mark svg { display: block; width: 22px; height: 22px; }
 .rl-inbox-entry { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 0 0 8px; padding: 4px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-ink); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 600; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-inbox-entry:hover:not(:disabled) { background: var(--rl-hover); }
+.rl-inbox-entry:active:not(:disabled) { background: var(--rl-active); }
+.rl-inbox-entry:disabled { opacity: 0.45; cursor: not-allowed; }
 .rl-inbox-entry svg { flex: 0 0 auto; color: var(--rl-accent-ink); }
 .rl-inbox-entry-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-inbox-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rl-pill); background: var(--rl-danger); color: #fff; font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-/* group heads: 团队 / 项目 */
-.rl-team, .rl-projects { display: flex; flex-direction: column; }
-.rl-team + .rl-projects { margin-top: 8px; }
-.rl-team-head { padding-bottom: 2px; gap: 4px; }
+.rl-sidebar .rl-inbox-entry { min-height: 34px; margin-bottom: 10px; padding: 5px 8px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-ink); font-weight: 600; }
+.rl-sidebar .rl-inbox-entry:hover:not(:disabled) { background: var(--rl-rail-control); }
+.rl-sidebar .rl-inbox-entry:active:not(:disabled) { background: var(--rl-active); }
+.rl-sidebar .rl-inbox-entry svg { color: var(--rl-muted); }
+/* The rail starts with the work anchor (projects), then community spaces. */
+.rl-projects, .rl-guilds, .rl-team { display: flex; flex-direction: column; min-width: 0; }
+.rl-guilds { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--rl-rule); }
+.rl-team + .rl-team { margin-top: 4px; }
+.rl-team-head { padding-bottom: 0; gap: 4px; }
 .rl-team-head .rl-section-toggle { flex: 0 0 auto; gap: 4px; }
-/* With the identity/invite gone the one + is the right edge of the head; its menu anchors there. */
 .rl-team-head > .rl-menu-wrap { margin-left: auto; display: flex; }
 .rl-team-head .rl-projects-title { min-width: 0; }
-.rl-projects-head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; }
-.rl-section-toggle { appearance: none; display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--rl-r-action); }
+.rl-projects-head { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 6px 2px 8px; }
+.rl-section-toggle { appearance: none; display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; min-height: 24px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--rl-r-action); }
 .rl-project-caret { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 12px; width: 12px; color: var(--rl-muted); }
 .rl-project-caret svg { display: block; transition: transform var(--rl-dur) var(--rl-ease); }
 .rl-project-caret.is-open svg { transform: rotate(90deg); }
@@ -2199,20 +2219,20 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-projects-head .rl-btn.rl-icon-btn { flex: 0 0 auto; width: 24px; height: 24px; color: var(--rl-muted); }
 .rl-identity { flex: 0 1 auto; min-width: 0; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; }
 /* project rows */
-.rl-project-row { appearance: none; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 28px; padding: 4px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-ink); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
-.rl-project-row:hover { background: var(--rl-hover); }
+.rl-project-row { appearance: none; display: flex; align-items: center; gap: 4px; width: 100%; min-height: 34px; padding: 5px 8px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-ink); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), box-shadow var(--rl-dur) var(--rl-ease); }
+.rl-project-row:hover { background: var(--rl-rail-control); }
 .rl-project-row[draggable="true"] { cursor: grab; }
 .rl-project-row[draggable="true"]:active { cursor: grabbing; }
 .rl-project-row.is-dragging { opacity: 0.4; }
 .rl-project-row.is-drop-target { background: var(--rl-tint-strong); box-shadow: inset 0 2px 0 var(--rl-accent); }
-.rl-project-row.is-active { background: var(--rl-tint); font-weight: 600; }
+.rl-project-row.is-active { background: var(--rl-rail-active); font-weight: 650; box-shadow: inset 2px 0 0 var(--rl-accent); }
 .rl-project-row.is-active .rl-project-caret { color: var(--rl-accent-ink); }
 .rl-project-row-wrap { position: relative; display: flex; align-items: center; }
 .rl-project-row-wrap .rl-project-row { flex: 1; min-width: 0; }
 .rl-project-row.has-remove { padding-right: 30px; }
-.rl-project-remove { appearance: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--rl-muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--rl-dur) var(--rl-ease), background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
+.rl-project-remove { appearance: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--rl-dur) var(--rl-ease), background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
 .rl-project-row-wrap:hover .rl-project-remove, .rl-project-row-wrap:focus-within .rl-project-remove { opacity: 1; pointer-events: auto; }
-.rl-project-remove:hover { background: var(--rl-hover); color: var(--rl-danger-ink); }
+.rl-project-remove:hover { background: var(--rl-rail-control); color: var(--rl-danger-ink); }
 .rl-project-remove:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
 @media (hover: none) { .rl-project-remove { opacity: 1; pointer-events: auto; } }
 .rl-settings-repo { gap: 2px; padding-right: 4px; }
@@ -2223,36 +2243,47 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 /* Space → organization → channels: the org is a quiet group label (only when
    there is more than one), and its channels sit one step in under it. */
 .rl-space-group { display: flex; flex-direction: column; }
-.rl-space-org-toggle { appearance: none; display: flex; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 6px 10px 2px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
-.rl-space-org-toggle:hover { background: var(--rl-hover); color: var(--rl-ink); }
+.rl-space-org-toggle { appearance: none; display: flex; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 4px 8px 2px 18px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
+.rl-space-org-toggle:hover { background: var(--rl-rail-control); color: var(--rl-ink); }
 .rl-space-org-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-space-channels { display: flex; flex-direction: column; }
-.rl-space-channels .rl-item { padding-left: 34px; }
-.rl-project-children .rl-channel-section .rl-item { padding-left: 22px; }
+.rl-space-channels .rl-item { padding-left: 20px; }
+.rl-space-group .rl-space-channels .rl-item { padding-left: 32px; }
+.rl-project-children .rl-section .rl-item { padding-left: 36px; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
-.rl-space-invite { margin: 2px 10px 8px; padding: 8px 10px; border-radius: 10px; background: var(--rl-surface-2); display: flex; flex-direction: column; gap: 6px; }
+.rl-space-invite { margin: 2px 0 8px; padding: 8px; border-radius: var(--rl-r-action); background: var(--rl-bg); display: flex; flex-direction: column; gap: 6px; }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
 .rl-space-invite-channel .rl-input { flex: 1 1 auto; min-width: 0; }
 .rl-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-project-children { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
+.rl-project-children { display: flex; flex-direction: column; gap: 2px; margin: 1px 0 8px; }
 /* sections inside a project: 频道 / Issue·PR */
 .rl-section { display: flex; flex-direction: column; }
-.rl-section + .rl-section { margin-top: 6px; }
-.rl-section .rl-empty { padding: 12px 10px; align-items: flex-start; text-align: left; }
-.rl-section-head { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 10px; }
-.rl-section-head .rl-section-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-section-head .rl-btn.rl-icon-btn { flex: 0 0 auto; width: 24px; height: 24px; color: var(--rl-muted); }
+.rl-section + .rl-section { margin-top: 2px; }
+.rl-section .rl-empty { padding: 8px 8px 10px 36px; align-items: flex-start; text-align: left; font-size: var(--rl-fs-11-5); line-height: 1.5; }
+.rl-project-children .rl-empty-cta { min-height: 28px; margin-top: 4px; padding: 0 10px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); box-shadow: none; }
+.rl-section-head { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 6px 1px 24px; }
+.rl-section-head .rl-section-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-11); }
+.rl-section-head .rl-btn.rl-icon-btn { flex: 0 0 auto; width: 22px; height: 22px; color: var(--rl-muted); }
 .rl-list { display: flex; flex-direction: column; gap: 1px; }
 /* list rows */
 .rl-item { appearance: none; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; min-height: 28px; padding: 4px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-ink); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-item:hover { background: var(--rl-hover); }
 .rl-item.is-active { background: var(--rl-tint); font-weight: 600; }
+.rl-sidebar .rl-item { min-height: 30px; padding: 4px 8px; border-radius: var(--rl-r-action); transition: background-color var(--rl-dur) var(--rl-ease), box-shadow var(--rl-dur) var(--rl-ease); }
+.rl-sidebar .rl-item:hover { background: var(--rl-rail-control); }
+.rl-sidebar .rl-item.is-active { background: var(--rl-rail-active); box-shadow: inset 2px 0 0 var(--rl-accent); }
+.rl-sidebar .rl-item.is-unread:not(.is-active) { background: transparent; box-shadow: none; }
+.rl-sidebar .rl-item.is-unread:hover:not(.is-active) { background: var(--rl-rail-control); }
+.rl-sidebar .rl-item.is-unread .rl-item-title-text { font-weight: 650; }
 .rl-item-kicker { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rl-item-kicker .rl-badge { height: 16px; padding: 0 5px; }
 .rl-num { color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 600; font-variant-numeric: tabular-nums; }
 .rl-privacy-lock { display: inline-flex; align-items: center; flex: 0 0 auto; margin-left: 3px; color: var(--rl-muted); opacity: .7; }
 .rl-privacy-lock-header { margin-left: 0; opacity: .75; }
-.rl-channel-name { display: inline; }
+.rl-channel-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rl-channel-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; }
+.rl-channel-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rl-item-title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-item-time { flex: 0 0 auto; color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -2263,9 +2294,9 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 /* Team channels sit one step quieter: secondary ink, ink on hover, tint + ink when open. */
 .rl-team .rl-item { color: var(--rl-muted); }
 .rl-team .rl-item:hover { color: var(--rl-ink); }
-.rl-team .rl-item.is-active { color: var(--rl-ink); }
-.rl-team-empty { appearance: none; width: 100%; min-height: 28px; padding: 4px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
-.rl-team-empty:hover { background: var(--rl-hover); color: var(--rl-ink); }
+.rl-team .rl-item.is-active, .rl-team .rl-item.is-unread { color: var(--rl-ink); }
+.rl-team-empty { appearance: none; width: 100%; min-height: 30px; padding: 4px 8px 4px 20px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
+.rl-team-empty:hover { background: var(--rl-rail-control); color: var(--rl-ink); }
 /* hover-revealed row action (pin) */
 .rl-row-act { flex: 0 0 auto; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); cursor: pointer; opacity: 0; transition: opacity var(--rl-dur) var(--rl-ease), background-color var(--rl-dur) var(--rl-ease); }
 .rl-item:hover .rl-row-act, .rl-item:focus-within .rl-row-act, .rl-row-act:focus-visible { opacity: 1; }
@@ -2279,10 +2310,10 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-channels .rl-show-more { margin-left: 28px; }
 /* add project + its picker */
 .rl-project-add-wrap { display: flex; flex-direction: column; margin-top: 4px; }
-.rl-project-add-btn { appearance: none; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 4px 10px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
-.rl-project-add-btn:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-ink); }
+.rl-project-add-btn { appearance: none; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 4px 8px 4px 24px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
+.rl-project-add-btn:hover:not(:disabled) { background: var(--rl-rail-control); color: var(--rl-ink); }
 .rl-project-add-btn:disabled { opacity: 0.55; cursor: default; }
-.rl-account-picker { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding: 8px; border-radius: var(--rl-r-card); background: var(--rl-bg); }
+.rl-account-picker { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding: 8px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-card); background: var(--rl-bg); }
 .rl-account-picker-head { display: flex; align-items: center; gap: 4px; }
 .rl-account-picker-head .rl-input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font-size: var(--rl-fs-12-5); }
 .rl-account-picker-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 2px; }
@@ -2450,9 +2481,14 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 @media (hover: hover) {
   .rl-projects-head .rl-btn { opacity: 0; transition: opacity var(--rl-dur) var(--rl-ease); }
   .rl-projects-head:hover .rl-btn, .rl-projects-head:focus-within .rl-btn { opacity: 1; }
+  .rl-sidebar .rl-section-head .rl-btn.rl-icon-btn { opacity: 0; transition: opacity var(--rl-dur) var(--rl-ease); }
+  .rl-sidebar .rl-section:hover .rl-section-head .rl-btn.rl-icon-btn,
+  .rl-sidebar .rl-section-head:focus-within .rl-btn.rl-icon-btn { opacity: 1; }
 }
-.rl-sidebar .rl-inbox-entry { font-weight: 500; color: var(--rl-muted); }
-.rl-sidebar .rl-inbox-entry:hover { color: var(--rl-ink); }
+.rl-sidebar > .rl-shell-foot { height: 44px; padding: 6px 8px 8px; border-top: 1px solid var(--rl-rule); background: var(--rl-rail); }
+.rl-sidebar .rl-settings-gear { width: 100%; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 8px; border-radius: var(--rl-r-action); color: var(--rl-muted); font-size: var(--rl-fs-12-5); font-weight: 500; }
+.rl-sidebar .rl-settings-gear:hover:not(:disabled) { background: var(--rl-rail-control); color: var(--rl-ink); }
+.rl-settings-label { white-space: nowrap; }
 .rl-agent-wake { appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--rl-tint); color: var(--rl-accent-ink); cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-agent-wake:hover { background: var(--rl-tint-strong); }
 .rl-agent-wake svg { display: block; }
@@ -2833,9 +2869,27 @@ a.rl-btn-mini { text-decoration: none; }
   .rl-back { display: inline-flex; }
   .rl-thread-head { padding-top: 8px; }
 }
+@container rl (max-width: 520px) {
+  .rl-project-context-path { display: none; }
+  .rl-project-context-session { max-width: 120px; }
+}
+@container rl (max-width: 380px) {
+  .rl-project-context-session { display: none; }
+}
 @media (hover: none) {
   .rl-msg-actions { position: static; opacity: 1; transform: none; pointer-events: auto; margin-top: 4px; justify-content: flex-start; padding: 0; background: transparent; box-shadow: none; }
   .rl-row-act { opacity: 1; }
+}
+@media (pointer: coarse) {
+  .rl-sidebar .rl-inbox-entry,
+  .rl-sidebar .rl-project-row,
+  .rl-sidebar .rl-item,
+  .rl-sidebar .rl-section-toggle,
+  .rl-sidebar .rl-space-org-toggle,
+  .rl-sidebar .rl-team-empty,
+  .rl-sidebar .rl-project-add-btn,
+  .rl-sidebar .rl-sidebar-partner,
+  .rl-sidebar .rl-settings-gear { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rl-root *, .rl-root *::before, .rl-root *::after, .rl-header-action, .rl-header-action * { transition: none !important; animation: none !important; }
@@ -2853,7 +2907,10 @@ a.rl-btn-mini { text-decoration: none; }
 .rl-file-input { display: none; }
 .rl-composer .rl-tool[disabled] { opacity: 0.45; cursor: default; }
 .rl-new-below { position: relative; align-self: center; margin: 0 auto 6px; padding: 4px 10px; border: 1px solid var(--rl-rule); border-radius: var(--rl-pill); background: var(--rl-surface); color: var(--rl-accent-ink); font-size: var(--rl-fs-11-5); font-weight: 600; cursor: pointer; box-shadow: var(--rl-shadow); }
-.rl-chat-repo-strip { padding: 4px var(--rl-gutter) 0; }
+.rl-chat-repo-strip { padding: 6px var(--rl-gutter); border-bottom: 1px solid var(--rl-rule); background: var(--rl-surface); }
+.rl-chat-repo-strip .rl-repo-strip > .rl-col { flex-direction: row; align-items: center; gap: 8px; overflow: hidden; }
+.rl-chat-repo-strip .rl-repo-name, .rl-chat-repo-strip .rl-repo-src { flex: 0 1 auto; min-width: 0; }
+.rl-chat-repo-strip .rl-repo-back { flex: 0 0 auto; margin-left: auto; }
 .rl-chat-error { padding: 8px var(--rl-gutter) 0; }
 .rl-pr-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border-radius: var(--rl-r-row); background: var(--rl-surface-2); }
 .rl-pr-confirm-text { flex: 1 1 180px; min-width: 0; color: var(--rl-ink); font-size: var(--rl-fs-12-5); line-height: 1.45; }
@@ -2901,13 +2958,13 @@ a.rl-btn-mini { text-decoration: none; }
      * sidebar's foot, the wizard, the disconnected panel — so settings is
      * always one click away without a floating button.
      */
-    function SettingsGear({ onClick, active }) {
-      return h('div', { className: 'rl-shell-foot' },
+    function SettingsGear({ onClick, active, labeled }) {
+      return h('div', { className: 'rl-shell-foot' + (labeled ? ' rl-sidebar-foot' : '') },
         h('button', {
           type: 'button', className: 'rl-btn rl-icon-btn rl-settings-gear' + (active ? ' is-active' : ''),
           title: '设置', 'aria-label': '设置', 'aria-current': active ? 'page' : undefined,
           onClick,
-        }, h(GearIcon, { size: 15 })),
+        }, h(GearIcon, { size: 15 }), labeled ? h('span', { className: 'rl-settings-label' }, '设置') : null),
       )
     }
 
@@ -2940,22 +2997,31 @@ a.rl-btn-mini { text-decoration: none; }
     function ProjectContextLine({ context, activeRepo, number, provider }) {
       if (!context?.workspace && !context?.cwd && !context?.repo) return null
       const cwd = context.cwd || context.workspace?.path || ''
-      const project = String(context.workspace?.title || '').trim() || shortProjectPath(context.workspace?.path || cwd) || context.repo
+      const pathLabel = shortProjectPath(context.workspace?.path || cwd)
+      const titleValue = String(context.workspace?.title || '').trim()
+      const project = titleValue || pathLabel || context.repo
+      const showPath = Boolean(titleValue && pathLabel && titleValue !== pathLabel)
       const session = context.session?.title || ''
       const repos = [context.repo, ...(Array.isArray(context.repos) ? context.repos : [])]
       const internal = repos.some(r => r && repoRefKeyForContext(r, provider) === repoRefKeyForContext(activeRepo, provider))
       const displayRepo = repoProvider(activeRepo, provider) === 'gitee' ? 'gitee:' + spaceLabel(activeRepo) : spaceLabel(activeRepo)
       const thread = activeRepo && number != null ? displayRepo + '#' + number : ''
+      const repoTail = thread || (activeRepo && displayRepo && displayRepo !== project ? displayRepo : '')
       const title = [tr('DSH 项目') + ' · ' + project, cwd && tr('工作目录') + ' · ' + cwd,
-        session && tr('当前 Session') + ' · ' + session, context.repo, thread && tr('当前线程') + ' · ' + thread].filter(Boolean).join('\n')
+        session && tr('当前 Session') + ' · ' + session, context.repo && tr('项目仓库') + ' · ' + context.repo,
+        thread && tr('当前线程') + ' · ' + thread].filter(Boolean).join('\n')
       return h('div', { className: 'rl-project-context', role: 'status', 'aria-label': tr('项目上下文'), title },
-        h('span', { className: 'rl-project-context-icon', 'aria-hidden': 'true' }, h(NoteIcon, { size: 15 })),
-        h('div', { className: 'rl-project-context-copy' },
-          h('div', { className: 'rl-project-context-row' },
-            h('span', { className: 'rl-project-context-title' }, raw([project, session].filter(Boolean).join(' · '))),
-            thread ? h('span', { className: 'rl-project-context-scope' + (internal ? '' : ' is-external') }, internal ? '项目内' : '外部线程') : null),
-          h('div', { className: 'rl-project-context-meta' }, raw([thread || (activeRepo && displayRepo), shortProjectPath(cwd)].filter(Boolean).join(' · '))),
+        h('div', { className: 'rl-project-context-main' },
+          h('span', { className: 'rl-project-context-icon', 'aria-hidden': 'true' }, h(NoteIcon, { size: 14 })),
+          h('span', { className: 'rl-project-context-title' }, raw(project)),
+          showPath ? h('span', { className: 'rl-project-context-path' }, raw(pathLabel)) : null,
+          session ? h('span', { className: 'rl-project-context-session' }, raw(session)) : null,
         ),
+        repoTail || thread ? h('div', { className: 'rl-project-context-tail' },
+          repoTail ? h('span', { className: 'rl-project-context-thread', title: raw(repoTail) }, raw(repoTail)) : null,
+          thread ? h('span', { className: 'rl-project-context-scope' + (internal ? '' : ' is-external') }, internal ? '项目内' : '外部线程') : null,
+        )
+        : null,
       )
     }
 
@@ -4234,10 +4300,11 @@ a.rl-btn-mini { text-decoration: none; }
             onClick: () => onSelect(c.number, c), title: raw(c.title),
           },
             h('div', { className: 'rl-item-title' },
-              h('span', { className: 'rl-grow' },
+              h('span', { className: 'rl-grow rl-channel-id' },
                 // A channel's identity is its colour and its name — no # glyph (that belongs
                 // to issue numbers like #48). The dot is the channel's own colour, the same
                 // pastel that fills its tag in the header.
+                h('span', { className: 'rl-channel-dot', 'aria-hidden': 'true', style: { background: avatarTone(channelName(c.title))[1] } }),
                 h('span', { className: 'rl-channel-name' }, raw(channelName(c.title))),
               ),
             ),
@@ -7057,6 +7124,12 @@ a.rl-btn-mini { text-decoration: none; }
         ]
       }
 
+      const projectUnreadCount = (r) => {
+        const chats = projectChannelView(r)
+        const threads = projectThreadView(r)
+        return chats.unread + threads.visible.filter((t) => t.unread).length
+      }
+
       // Space invite: a GitHub organization invitation for one of the orgs in
       // the Space. Channel membership is a separate, channel-level thing.
       const spaceInviteForm = () => spaceInviteOpen ? h('form', { className: 'rl-space-invite', onSubmit: submitSpaceInvite },
@@ -7083,7 +7156,7 @@ a.rl-btn-mini { text-decoration: none; }
 
       return h('div', { className: 'rl-root' },
         h(ProjectContextLine, { context, activeRepo: repo, number: selected, provider: status.provider }),
-        strip.tone !== 'none' ? h('div', { className: 'rl-chat-repo-strip' }, h(RepoStatusStrip, { ...strip, repo, onBack: backToProject })) : null,
+        strip.tone === 'deviated' ? h('div', { className: 'rl-chat-repo-strip' }, h(RepoStatusStrip, { ...strip, repo, onBack: backToProject })) : null,
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
           status.error,
           h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', onClick: () => setStatus((s) => ({ ...s, error: '' })) }, '关闭'),
@@ -7091,88 +7164,20 @@ a.rl-btn-mini { text-decoration: none; }
         h('div', { className: 'rl-body' + (hasMain ? ' has-selection' : '') },
           h('div', { className: 'rl-sidebar' },
             h('div', { className: 'rl-sidebar-scroll' },
-              // The sidebar's first row is the way into 跟进; the Relay mark
-              // leads the 团队 head below instead of owning a brand row.
+              h('div', { className: 'rl-sidebar-brandline' },
+                h('span', { className: 'rl-team-mark', title: 'Relay', 'aria-label': 'Relay' }, h(RelayMark, { size: 22 })),
+                h('span', { className: 'rl-sidebar-wordmark' }, '接力'),
+                h('button', {
+                  type: 'button', className: 'rl-sidebar-partner', title: '找搭子',
+                  onClick: () => { if (props && typeof props.openRecruit === 'function') props.openRecruit() },
+                }, h(InviteIcon, { size: 14 }), h('span', null, '找搭子')),
+              ),
               h('button', {
-                type: 'button', className: 'rl-inbox-entry',
+                type: 'button', className: 'rl-inbox-entry rl-sidebar-attention',
                 onClick: () => { if (props && typeof props.openInbox === 'function') props.openInbox() },
               }, h(InboxIcon, { size: 16 }), h('span', { className: 'rl-inbox-entry-label' }, '跟进'), h(InboxBadge)),
-              h('button', {
-                type: 'button', className: 'rl-inbox-entry',
-                onClick: () => { if (props && typeof props.openRecruit === 'function') props.openRecruit() },
-              }, h(InviteIcon, { size: 16 }), h('span', { className: 'rl-inbox-entry-label' }, '找搭子')),
-              // The team sits above projects: conversations that belong to no
-              // project. It is the chat repo's channels, always visible.
-              teamSpaces.length ? teamSpaces.map((sp, si) => {
-                const spaceOrgs = sp.orgs || []
-                const spaceOpen = !closedSpaceIdx.has(si)
-                const spaceUnread = spaceOrgs.reduce((n, o) => n + orgView(o).unread, 0)
-                const spaceActive = spaceOrgs.some((o) => teamOrgRepos(o).includes(repo))
-                const firstRepo = spaceOrgs.flatMap((o) => teamOrgRepos(o))[0] || ''
-                return h('div', { key: 'space:' + si, className: 'rl-team' + (spaceActive ? ' is-active' : '') },
-                  h('div', { className: 'rl-projects-head rl-team-head' },
-                    si === 0 ? h('span', { className: 'rl-team-mark', title: 'Relay', 'aria-label': 'Relay' }, h(RelayMark, { size: 22 })) : null,
-                    h('button', {
-                      type: 'button', className: 'rl-section-toggle' + (spaceUnread ? ' has-unread' : ''), 'aria-expanded': spaceOpen ? 'true' : 'false',
-                      title: spaceOpen ? '折叠公会' : '展开公会', onClick: () => toggleSpaceOpen(si),
-                    },
-                      h('span', { className: 'rl-project-caret' + (spaceOpen ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
-                      h('h3', { className: 'rl-projects-title' }, sp.name || '公会'),
-                      // The numeric badge is for a folded Space; opened, the unread dots on its channels say it already.
-                      spaceUnread && !spaceOpen ? h('span', { className: 'rl-team-unread', 'aria-label': spaceUnread + ' 个未读', title: spaceUnread + ' 个频道有新消息' }, spaceUnread) : null,
-                    ),
-                    h('div', { className: 'rl-menu-wrap', ref: spaceMenuIdx === si ? spaceMenuRef : null },
-                      h('button', {
-                        type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-haspopup': 'menu',
-                        'aria-expanded': spaceMenuIdx === si ? 'true' : 'false', 'aria-label': '公会操作', title: '公会操作',
-                        onClick: () => setSpaceMenuIdx((v) => (v === si ? null : si)),
-                      }, h(PlusIcon)),
-                      spaceMenuIdx === si ? h('div', { className: 'rl-menu rl-space-menu', role: 'menu' },
-                        h('button', { type: 'button', role: 'menuitem', className: 'rl-menu-item rl-menu-item-rich',
-                          onClick: () => { setSpaceMenuIdx(null); openTeamChannel(null, firstRepo) } }, h(PlusIcon, { size: 15 }), '新建频道'),
-                        h('button', { type: 'button', role: 'menuitem', className: 'rl-menu-item rl-menu-item-rich',
-                          onClick: () => { setSpaceMenuIdx(null); openSpaceInvite() } }, h(InviteIcon, { size: 15 }), '邀请进公会'),
-                      ) : null,
-                    ),
-                  ),
-                  spaceOpen
-                    ? spaceOrgs.map((org) => {
-                        const view = orgView(org)
-                        const orgRepos = teamOrgRepos(org)
-                        const active = orgRepos.includes(repo)
-                        // Orgs are open by default; openSpaces holds the ones the human folded.
-                        const open = !openSpaces.has(org)
-                        const list = view.rows.length
-                          ? h(ChannelList, {
-                              channels: view.rows,
-                              selected: active && mode === 'channels' ? selected : null,
-                              selectedRepo: repo,
-                              onSelect: (num, row) => openTeamChannel(num, row && row.repo ? row.repo : orgRepos[0]),
-                              loading: false, error: '',
-                              onPin: active ? (c) => togglePin((c.repo || repo) + '#' + c.number) : null,
-                            })
-                          : h('button', { type: 'button', className: 'rl-team-empty', onClick: () => openTeamChannel(null, orgRepos[0]) }, '还没有频道')
-                        // A single org is not a heading — it would be a level of
-                        // nesting with nothing to distinguish. Several orgs read
-                        // as quiet group labels above their own indented channels,
-                        // not as tabs you switch to. A group label only folds.
-                        if (spaceOrgs.length <= 1) return h('div', { key: 'org:' + org, className: 'rl-space-channels' }, list)
-                        return h('div', { key: 'org:' + org, className: 'rl-space-group' },
-                          h('button', {
-                            type: 'button', className: 'rl-space-org-toggle', 'aria-expanded': open ? 'true' : 'false', title: org,
-                            onClick: () => toggleSpace(org),
-                          },
-                            h('span', { className: 'rl-project-caret' + (open ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
-                            h('span', { className: 'rl-space-org-name' }, org),
-                            view.unread ? h('span', { className: 'rl-team-unread', 'aria-label': view.unread + ' 个未读', title: view.unread + ' 个频道有新消息' }, view.unread) : null,
-                          ),
-                          open ? h('div', { className: 'rl-space-channels' }, list) : null,
-                        )
-                      })
-                    : null,
-                )
-              }) : null,
-              spaceInviteForm(),
+              // DSH workspaces are the anchor: projects come before community
+              // spaces, and each project owns its own flat three-section tree.
               h('div', { className: 'rl-projects' },
                 h('div', { className: 'rl-projects-head' },
                   h('button', {
@@ -7193,6 +7198,7 @@ a.rl-btn-mini { text-decoration: none; }
                 orderedWorkspaceList.map((r) => {
                   const active = r === repo
                   const open = active ? collapsedProject !== r : (!orderedWorkspaceList.includes(repo) && rememberedProject === r)
+                  const unread = projectUnreadCount(r)
                   const dragging = draggingProject === r
                   const dropping = dropTarget === r && Boolean(draggingProject) && draggingProject !== r
                   // A row backed by the Session's own git remote is not a config
@@ -7204,7 +7210,6 @@ a.rl-btn-mini { text-decoration: none; }
                         key: 'project:' + r, type: 'button',
                         className: 'rl-project-row' + (active ? ' is-active' : '') + (dragging ? ' is-dragging' : '') + (dropping ? ' is-drop-target' : '') + (removable ? ' has-remove' : ''),
                         'aria-expanded': active ? (open ? 'true' : 'false') : 'false',
-                        // Same repo name can live on both hosts — the hover says which one this row is.
                         title: (repoProvider(r, status.provider) === 'gitee' ? 'Gitee' : 'GitHub') + ' · ' + r.replace(/^(?:github|gitee):/i, ''),
                         draggable: true,
                         onDragStart: (e) => {
@@ -7238,6 +7243,7 @@ a.rl-btn-mini { text-decoration: none; }
                       },
                         h('span', { className: 'rl-project-caret' + (open ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
                         h('span', { className: 'rl-project-name' }, projectLabel(r)),
+                        !open && unread ? h('span', { className: 'rl-team-unread rl-project-unread', 'aria-label': unread + ' 个未读', title: unread + ' 个项目未读' }, unread > 99 ? '99+' : String(unread)) : null,
                       ),
                       removable ? h('button', {
                         type: 'button', className: 'rl-project-remove', disabled: removingProject === r,
@@ -7310,10 +7316,84 @@ a.rl-btn-mini { text-decoration: none; }
                 ),
                 ] : null,
               ),
+              // Community spaces follow the project anchor. The Relay mark is
+              // already in the rail header, so a Space title carries only its
+              // own name, fold control and menu.
+              h('div', { className: 'rl-guilds' },
+                teamSpaces.length ? teamSpaces.map((sp, si) => {
+                const spaceOrgs = sp.orgs || []
+                const spaceOpen = !closedSpaceIdx.has(si)
+                const spaceUnread = spaceOrgs.reduce((n, o) => n + orgView(o).unread, 0)
+                const spaceActive = spaceOrgs.some((o) => teamOrgRepos(o).includes(repo))
+                const firstRepo = spaceOrgs.flatMap((o) => teamOrgRepos(o))[0] || ''
+                return h('div', { key: 'space:' + si, className: 'rl-team' + (spaceActive ? ' is-active' : '') },
+                  h('div', { className: 'rl-projects-head rl-team-head' },
+                    h('button', {
+                      type: 'button', className: 'rl-section-toggle' + (spaceUnread ? ' has-unread' : ''), 'aria-expanded': spaceOpen ? 'true' : 'false',
+                      title: spaceOpen ? '折叠公会' : '展开公会', onClick: () => toggleSpaceOpen(si),
+                    },
+                      h('span', { className: 'rl-project-caret' + (spaceOpen ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
+                      h('h3', { className: 'rl-projects-title' }, sp.name || '公会'),
+                      // The numeric badge is for a folded Space; opened, the unread dots on its channels say it already.
+                      spaceUnread && !spaceOpen ? h('span', { className: 'rl-team-unread', 'aria-label': spaceUnread + ' 个未读', title: spaceUnread + ' 个频道有新消息' }, spaceUnread) : null,
+                    ),
+                    h('div', { className: 'rl-menu-wrap', ref: spaceMenuIdx === si ? spaceMenuRef : null },
+                      h('button', {
+                        type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-haspopup': 'menu',
+                        'aria-expanded': spaceMenuIdx === si ? 'true' : 'false', 'aria-label': '公会操作', title: '公会操作',
+                        onClick: () => setSpaceMenuIdx((v) => (v === si ? null : si)),
+                      }, h(PlusIcon)),
+                      spaceMenuIdx === si ? h('div', { className: 'rl-menu rl-space-menu', role: 'menu' },
+                        h('button', { type: 'button', role: 'menuitem', className: 'rl-menu-item rl-menu-item-rich',
+                          onClick: () => { setSpaceMenuIdx(null); openTeamChannel(null, firstRepo) } }, h(PlusIcon, { size: 15 }), '新建频道'),
+                        h('button', { type: 'button', role: 'menuitem', className: 'rl-menu-item rl-menu-item-rich',
+                          onClick: () => { setSpaceMenuIdx(null); openSpaceInvite() } }, h(InviteIcon, { size: 15 }), '邀请进公会'),
+                      ) : null,
+                    ),
+                  ),
+                  spaceOpen
+                    ? spaceOrgs.map((org) => {
+                        const view = orgView(org)
+                        const orgRepos = teamOrgRepos(org)
+                        const active = orgRepos.includes(repo)
+                        // Orgs are open by default; openSpaces holds the ones the human folded.
+                        const open = !openSpaces.has(org)
+                        const list = view.rows.length
+                          ? h(ChannelList, {
+                              channels: view.rows,
+                              selected: active && mode === 'channels' ? selected : null,
+                              selectedRepo: repo,
+                              onSelect: (num, row) => openTeamChannel(num, row && row.repo ? row.repo : orgRepos[0]),
+                              loading: false, error: '',
+                              onPin: active ? (c) => togglePin((c.repo || repo) + '#' + c.number) : null,
+                            })
+                          : h('button', { type: 'button', className: 'rl-team-empty', onClick: () => openTeamChannel(null, orgRepos[0]) }, '还没有频道')
+                        // A single org is not a heading — it would be a level of
+                        // nesting with nothing to distinguish. Several orgs read
+                        // as quiet group labels above their own indented channels,
+                        // not as tabs you switch to. A group label only folds.
+                        if (spaceOrgs.length <= 1) return h('div', { key: 'org:' + org, className: 'rl-space-channels' }, list)
+                        return h('div', { key: 'org:' + org, className: 'rl-space-group' },
+                          h('button', {
+                            type: 'button', className: 'rl-space-org-toggle', 'aria-expanded': open ? 'true' : 'false', title: org,
+                            onClick: () => toggleSpace(org),
+                          },
+                            h('span', { className: 'rl-project-caret' + (open ? ' is-open' : ''), 'aria-hidden': 'true' }, h(ChevronIcon, { size: 12 })),
+                            h('span', { className: 'rl-space-org-name' }, org),
+                            view.unread ? h('span', { className: 'rl-team-unread', 'aria-label': view.unread + ' 个未读', title: view.unread + ' 个频道有新消息' }, view.unread) : null,
+                          ),
+                          open ? h('div', { className: 'rl-space-channels' }, list) : null,
+                        )
+                      })
+                    : null,
+                )
+              }) : null,
+              spaceInviteForm(),
+              ),
             ),
             // The gear at the foot of the sidebar: bottom-left, in flow, so it
             // never covers the last row.
-            props && typeof props.openSettings === 'function' ? h(SettingsGear, { onClick: props.openSettings }) : null,
+            props && typeof props.openSettings === 'function' ? h(SettingsGear, { onClick: props.openSettings, labeled: true }) : null,
           ),
           h('div', { className: 'rl-main-slot' },
             actionError ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, actionError) : null,
@@ -8288,9 +8368,10 @@ a.rl-btn-mini { text-decoration: none; }
               : null,
             inviteCount ? h('div', { className: 'rl-invite-org' }, h('a', { className: 'rl-md-link', href: orgInviteUrl, target: '_blank', rel: 'noreferrer' }, '在 GitHub 管理公会邀请')) : null,
           ),
-          onOpenView ? h('div', { className: 'rl-inbox-links' },
-            [['tasks', '任务'], ['requests', '请求'], ['permissions', '权限'], ['recruit', '找搭子']].map(([key, label]) =>
-              h('button', { key, type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenView(key) }, label))) : null,
+          h('div', { className: 'rl-inbox-links' },
+            onBack ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: onBack }, '打开接力侧栏') : null,
+            onOpenView ? [['tasks', '任务'], ['requests', '请求'], ['permissions', '权限'], ['recruit', '找搭子']].map(([key, label]) =>
+              h('button', { key, type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenView(key) }, label)) : null),
           // ---- 其余: quiet, folded by default. Empty sections do not render.
           restFollowups.length ? h('section', { className: 'rl-inbox-section rl-inbox-quiet' },
             quietToggle('followups', '我的跟进', restFollowups.length),

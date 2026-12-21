@@ -2269,6 +2269,12 @@ export function apply(ctx, config) {
       createProjectForRepo,
       getProject: resolveProject,
       scanLocalProjects,
+      noteRepo: (rawRepo) => {
+        const str = String(rawRepo || '').trim()
+        if (!str) return
+        const isGitee = /^gitee:/i.test(str) || (!/^github:/i.test(str) && provider === 'gitee')
+        if (isGitee) state.watchGiteeRepo?.(str)
+      },
       watchHub,
       updateCheck: checkRelayUpdate,
       updateApply: applyRelayUpdate,
@@ -2589,7 +2595,7 @@ export function apply(ctx, config) {
         const bare = str.replace(/^(?:github|gitee):/i, '')
         if (!giteeRepos.includes(bare)) giteeRepos.push(bare)
       }
-      if (giteeRepos.length) {
+      {
         const giteeWatcher = new GiteeWatcher({
           gitee: clients.gitee,
           repos: giteeRepos,
@@ -2611,7 +2617,17 @@ export function apply(ctx, config) {
         const stopAll = prev ? () => { stopGitee(); prev() } : stopGitee
         state.stopWatcher = stopAll
         ctx.effect(() => () => { if (state.stopWatcher === stopAll) stopAll() })
-        log('relay: Gitee mention watcher active for', giteeRepos.join(', '))
+        // Repos opened from the panel at runtime (not necessarily in config.repos)
+        // get added here, with a catch-up scan so a mention posted just before
+        // the switch is not missed.
+        state.watchGiteeRepo = (rawRepo) => {
+          try {
+            const bare = String(rawRepo || '').trim().replace(/^gitee:/i, '')
+            if (!bare) return
+            if (giteeWatcher.addRepo(bare, { catchUp: true })) void giteeWatcher.pollOnce()
+          } catch { /* best effort */ }
+        }
+        log('relay: Gitee mention watcher active', giteeRepos.length ? giteeRepos.join(', ') : '(watches repos when opened)')
       }
     }
   }
