@@ -1080,7 +1080,7 @@ await t('POST /wake delivers the thread to the default Session', async () => {
   assert.equal(r.body.ok, true)
 })
 
-await t('only an explicit local wake carries the local memory digest, never an external mention', async () => {
+await t('every thread wake carries the local memory digest — a mention too', async () => {
   const steered = []
   const agent = { id: 'sess-memory-abcdef', session: { header: {} }, steer: (m) => steered.push(m) }
   for (const fn of world.handlers.get('agent/created') ?? []) fn({ agent })
@@ -1095,7 +1095,7 @@ await t('only an explicit local wake carries the local memory digest, never an e
   assert.match(text, /relay_memory_write/)
   assert.match(text, /status \/ open_questions \/ next_steps/)
   await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, title: '外部问题', reason: 'mention' }, agent.id)
-  assert.doesNotMatch(steered.at(-1).content[1].text, /用中文回复|relay_memory_write/)
+  assert.match(steered.at(-1).content[1].text, /用中文回复|relay_memory_write/, 'a mention wake now carries the digest as well')
   const externalRead = await tool('relay_read').execute({ repo: 'acme/pair-mesh', number: '12' }, { agent })
   assert.equal(externalRead.memory, '')
 })
@@ -1295,7 +1295,7 @@ await t('GET /channels lists labeled channel issues; POST /channel creates one w
   assert.equal(c.body.issue.number, 21)
   assert.equal(c.body.issue.title, '#产品')
   assert.deepEqual(mock.state.createdChannels.at(-1).labels, ['channel'])
-  assert.equal(mock.state.createdChannels.at(-1).body, '产品讨论')
+  assert.match(mock.state.createdChannels.at(-1).body, /^产品讨论\n\n<!-- relay-channel-doc:v1:/)
 
   const me = await getJson('/me')
   assert.equal(me.body.chatRepo, 'acme/chat')
