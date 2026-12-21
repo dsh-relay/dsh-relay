@@ -689,7 +689,7 @@ await t('编辑频道: the ⋯ menu opens the edit form pre-filled, 保存 posts
   }
   routes['/channel/update'] = (u, init) => {
     const b = JSON.parse(init.body)
-    const renamed = { ...hall, title: '#' + b.title, body: b.topic, updatedAt: '2026-12-20T10:00:00Z' }
+    const renamed = { ...hall, title: '#' + b.title, updatedAt: '2026-12-20T10:00:00Z' }
     acmeChannels = [renamed, prod]
     return ok({ issue: renamed })
   }
@@ -703,14 +703,13 @@ await t('编辑频道: the ⋯ menu opens the edit form pre-filled, 保存 posts
   tree = await settle(base, 2)
   assert(/rl-form-title/.test(flat(tree)) && /编辑频道/.test(flat(tree)), 'the edit form opens')
   const name = findAll(tree, (n) => n.type === 'input' && n.props?.['aria-label'] === '频道名')[0]
-  const topic = findAll(tree, (n) => n.type === 'textarea' && n.props?.['aria-label'] === '话题')[0]
   assert.equal(name.props.value, '大厅', 'the name is pre-filled from the channel')
-  assert.equal(topic.props.value, '大厅话题', 'the topic is pre-filled from the channel')
+  assert.equal(findAll(tree, (n) => n.type === 'textarea').length, 0, 'the document is not a second plain text field on this form')
   name.props.onChange({ target: { value: '大厅2' } })
   clickText(tree, /^保存$/)
   tree = await settle(base, 4)
   const post = posted('/channel/update')
-  assert(post && post.body.repo === 'acme/chat' && post.body.number === 11 && post.body.title === '大厅2' && post.body.topic === '大厅话题', '保存 posts repo/number/title/topic: ' + JSON.stringify(post && post.body))
+  assert(post && post.body.repo === 'acme/chat' && post.body.number === 11 && post.body.title === '大厅2' && !('topic' in post.body), '保存 posts repo/number/title only: ' + JSON.stringify(post && post.body))
   assert(!/rl-form-title/.test(flat(tree)), 'the form closed after saving')
   assert(rowByText(tree, '大厅2'), 'the renamed channel appears in the sidebar')
   assert(/大厅2/.test(flat(tree)), 'the open thread shows the new name')
@@ -770,7 +769,7 @@ await t('cached thread body renders at once on return, before its refresh lands;
   tree = await settle(base, 3)
   assert(/Project bug body/.test(flat(tree)), 'a failed refresh keeps the cached body on screen')
   // the persisted list cache has both repos' lists
-  const saved = JSON.parse(storage['dsh-relay/list-cache'] || '{}')
+  const saved = JSON.parse(storage['dsh-relay/list-cache-v2'] || '{}')
   assert(Array.isArray(saved.channels && saved.channels['acme/chat']) && saved.channels['acme/chat'].length === 2, 'the space channels are cached: ' + JSON.stringify(saved).slice(0, 200))
   assert(Array.isArray(saved.threads && saved.threads['proj/app']) && saved.threads['proj/app'].length === 1, 'the project threads are cached')
 })

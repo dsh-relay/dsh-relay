@@ -974,7 +974,7 @@ window.__ModuleLoader__.load({
     /** How many of a repo's channels are unread; keys are `repo#number` like readMap. */
     function teamUnreadCount(list, repo, readMap) {
       let n = 0
-      for (const c of list) if (isChannelUnread(c, repo + '#' + c.number, readMap)) n++
+      for (const c of list) if (isChannelUnread(c, repoRefKeyForContext(repo) + '#' + c.number, readMap)) n++
       return n
     }
 
@@ -2032,7 +2032,7 @@ window.__ModuleLoader__.load({
     function pickDefaultSelection({ repo, last, channels, threads, readMap, archived, provider = 'github' } = {}) {
       const arch = Array.isArray(archived) ? archived : []
       const isOpen = (x) => x && x.state !== 'closed' && x.state !== 'rejected'
-      const isArchived = (n) => arch.includes(String(repo || '') + '#' + n)
+      const isArchived = (n) => arch.includes(repoRefKeyForContext(repo || '') + '#' + n)
       const chan = (Array.isArray(channels) ? channels : []).filter((c) => isOpen(c) && !isArchived(c.number))
       const chanNums = new Set(chan.map((c) => String(c.number)))
       const thr = (Array.isArray(threads) ? threads : []).filter((t) => isOpen(t) && !chanNums.has(String(t.number)) && !isArchived(t.number))
@@ -2048,7 +2048,7 @@ window.__ModuleLoader__.load({
         if (last.mode !== 'channels' && inThr) return { mode: 'threads', number: inThr.number }
       }
       const map = readMap && typeof readMap === 'object' ? readMap : {}
-      const unread = chan.find((c) => isChannelUnread(c, String(repo || '') + '#' + c.number, map))
+      const unread = chan.find((c) => isChannelUnread(c, repoRefKeyForContext(repo || '') + '#' + c.number, map))
       if (unread) return { mode: 'channels', number: unread.number }
       if (chan.length) return { mode: 'channels', number: chan[0].number }
       if (thr.length) return { mode: 'threads', number: thr[0].number }
@@ -3433,8 +3433,8 @@ a.rl-btn-mini { text-decoration: none; }
       const forceBottomRef = useRef(false)
       const scrollAnchorRef = useRef(null)
       const prNumber = detail && detail.thread && detail.thread.isPull && detail.number != null ? detail.number : null
-      const threadKey = detail ? repo + '#' + detail.number : ''
-      const prFilesKey = prNumber != null ? repo + '#' + prNumber : ''
+      const threadKey = detail ? repoRefKeyForContext(repo) + '#' + detail.number : ''
+      const prFilesKey = prNumber != null ? repoRefKeyForContext(repo) + '#' + prNumber : ''
       useEffect(() => {
         setDocEditor(EMPTY_DOC_EDITOR)
         setDocBusy('')
@@ -6559,11 +6559,13 @@ a.rl-btn-mini { text-decoration: none; }
       // Those lists are also persisted (localStorage) so a page reload / DSH
       // restart still opens a project with its channels and issues at once;
       // the live fetch then revalidates them in the background (SWR).
-      const LIST_CACHE_KEY = 'dsh-relay/list-cache'
+      // Provider-qualified repo keys everywhere: same-named GitHub and Gitee repos must never share state.
+      const ck = (r) => repoRefKey(r)
+      const LIST_CACHE_KEY = 'dsh-relay/list-cache-v2'
       const channelCacheRef = useRef(null)
       const threadCacheRef = useRef(null)
       const detailCacheRef = useRef(null)
-      const DETAIL_CACHE_KEY = 'dsh-relay/detail-cache'
+      const DETAIL_CACHE_KEY = 'dsh-relay/detail-cache-v2'
       if (channelCacheRef.current === null || threadCacheRef.current === null || detailCacheRef.current === null) {
         let saved = null
         try { saved = JSON.parse(localStorage.getItem(LIST_CACHE_KEY) || 'null') } catch { saved = null }
@@ -6578,8 +6580,8 @@ a.rl-btn-mini { text-decoration: none; }
       const persistListCache = () => {
         try { localStorage.setItem(LIST_CACHE_KEY, JSON.stringify({ channels: channelCacheRef.current, threads: threadCacheRef.current })) } catch { /* storage full or private mode: the memory cache still works */ }
       }
-      const cacheChannels = (r, list) => { if (r) { channelCacheRef.current[r] = Array.isArray(list) ? list : []; persistListCache() } }
-      const cacheThreads = (r, list) => { if (r) { threadCacheRef.current[r] = Array.isArray(list) ? list : []; persistListCache() } }
+      const cacheChannels = (r, list) => { if (r) { channelCacheRef.current[ck(r)] = Array.isArray(list) ? list : []; persistListCache() } }
+      const cacheThreads = (r, list) => { if (r) { threadCacheRef.current[ck(r)] = Array.isArray(list) ? list : []; persistListCache() } }
       // Thread details survive reloads too (the list opens instantly, then the
       // cached thread renders before the live fetch replaces it). Capped at 30
       // entries; localStorage quota errors fall back to the in-memory cache.
@@ -6594,7 +6596,7 @@ a.rl-btn-mini { text-decoration: none; }
           localStorage.setItem(DETAIL_CACHE_KEY, JSON.stringify(map))
         } catch { /* storage full or private mode */ }
       }
-      const cacheDetail = (r, n, d) => { if (r && n != null && d) { detailCacheRef.current[r + '#' + n] = { ...d, __cachedAt: Date.now() }; persistDetailCache() } }
+      const cacheDetail = (r, n, d) => { if (r && n != null && d) { detailCacheRef.current[ck(r) + '#' + n] = { ...d, __cachedAt: Date.now() }; persistDetailCache() } }
       const [threadRepo, setThreadRepo] = useState('')
       const [channels, setChannels] = useState([])
       const [channelsLoading, setChannelsLoading] = useState(false)
@@ -6765,7 +6767,7 @@ a.rl-btn-mini { text-decoration: none; }
         let cancelled = false
         const load = () => Promise.all(others.map((r) => api('/channels?repo=' + encodeURIComponent(r))
           .then((d) => [r, (d && d.channels) || []])
-          .catch(() => [r, channelCacheRef.current[r] || []])))
+          .catch(() => [r, channelCacheRef.current[ck(r)] || []])))
           .then((pairs) => { for (const [r, list] of pairs) cacheChannels(r, list); return pairs })
           .then((pairs) => { if (!cancelled) setSpaceChannels(Object.fromEntries(pairs)) })
           .catch(() => { /* the team row simply stays empty */ })
@@ -6845,7 +6847,7 @@ a.rl-btn-mini { text-decoration: none; }
       useEffect(() => {
         if (!repo) { setThreads([]); setThreadsError(''); return undefined }
         let cancelled = false
-        const cached = threadCacheRef.current[repo]
+        const cached = threadCacheRef.current[ck(repo)]
         if (cached) {
           listsForRef.current.threads = repo
           setThreads(cached); setThreadsError(''); setThreadsLoading(false)
@@ -6872,7 +6874,7 @@ a.rl-btn-mini { text-decoration: none; }
       // Keys are `${repo}#${number}` so different workspaces never collide.
       useEffect(() => {
         if (selected == null || !repo) return
-        const key = repo + '#' + selected
+        const key = repoRefKey(repo) + '#' + selected
         setReadMap((prev) => {
           const last = prev[key]
           if (last && Date.now() - last < 1500) return prev
@@ -6887,7 +6889,7 @@ a.rl-btn-mini { text-decoration: none; }
       useEffect(() => {
         if (!repo) { setChannels([]); setChannelsError(''); setChannelsLoading(false); return undefined }
         let cancelled = false
-        const cached = channelCacheRef.current[repo]
+        const cached = channelCacheRef.current[ck(repo)]
         if (cached) {
           listsForRef.current.channels = repo
           setChannels(cached); setChannelsError(''); setChannelsLoading(false)
@@ -6920,7 +6922,7 @@ a.rl-btn-mini { text-decoration: none; }
       useEffect(() => {
         if (!repo || selected == null) { setDetail(null); return undefined }
         let cancelled = false
-        const cached = detailCacheRef.current[repo + '#' + selected]
+        const cached = detailCacheRef.current[ck(repo) + '#' + selected]
         if (cached) setDetail(cached)
         const load = async (initial) => {
           if (initial) { setDetailLoading(!cached); setDetailError('') }
@@ -6998,7 +7000,7 @@ a.rl-btn-mini { text-decoration: none; }
         if (num != null) backToListRef.current = false
         selectedRef.current = num
         const targetRepo = repoForLast || repo
-        const cachedDetail = num != null ? detailCacheRef.current[targetRepo + '#' + num] : null
+        const cachedDetail = num != null ? detailCacheRef.current[ck(targetRepo) + '#' + num] : null
         setSelected(num)
         setDraft('')
         setSendError('')
@@ -7357,7 +7359,7 @@ a.rl-btn-mini { text-decoration: none; }
       const archiveAndLeave = (num) => {
         track('thread.archive')
         // The archived list is keyed `repo#number`; every reader looks it up that way.
-        toggleArchive(repo + '#' + num)
+        toggleArchive(repoRefKey(repo) + '#' + num)
         if (selected != null && String(selected) === String(num)) { setSelected(null); setDetail(null) }
       }
       const onChannelEdited = useCallback((issue) => {
@@ -7523,7 +7525,7 @@ a.rl-btn-mini { text-decoration: none; }
       const currentProvider = repoProvider(repo, status.provider)
       const currentViewer = (status.viewers && status.viewers[currentProvider])
         || (currentProvider === (status.provider || 'github') ? status.viewer : null)
-      const channelKey = (num) => repo + '#' + num
+      const channelKey = (num) => repoRefKey(repo) + '#' + num
       // "Subscribed" is server-side (the viewer is an assignee). The list shows
       // every channel the viewer can see; subscription only orders and tones it.
       const myLogin = (currentViewer && currentViewer.login) || ''
@@ -7531,8 +7533,8 @@ a.rl-btn-mini { text-decoration: none; }
       // Read by repo, never by "whatever `channels` held last". Before the
       // fetch effect has answered for a newly picked repo this falls back to
       // its cache (or nothing), so an old repo's rows cannot stand in for it.
-      const channelsFor = (r) => r === repo && listsForRef.current.channels === repo ? channels : (channelCacheRef.current[r] || [])
-      const threadsFor = (r) => r === repo && listsForRef.current.threads === repo ? threads : (threadCacheRef.current[r] || [])
+      const channelsFor = (r) => r === repo && listsForRef.current.channels === repo ? channels : (channelCacheRef.current[ck(r)] || [])
+      const threadsFor = (r) => r === repo && listsForRef.current.threads === repo ? threads : (threadCacheRef.current[ck(r)] || [])
       const isClosedState = (st) => st === 'closed' || st === 'rejected'
 
       // Each project's sections come from its own (live or cached) lists.
@@ -7541,7 +7543,7 @@ a.rl-btn-mini { text-decoration: none; }
         const provider = repoProvider(r, status.provider)
         const viewer = (status.viewers && status.viewers[provider]) || (provider === (status.provider || 'github') ? status.viewer : null)
         const login = (viewer && viewer.login) || ''
-        const keyFor = (num) => r + '#' + num
+        const keyFor = (num) => repoRefKey(r) + '#' + num
         const rows = channelsFor(r).map((c) => {
           const key = keyFor(c.number)
           return {
@@ -7559,7 +7561,7 @@ a.rl-btn-mini { text-decoration: none; }
         return { visible: parts.visible, unread: parts.visible.filter((c) => c.unread).length }
       }
       const projectThreadView = (r) => {
-        const keyFor = (num) => r + '#' + num
+        const keyFor = (num) => repoRefKey(r) + '#' + num
         const here = channelsFor(r)
         const issueThreads = threadsFor(r).filter((t) => !here.some((c) => String(c.number) === String(t.number)))
         const rows = issueThreads.map((t) => ({ ...t, archived: archived.includes(keyFor(t.number)), unread: isChannelUnread(t, keyFor(t.number), readMap) }))
@@ -7583,7 +7585,7 @@ a.rl-btn-mini { text-decoration: none; }
           const viewer = (status.viewers && status.viewers[provider]) || (provider === (status.provider || 'github') ? status.viewer : null)
           const login = (viewer && viewer.login) || ''
           for (const c of (list || [])) {
-            const key = r + '#' + c.number
+            const key = repoRefKey(r) + '#' + c.number
             const isArchived = archived.includes(key)
             const isUnread = isChannelUnread(c, key, readMap)
             if (!isArchived) unread += isUnread ? 1 : 0
@@ -7729,7 +7731,7 @@ a.rl-btn-mini { text-decoration: none; }
         const pulls = th.visible.filter((t) => t.isPull)
         const issuesUnread = issues.filter((t) => t.unread).length
         const pullsUnread = pulls.filter((t) => t.unread).length
-        const keyFor = (num) => r + '#' + num
+        const keyFor = (num) => repoRefKey(r) + '#' + num
         const sectionKey = (section) => repoRefKey(r) + '::' + section
         const sectionTitles = {
           channels: ['折叠频道', '展开频道'],
@@ -8065,7 +8067,7 @@ a.rl-btn-mini { text-decoration: none; }
                               selectedRepo: repo,
                               onSelect: (num, row) => openTeamChannel(num, row && row.repo ? row.repo : orgRepos[0]),
                               loading: false, error: '',
-                              onPin: active ? (c) => togglePin((c.repo || repo) + '#' + c.number) : null,
+                              onPin: active ? (c) => togglePin(repoRefKey(c.repo || repo) + '#' + c.number) : null,
                             })
                           : h('button', { type: 'button', className: 'rl-team-empty', onClick: () => openTeamChannel(null, orgRepos[0]) }, '还没有频道')
                         // A single org is not a heading — it would be a level of
