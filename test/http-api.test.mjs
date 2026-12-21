@@ -503,14 +503,22 @@ test('task proposals: propose, confirm and reject; validation and domain errors 
 
 test('requests, summary and permissions: 503 without the dependency, read through, and grant/revoke validation', async () => {
   assert.equal((await drive(base(), '/requests')).status, 503)
+  assert.equal((await drive(base(), '/requests/link', { method: 'POST', body: { id: 'r1', comment: {} } })).status, 503)
   assert.equal((await drive(base(), '/summary')).status, 503)
   assert.equal((await drive(base(), '/permissions')).status, 503)
   const deps = base({
     requestsList: async (f) => [{ f }], workDigest: async (f) => ({ digest: f }),
+    requestLinkAnswer: async (p) => ({ request: { id: p.id }, delivered: true }),
     permissionsSnapshot: () => [{ behaviour: 'read.public', level: 'allow' }],
     permissionGrant: (b, o) => ({ granted: b, o }), permissionRevoke: (b) => ({ revoked: b }),
   })
   assert.deepEqual((await drive(deps, '/requests?repo=a%2Fb')).__body, { requests: [{ f: { repo: 'a/b' } }] })
+  const linked = await drive(deps, '/requests/link', { method: 'POST', body: {
+    id: 'r1', comment: { id: 77, author: 'chen', body: '复现了', url: 'https://example/77' },
+  } })
+  assert.deepEqual(linked.__body, { request: { id: 'r1' }, delivered: true })
+  assert.equal((await drive(deps, '/requests/link', { method: 'POST', body: { id: '', comment: {} } })).status, 400)
+  assert.equal((await drive(deps, '/requests/link', { method: 'POST', body: { id: 'r1' } })).status, 400)
   assert.deepEqual((await drive(deps, '/summary?repo=a%2Fb&project=P')).__body, { digest: { repo: 'a/b', project: 'P' } })
   assert.deepEqual((await drive(deps, '/permissions')).__body, { behaviours: [{ behaviour: 'read.public', level: 'allow' }] })
   const grant = await drive(deps, '/permissions/grant', { method: 'POST', body: { behaviour: 'code.modify', ttlSeconds: 3600 } })

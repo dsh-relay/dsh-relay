@@ -104,6 +104,14 @@ window.__ModuleLoader__.load({
       "表情回应": "React",
       "添加表情回应": "Add reaction",
       "复制链接": "Copy link",
+      "作为请求答复": "Attach as a request answer",
+      "接到哪条请求": "Choose the request",
+      "把这条评论接到": "Attach this comment to",
+      "关联中…": "Attaching…",
+      "开放中的请求": "Open request",
+      "已关联答复，送回原会话": "Answer attached and sent to the original chat",
+      "已关联答复，留在收件箱": "Answer attached; it stays in the inbox",
+      "查看答复": "View answer",
       "编辑": "Edit",
       "删除": "Delete",
       "切换 ": "Switch ",
@@ -2608,6 +2616,13 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 .rl-msg-act:disabled { opacity: 0.45; cursor: default; }
 .rl-msg-actions-sep { flex: 0 0 1px; width: 1px; height: 14px; margin: 0 3px; background: var(--rl-rule-strong); }
 .rl-msg-actions .rl-menu-wrap { position: static; }
+.rl-request-link { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 7px; border-radius: var(--rl-r-action); background: var(--rl-surface-2); }
+.rl-request-link-label { color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 600; }
+.rl-request-link-option { appearance: none; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--rl-r-row); background: var(--rl-bg); color: var(--rl-ink); font: inherit; text-align: left; cursor: pointer; }
+.rl-request-link-option:hover:not(:disabled) { background: var(--rl-tint); }
+.rl-request-link-option:disabled { opacity: 0.55; cursor: default; }
+.rl-request-link-who { font-size: var(--rl-fs-12-5); font-weight: 600; }
+.rl-request-link-text { color: var(--rl-muted); font-size: var(--rl-fs-11-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* inline edit: a neutral save — the accent stays with the composer's send */
 .rl-msg-edit { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .rl-edit-textarea { min-height: 64px; }
@@ -3406,6 +3421,9 @@ a.rl-btn-mini { text-decoration: none; }
       const [flash, setFlash] = useState('')
       const [replyTarget, setReplyTarget] = useState(null)
       const [fmtOpen, setFmtOpen] = useState(false)
+      const [openRequests, setOpenRequests] = useState([])
+      const [linkFor, setLinkFor] = useState(null)
+      const [linkBusy, setLinkBusy] = useState('')
       const [uploading, setUploading] = useState(false)
       useEffect(() => {
         if (!fmtOpen) return undefined
@@ -3639,6 +3657,14 @@ a.rl-btn-mini { text-decoration: none; }
       // reactions load in the same round as the thread. A direct mount without
       // `number` falls back to the detail's number.
       const openNumber = number != null ? number : (detail ? detail.number : null)
+      const plainRepo = (value) => String(value || '').replace(/^(?:github|gitee):/i, '').toLowerCase()
+      const refreshOpenRequests = () => {
+        if (!repo || openNumber == null) return
+        api('/requests').then((d) => {
+          setOpenRequests((Array.isArray(d && d.requests) ? d.requests : []).filter((r) =>
+            r.status === 'sent' && String(r.number) === String(openNumber) && plainRepo(r.repo) === plainRepo(repo)))
+        }).catch(() => {})
+      }
       const loadReactions = () => {
         let cancelled = false
         api('/reactions?repo=' + encodeURIComponent(repo) + '&number=' + encodeURIComponent(openNumber))
@@ -3884,6 +3910,28 @@ a.rl-btn-mini { text-decoration: none; }
       // reference it, so they stay together under "该帖子已删除".
       const timeline = withDeletedTombstones(comments, { hasEarlier })
       const byId = new Map(timeline.map((c) => [c.id, c]))
+      const pendingFor = (comment) => openRequests.filter((r) => String(r.commentId) !== String(comment.id))
+      const requestPreview = (r) => {
+        const parent = byId.get(r.commentId) || comments.find((c) => String(c.id) === String(r.commentId))
+        return String(parent && parent.body || '').replace(/<!--[\s\S]*?-->/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+      }
+      const attachAnswer = async (comment, request) => {
+        setLinkBusy(String(comment.id) + ':' + request.id)
+        try {
+          const out = await api('/requests/link', { method: 'POST', body: {
+            id: request.id,
+            comment: {
+              id: comment.id, author: comment.author, body: String(comment.body || ''), url: comment.url || '',
+              threadTitle: String(detail && detail.thread && detail.thread.title || ''),
+            },
+          } })
+          setOpenRequests((prev) => prev.filter((r) => r.id !== request.id))
+          setLinkFor(null)
+          say(out && out.delivered ? '已关联答复，送回原会话' : '已关联答复，留在收件箱')
+        } catch (e) {
+          say('失败：' + String((e && e.message) || e))
+        } finally { setLinkBusy('') }
+      }
       const rootIdOf = new Map()
       const roots = []
       const childrenOf = new Map()
@@ -3926,6 +3974,7 @@ a.rl-btn-mini { text-decoration: none; }
         const canEdit = isMine
         const canDelete = isMine
         const hasOwnActions = canEdit || canDelete
+        const answerRequests = pendingFor(c)
         const items = reactions[c.id] || []
         const marks = messageMarks(c, { grouped })
         const facts = userCardFacts(c.author, comments, members, providerBase)
@@ -3994,17 +4043,34 @@ a.rl-btn-mini { text-decoration: none; }
                   type: 'button', className: 'rl-msg-act rl-msg-act-icon', title: '更多', 'aria-label': '更多操作',
                   'aria-haspopup': 'menu', 'aria-expanded': menuId === c.id ? 'true' : 'false',
                   'data-rl-popover-toggle': '',
-                  onClick: () => { setPickerId(null); setMenuId((cur) => (cur === c.id ? null : c.id)) },
+                  onClick: () => {
+                    setPickerId(null)
+                    setMenuId((cur) => (cur === c.id ? null : c.id))
+                    refreshOpenRequests()
+                  },
                 }, h(MoreIcon)),
                 menuId === c.id ? h('div', { className: 'rl-menu rl-msg-menu', role: 'menu', 'aria-label': '更多操作' },
                   h('button', { type: 'button', className: 'rl-menu-item', role: 'menuitem', onClick: () => { setMenuId(null); copyLink(c) } }, h(LinkIcon), '复制链接'),
-                  onProposeTask ? h('button', { type: 'button', className: 'rl-menu-item', role: 'menuitem', onClick: () => { setMenuId(null); onProposeTask({ id: c.id, author: c.author, body: c.body }) } }, '转为任务') : null,
+                  answerRequests.length ? h('button', { type: 'button', className: 'rl-menu-item', role: 'menuitem', onClick: () => { setMenuId(null); setLinkFor(linkFor === c.id ? null : c.id) } }, '作为请求答复') : null,
+                  onProposeTask ? h('button', { type: 'button', className: 'rl-menu-item', role: 'menuitem', onClick: () => { setMenuId(null); onProposeTask({ id: c.id, author: c.author, body: c.body, url: c.url || '' }) } }, '转为任务') : null,
                   hasOwnActions ? h('div', { className: 'rl-menu-sep', role: 'separator' }) : null,
                   canEdit ? h('button', { type: 'button', className: 'rl-menu-item', role: 'menuitem', onClick: () => { setMenuId(null); startEdit(c) } }, h(EditIcon), '编辑') : null,
                   canDelete ? h('button', { type: 'button', className: 'rl-menu-item rl-menu-item-danger', role: 'menuitem', disabled: busyId === 'del:' + c.id, onClick: () => { setMenuId(null); removeComment(c) } }, h(TrashIcon), '删除') : null,
                 ) : null,
               ),
             ),
+            linkFor === c.id && answerRequests.length ? h('div', { className: 'rl-request-link', role: 'group', 'aria-label': '接到哪条请求' },
+              h('span', { className: 'rl-request-link-label' }, '把这条评论接到'),
+              answerRequests.map((r) => {
+                const busy = linkBusy === String(c.id) + ':' + r.id
+                return h('button', {
+                  key: r.id, type: 'button', className: 'rl-request-link-option', disabled: linkBusy !== '', onClick: () => attachAnswer(c, r),
+                },
+                  h('span', { className: 'rl-request-link-who' }, '→ @' + r.to + ' · ' + r.id),
+                  h('span', { className: 'rl-request-link-text' }, busy ? '关联中…' : (requestPreview(r) || '开放中的请求')),
+                )
+              }),
+            ) : null,
             // Reactions row: only the pills that exist. Adding one is the
             // smile toggle in the hover bar (same picker); no standing "＋"
             // pill at rest — it duplicated that button and always occupied a row.
@@ -8084,7 +8150,7 @@ a.rl-btn-mini { text-decoration: none; }
         if (!title.trim()) { setErr('标题不能为空'); return }
         setBusy(true); setErr('')
         try {
-          await api('/tasks/propose', { method: 'POST', body: { repo, number, title: title.trim(), owner: owner.trim(), deps: deps.trim(), acceptance: acceptance.trim(), source: { id: source.id, author: source.author, body: String(source.body || '').slice(0, 500) } } })
+          await api('/tasks/propose', { method: 'POST', body: { repo, number, title: title.trim(), owner: owner.trim(), deps: deps.trim(), acceptance: acceptance.trim(), source: { id: source.id, author: source.author, body: String(source.body || '').slice(0, 4000), ...(source.url ? { url: source.url } : {}) } } })
           onDone && onDone()
         } catch (e) { setErr(String((e && e.message) || e)) } finally { setBusy(false) }
       }
@@ -8385,6 +8451,9 @@ a.rl-btn-mini { text-decoration: none; }
                   h('span', { className: 'rl-inbox-title' }, raw(r.status === 'answered' ? '← @' + r.to + '：' + String(r.answer || '').slice(0, 160) : '→ @' + r.to + ' · ' + r.repo + ' #' + r.number)),
                   h('span', { className: 'rl-inbox-meta' }, (REQUEST_STATUS_LABELS[r.status] || r.status) + ' · ' + r.id + (r.createdAt ? ' · ' + relativeWhen(new Date(r.createdAt).toISOString()) : '')),
                 ),
+                r.replyUrl ? h('span', { className: 'rl-inbox-actions' },
+                  h('a', { className: 'rl-link', href: r.replyUrl, target: '_blank', rel: 'noreferrer' }, '查看答复'),
+                ) : null,
               )))
             : h('div', { className: 'rl-empty' },
                 error ? '' : (requests === null ? '正在读取…'

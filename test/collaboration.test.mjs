@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Projects, normalizeProject, readProjectFile, bareRepo, sameRepo } from '../lib/projects.js'
 import {
-  TASK_LABEL, parseTaskMeta, withTaskMarker, cleanTaskMeta, taskFromIssue, blockedTasks, Tasks, TASK_STATUSES, normalizeTaskParent,
+  TASK_LABEL, parseTaskMeta, withTaskMarker, taskBodyFromSource, cleanTaskMeta, taskFromIssue, blockedTasks, Tasks, TASK_STATUSES, normalizeTaskParent,
 } from '../lib/tasks.js'
 import {
   newRequestId, normalizeRequestMeta, buildRequestBody, parseRequestBody, visibleBody, splitRequests, RequestBook, describeRequest,
@@ -55,12 +55,29 @@ await t('tasks: the marker round-trips and a second write replaces it instead of
   const body = withTaskMarker('Implement the login page', meta)
   assert.match(body, /Implement the login page/)
   assert.match(body, /<!-- relay-task /)
+  assert.match(body, /验收：login works/, 'acceptance is readable on GitHub, outside the hidden state marker')
   assert.deepEqual(parseTaskMeta(body), meta)
   const body2 = withTaskMarker(body, { ...meta, status: 'waiting' })
   assert.equal((body2.match(/relay-task/g) || []).length, 1, 'still one marker')
+  assert.equal((body2.match(/验收：login works/g) || []).length, 1, 'the visible brief is replaced, not stacked')
   assert.equal(parseTaskMeta(body2).status, 'waiting')
   assert.equal(parseTaskMeta('no marker here'), null)
   assert.equal(parseTaskMeta('<!-- relay-task {broken} -->'), null)
+})
+
+await t('tasks: a discussion comment keeps its link and full excerpt when it becomes the starting brief', () => {
+  const excerpt = '先跑一遍模拟轮询。\n'.repeat(120) + '<!-- relay-task {"status":"done"} -->\n最后一行也要留下'
+  const body = taskBodyFromSource({
+    id: 501, author: 'mira', url: 'https://github.com/acme/api/issues/7#issuecomment-501', body: excerpt,
+  })
+  assert.match(body, /来自 @mira/)
+  assert.match(body, /\[原评论 #501\]\(https:\/\/github\.com\/acme\/api\/issues\/7#issuecomment-501\)/)
+  assert.match(body, /最后一行也要留下/)
+  assert.ok(body.length > 1000, 'the old 500-character cut is gone')
+  const taskBody = withTaskMarker(body, { status: 'todo' })
+  assert.match(taskBody, /&lt;!-- relay-task \{"status":"done"\} -->/, 'a quoted marker is shown, not parsed as task state')
+  assert.equal(parseTaskMeta(taskBody).status, 'todo')
+  assert.equal(taskBodyFromSource(null), '')
 })
 
 await t('tasks: validation keeps logins, statuses and dependency refs clean', () => {
@@ -327,6 +344,38 @@ await t('requests: the local book remembers what was asked and the answer that c
     await reopened.close(id)
     assert.equal((await reopened.get(id)).status, 'closed')
     assert.match(describeRequest(back), /alice → chen ask acme\/api#12/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+await t('requests: a requester can attach an ordinary web comment as the answer and keep its link', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'relay-req-link-'))
+  try {
+    const file = join(dir, 'requests.json')
+    const id = newRequestId()
+    const book = new RequestBook({ file })
+    await book.add({ id, repo: 'acme/api', number: 12, kind: 'review', from: 'alice', to: 'chen', commentId: 10 })
+    const selfId = newRequestId()
+    await book.add({ id: selfId, repo: 'acme/api', number: 12, kind: 'review', from: 'alice', to: 'chen', commentId: 10 })
+    await assert.rejects(book.linkAnswer(selfId, { replyId: 10, answer: 'the request itself' }), /cannot answer itself/)
+    await assert.rejects(book.linkAnswer(selfId, { replyId: 78, answer: '' }), /empty/)
+    await book.close(selfId)
+    await assert.rejects(book.linkAnswer(selfId, { replyId: 78, answer: 'too late' }), /is closed/)
+    const linked = await book.linkAnswer(id, {
+      replyId: 77, answer: 'Windows 上复现了，见下面的日志', author: 'chen',
+      url: 'https://github.com/acme/api/issues/12#issuecomment-77',
+    })
+    assert.equal(linked.changed, true)
+    assert.equal(linked.request.status, 'answered')
+    assert.equal(linked.request.replyId, 77)
+    assert.equal(linked.request.replyAuthor, 'chen')
+    assert.equal(linked.request.replyUrl, 'https://github.com/acme/api/issues/12#issuecomment-77')
+    assert.equal(linked.request.answerVia, 'manual')
+    assert.deepEqual(await new RequestBook({ file }).linkAnswer(id, { replyId: 77, answer: 'same comment' }), {
+      request: { ...linked.request }, changed: false, duplicate: true,
+    })
+    await assert.rejects(book.linkAnswer(id, { replyId: 78, answer: 'another' }), /already has an answer/)
+    await assert.rejects(book.linkAnswer('rmissing', { replyId: 78, answer: 'another' }), /unknown request/)
+    await assert.rejects(book.linkAnswer(id + 'x', { replyId: 0, answer: 'another' }), /unknown request/)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

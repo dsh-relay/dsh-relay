@@ -1830,6 +1830,7 @@ await t('RequestsView: loading line, unknown kind/status fall back, answered row
   let release = null
   routes = { '/requests': () => new Promise((resolve) => { release = () => resolve(ok({ requests: [
     { id: 'r1', kind: 'ping', to: 'bo', repo: 'x/y', number: 3, status: 'new', createdAt: '2026-12-19T10:00:00Z' },
+    { id: 'r2', kind: 'review', to: 'me', repo: 'x/y', number: 3, status: 'answered', answer: '复现了', replyUrl: 'https://github.com/x/y/issues/3#issuecomment-77' },
   ] })) }) }
   const opened = []
   const props = { openThread: (r) => opened.push(r.id), onBack() {} }
@@ -1844,6 +1845,9 @@ await t('RequestsView: loading line, unknown kind/status fall back, answered row
   const row = findAll(tree, (n) => n.type === 'button' && /rl-inbox-main/.test(String(n.props?.className ?? '')))[0]
   clickNode(row)
   assert.equal(opened[0], 'r1', 'the row opens its thread')
+  const answer = findAll(tree, (n) => n.type === 'a' && n.props.href === 'https://github.com/x/y/issues/3#issuecomment-77')[0]
+  assert.ok(answer, 'an answered row links straight to the result comment')
+  assert.match(show(answer), /查看答复/)
 })
 
 await t('PermissionsView: loading, unknown level fallback, grant success reloads the list', async () => {

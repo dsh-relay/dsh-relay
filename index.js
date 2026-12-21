@@ -46,7 +46,7 @@ import { WatchHub } from './lib/watch-hub.js'
 import { MemoryStore, SCOPE_SLOTS, SCOPE_LABELS, scopeKey, MAX_SLOT_CHARS } from './lib/memory-store.js'
 import { buildDigest, resolveScopes, searchMemory, DIGEST_BUDGETS } from './lib/memory-context.js'
 import { Projects } from './lib/projects.js'
-import { Tasks } from './lib/tasks.js'
+import { Tasks, taskBodyFromSource } from './lib/tasks.js'
 import { RequestBook, newRequestId, buildRequestBody, parseRequestBody, visibleBody } from './lib/requests.js'
 import { Permissions, behaviourForTool, BEHAVIOUR_LABELS } from './lib/permissions.js'
 import { buildWorkDigest } from './lib/digest.js'
@@ -1312,6 +1312,35 @@ export function apply(ctx, config) {
     .trim()
     .slice(0, 120)
 
+  /**
+   * The requester attached an ordinary comment to an open Agent Request.
+   * Keep the comment untouched publicly; record the link locally and send the
+   * same "answered" event back to the Session that opened the request.
+   */
+  const requestLinkAnswer = async ({ id, comment } = {}) => {
+    const out = await requestBook.linkAnswer(String(id ?? ''), {
+      replyId: comment?.id,
+      answer: comment?.body,
+      author: comment?.author,
+      url: comment?.url,
+    })
+    if (!out.changed) return { ...out, delivered: false }
+    const row = out.request
+    const answered = {
+      repo: row.repo, number: row.number, reason: 'answered', title: String(comment?.threadTitle ?? ''),
+      url: comment?.url || row.replyUrl || '', requestId: row.id, sessionId: row.sessionId,
+      workspaceId: row.workspaceId, workspaceTitle: row.workspaceTitle,
+      triggerId: String(row.replyId), answer: row.answer, from: comment?.author || row.to,
+      preview: { author: comment?.author || row.to, body: inboxSnippet(row.answer) },
+    }
+    const delivered = await deliverEvent(answered)
+    if (delivered.error) inbox.push(answered)
+    return {
+      request: row, changed: true, duplicate: false, delivered: !delivered.error,
+      ...(delivered.error ? { note: delivered.error } : {}),
+    }
+  }
+
   /** One new GitHub notification, after the watcher's dedupe. */
   const onEvent = async (ev) => {
     // Plain @me mentions are for the human; only @me /agent reaches the Agent.
@@ -1334,8 +1363,8 @@ export function apply(ctx, config) {
         // A single notification may cover several answers followed by unrelated chatter.
         if (comments.some(c => c.replyTo != null)) {
           const replies = await requestBook.receive({ repo: ev.repo, number: ev.number, provider, login: viewerLogin, comments })
-          for (const { row, comment } of replies) {
-            if (!row) continue
+          for (const { row, comment, duplicate } of replies) {
+            if (!row || duplicate) continue
             const answered = { ...ev, reason: 'answered', title: thread.title, url: comment.url || thread.url,
               requestId: row.id, sessionId: row.sessionId, workspaceId: row.workspaceId, workspaceTitle: row.workspaceTitle,
               triggerId: String(comment.id), answer: row.answer, from: comment.author, preview: { author: comment.author, body: inboxSnippet(row.answer) } }
@@ -2373,10 +2402,11 @@ export function apply(ctx, config) {
       },
       taskPropose: (p) => taskProposals.add({ ...p, by: selfLogin(p.repo) }),
       taskProposalsList: (repo) => taskProposals.list({ repo }),
-      taskProposalConfirm: (id) => taskProposals.confirm(id, (p) => tasksFor().create({ repo: p.repo, title: p.title, body: p.source ? '来自讨论：@' + p.source.author + '：' + String(p.source.body || '').slice(0, 500) : '', owner: p.owner, deps: p.deps, acceptance: p.acceptance })),
+      taskProposalConfirm: (id) => taskProposals.confirm(id, (p) => tasksFor().create({ repo: p.repo, title: p.title, body: taskBodyFromSource(p.source), owner: p.owner, deps: p.deps, acceptance: p.acceptance })),
       taskProposalReject: (id) => taskProposals.reject(id),
       taskAccept: (repo, number) => tasksFor().acceptHandoff(repo, number, selfLogin(repo)),
       requestsList: async ({ repo } = {}) => requestBook.list({ repo: repo || undefined }),
+      requestLinkAnswer,
       workDigest,
       permissionsSnapshot: () => permissions.snapshot(),
       permissionGrant: (b, o) => permissions.grant(b, o),

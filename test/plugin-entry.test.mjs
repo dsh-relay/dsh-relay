@@ -1680,6 +1680,18 @@ await t('collaboration: relay_request asks with a marker, the reply comes back t
   // The reply we pushed has no dsh-reply-to marker, so the book is still 'sent'
   // (a plain comment never guesses which request it answers).
   assert.equal(row.status, 'sent')
+  const linked = await postJson('/requests/link', { id: asked.request.id, comment: {
+    id: 7001, author: 'xiaoli', body: '@tester 定了，POST /auth/login',
+    url: 'https://github.com/acme/pair-mesh/issues/12#issuecomment-7001', threadTitle: '后端通讯协议',
+  } })
+  assert.equal(linked.status, 200)
+  assert.equal(linked.body.request.status, 'answered')
+  assert.equal(linked.body.request.answerVia, 'manual')
+  assert.equal(linked.body.request.replyAuthor, 'xiaoli')
+  assert.equal(linked.body.request.replyUrl, 'https://github.com/acme/pair-mesh/issues/12#issuecomment-7001')
+  if (!linked.body.delivered) {
+    assert.ok(gc.inbox.list().some((e) => e.reason === 'answered' && e.requestId === asked.request.id), 'a closed Session leaves the linked answer in the inbox')
+  }
   const closed = await tool('relay_request').execute({ action: 'close', id: asked.request.id }, {})
   assert.equal(closed.request.status, 'closed')
   const routes = await getJson('/requests')
@@ -1741,7 +1753,7 @@ await t('read-only sandbox: a Session woken by a request is refused state-changi
 
 await t('task proposals: 转为任务 saves locally (no issue), GET /tasks lists it, confirm creates the relay-task issue, reject never does', async () => {
   const n0 = (mock.state.created || []).length
-  const saved = await postJson('/tasks/propose', { repo: 'acme/pair-mesh', number: '12', title: '实现验证码', owner: 'tester', deps: 'acme/api#12', acceptance: '验证码可选', source: { id: 501, author: 'xiaoli', body: '要加验证码' } })
+  const saved = await postJson('/tasks/propose', { repo: 'acme/pair-mesh', number: '12', title: '实现验证码', owner: 'tester', deps: 'acme/api#12', acceptance: '验证码可选', source: { id: 501, author: 'xiaoli', body: '要加验证码', url: 'https://github.com/acme/pair-mesh/issues/12#issuecomment-501' } })
   assert.equal(saved.status, 200); assert.equal(saved.body.proposal.status, 'proposed'); assert.equal(saved.body.proposal.by, 'tester')
   assert.equal((mock.state.created || []).length, n0, 'nothing created yet')
   const listed = await getJson('/tasks?repo=acme%2Fpair-mesh')
@@ -1752,7 +1764,11 @@ await t('task proposals: 转为任务 saves locally (no issue), GET /tasks lists
   const confirmed = await postJson('/tasks/proposals/confirm', { id: saved.body.proposal.id })
   assert.equal(confirmed.status, 200); assert.equal(confirmed.body.proposal.status, 'created')
   const created = (mock.state.created || []).at(-1)
-  assert.equal(created.title, '实现验证码'); assert.ok(created.labels.some((l) => l.name === 'relay-task')); assert.match(created.body, /来自讨论：@xiaoli/)
+  assert.equal(created.title, '实现验证码'); assert.ok(created.labels.some((l) => l.name === 'relay-task'))
+  assert.match(created.body, /来自 @xiaoli/)
+  assert.match(created.body, /\[原评论 #501\]\(https:\/\/github\.com\/acme\/pair-mesh\/issues\/12#issuecomment-501\)/)
+  assert.match(created.body, /> 要加验证码/)
+  assert.match(created.body, /验收：验证码可选/, 'acceptance is visible to a GitHub-only contributor')
   const parsed = JSON.parse(/<!-- relay-task (\{.*\}) -->/.exec(created.body)[1])
   assert.deepEqual(parsed.deps, ['acme/api#12']); assert.equal(parsed.acceptance, '验证码可选'); assert.equal(parsed.owner, 'tester')
   assert.deepEqual(created.assignees, [{ login: 'tester' }])

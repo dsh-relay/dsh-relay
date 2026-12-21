@@ -94,6 +94,8 @@ let spaceInviteImpl = null
 let commentUpdateImpl = null
 let commentDeleteImpl = null
 let reactionPostImpl = null
+let requestsPayload = []
+let requestLinkImpl = null
 // ChatPanel fixture state (section C)
 let issueState = 'open'
 let channelTitle = '#大厅'
@@ -117,6 +119,8 @@ const tvFetch = async (url, init = {}) => {
   }
   if (u.includes('/reactions?')) return j({ supported: true, reactions: reactionsMap })
   if (u.includes('/reaction')) return reactionPostImpl ? reactionPostImpl(init) : j({ reactions: reactionsMap })
+  if (u.includes('/requests/link')) return requestLinkImpl ? requestLinkImpl(init) : j({ request: {}, delivered: true })
+  if (u.includes('/requests')) return j({ requests: requestsPayload })
   if (u.includes('/comment/update')) return commentUpdateImpl ? commentUpdateImpl(init) : j({ ok: true })
   if (u.includes('/comment/delete')) return commentDeleteImpl ? commentDeleteImpl(init) : j({ ok: true })
   if (u.includes('/upload/image')) return uploadImpl ? uploadImpl(init) : j({ url: UPLOADED_URL })
@@ -532,7 +536,7 @@ await t('the ⋯ menu: own message gains 编辑/删除, others only 复制链接
   assert.deepEqual(labels, ['复制链接', '转为任务', '编辑', '删除'], 'own message: copy link, propose task, edit, delete')
   findNode(tree, (n) => n.props.role === 'menuitem' && deepText(n).join('') === '转为任务').props.onClick()
   tree = await settleTV()
-  assert.deepEqual(proposed, [{ id: 1, author: 'me', body: 'mine' }], '转为任务 carries id/author/body')
+  assert.deepEqual(proposed, [{ id: 1, author: 'me', body: 'mine', url: 'u1' }], '转为任务 carries id/author/body/url')
   assert.equal(findNode(tree, byClass('rl-msg-menu')), null, 'the menu closed after the hand-off')
   // someone else's message: no edit/delete
   over = {
@@ -544,6 +548,47 @@ await t('the ⋯ menu: own message gains 编辑/删除, others only 复制链接
   tree = await settleTV()
   labels = menuLabels()
   assert.deepEqual(labels, ['复制链接', '转为任务'], "someone else's message: copy link + propose task only")
+})
+
+await t('request answers: a web-only comment can be attached to the open request without editing GitHub', async () => {
+  const sent = []
+  requestsPayload = [{
+    id: 'r12345678', repo: 'acme/chat', number: 7, kind: 'review', status: 'sent', to: 'mira', commentId: 9,
+  }]
+  requestLinkImpl = async (init) => {
+    sent.push(JSON.parse(init.body))
+    return j({ request: { id: 'r12345678', status: 'answered' }, delivered: true })
+  }
+  over = {
+    comments: [
+      { id: 9, author: 'me', body: '@mira 请复现轮询后的页码\n\n<!-- relay-request {} -->', createdAt: minutesAgo(10), url: 'u9' },
+      { id: 10, author: 'mira', body: 'Windows：仍回到第 1 页，日志见下', createdAt: minutesAgo(2), url: 'https://github.com/acme/chat/issues/7#issuecomment-10' },
+    ],
+  }
+  let tree = await mountTV()
+  const more = findAll(tree, byLabel('更多操作'))
+  more[1].props.onClick()
+  tree = await settleTV()
+  const attach = findNode(tree, (n) => n.props.role === 'menuitem' && deepText(n).join('') === '作为请求答复')
+  assert.ok(attach, 'a comment can be picked as the answer while the request is open')
+  attach.props.onClick()
+  tree = await settleTV()
+  const option = one(tree, byClass('rl-request-link-option'), 'request picker')
+  assert.match(deepText(option).join(''), /@mira/)
+  assert.match(deepText(option).join(''), /请复现轮询后的页码/)
+  option.props.onClick()
+  tree = await settleTV()
+  assert.deepEqual(sent, [{
+    id: 'r12345678',
+    comment: {
+      id: 10, author: 'mira', body: 'Windows：仍回到第 1 页，日志见下',
+      url: 'https://github.com/acme/chat/issues/7#issuecomment-10', threadTitle: 'Fix the thing',
+    },
+  }])
+  assert.match(flashText(tree), /送回原会话/)
+  assert.equal(findNode(tree, byClass('rl-request-link')), null, 'the picker closes after linking')
+  requestsPayload = []
+  requestLinkImpl = null
 })
 
 await t('copy link: clipboard success flashes 链接已复制; missing url / no clipboard / rejection each say so', async () => {

@@ -28,6 +28,8 @@ test('normalizeTaskProposal validates repo, title, owner, deps and acceptance', 
   assert.deepEqual(normalizeTaskProposal({ ...proposal, deps: ' a/b#1 , c/d#2,,' }).deps, ['a/b#1', 'c/d#2'])
   assert.deepEqual(normalizeTaskProposal({ ...proposal, deps: '' }).deps, [])
   assert.equal(normalizeTaskProposal({ ...proposal, source: { id: 5 } }).source.id, 5)
+  assert.equal(normalizeTaskProposal({ ...proposal, source: { url: 'https://github.com/a/b/issues/1#issuecomment-2' } }).source.url, 'https://github.com/a/b/issues/1#issuecomment-2')
+  assert.equal(normalizeTaskProposal({ ...proposal, source: { url: 'javascript:alert(1)' } }).source.url, undefined)
   assert.equal(normalizeTaskProposal({ ...proposal, source: 'not-an-object' }).source, null)
   // provider-qualified repos and deps pass both forms
   assert.equal(normalizeTaskProposal({ ...proposal, repo: 'gitee:acme/frontend' }).repo, 'gitee:acme/frontend')
