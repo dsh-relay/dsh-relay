@@ -722,11 +722,15 @@ window.__ModuleLoader__.load({
       "连不上代码托管 —— 检查网络后再点重试。": "Can’t reach the code host — check your connection and try again.",
       "项目仓库": "Project repository",
       "项目文档": "Project document",
+      "{count} 条新消息": "{count} new messages",
+      "还没有内容": "No content yet",
       "第 {revision} 版": "Version {revision}",
       "历史记录 {count}": "History {count}",
       "收起历史": "Hide history",
       "版本历史": "Version history",
-      "还没有文档内容。让 Agent 开始整理这个项目。": "No document yet. Ask the Agent to organize this project.",
+      "还没有文档内容": "No document yet",
+      "让 Agent 结合当前项目和这段对话，起草第一版。": "Have the Agent draft a first version from this project and conversation.",
+      "让 Agent 起草首版": "Draft v1 with Agent",
       "已选中的文字": "Selected text",
       "已选 {count} 字": "{count} characters selected",
       "只带入前 4000 字": "Only the first 4,000 characters are included",
@@ -736,12 +740,11 @@ window.__ModuleLoader__.load({
       "未能插入当前 DSH 输入框": "Could not insert into the current DSH composer",
       "话题": "Topic",
       "这个频道在讨论什么": "What is this channel about?",
-      "文档": "Document",
       "打开接力侧栏": "Open Relay sidebar",
       "还没有登录 ": "Not signed in as ",
       "去设置里连接 ": "Connect in Settings to ",
       "知道了": "Got it",
-      "欢迎用接力：在左侧选一个频道说句话；去 #入门 贴上你的标签；去 #社区 打个招呼。": "Welcome to Relay: pick a channel on the left and say something; add your tags in #intro; say hello in #community.",
+      "欢迎用接力：打开左侧的项目文档；选中一段文字就能带入 Agent，或让它起草第一版。": "Welcome to Relay: open the project document on the left; select any passage to bring it into Agent chat, or have the Agent draft the first version.",
       "接力跟着当前项目的 git 仓库走（GitHub / Gitee）。这个会话不在项目里 —— 打开你的项目会话，或在左侧「添加项目」/ 仓库下拉选一个仓库。": "Relay follows the current project’s git repository (GitHub / Gitee). This Session is not in a project — open your project Session, or pick a repository under “Add project” or the repository menu on the left.",
       " 个项目未读": " unread projects",
       "没有令牌？去 ": "No token? Go to ",
@@ -936,6 +939,12 @@ window.__ModuleLoader__.load({
       return String(input ?? '').replace(/^\s*#+\s*/, '').trim()
     }
 
+    /** The stored title is canonical Chinese; show it in the active locale without rewriting user data. */
+    function projectDocumentTitle(input) {
+      const title = channelName(input && typeof input === 'object' ? input.title : input)
+      return /^(?:项目文档|project document)$/i.test(title) ? tr('项目文档') : raw(title)
+    }
+
     /** The relay shell now carries the brand + title; chat shows no second title bar. */
     function paneChrome({ connected, viewer } = {}) {
       return { showTitleBar: false, identity: connected && viewer ? String(viewer) : '' }
@@ -1074,21 +1083,40 @@ window.__ModuleLoader__.load({
       } catch { return false }
     }
 
-    function insertDocumentRequest(actions, repo, number, excerpt, meta = {}) {
-      const text = String(excerpt ?? '').replace(/\r\n?/g, '\n').trim()
-      const revision = Number(meta.revision)
-      const hash = String(meta.hash ?? '').trim()
-      if (!actions || typeof actions.captureInsertion !== 'function' || typeof actions.insertText !== 'function'
-        || !/^(?:(?:github|gitee):)?[\w.-]+\/[\w.-]+$/.test(String(repo ?? ''))
+    function documentRequestTarget(repo, number, meta = {}) {
+      const details = meta && typeof meta === 'object' ? meta : {}
+      const revision = Number(details.revision)
+      const hash = String(details.hash ?? '').trim()
+      if (!/^(?:(?:github|gitee):)?[\w.-]+\/[\w.-]+$/.test(String(repo ?? ''))
         || !/^[A-Za-z0-9_-]{1,40}$/.test(String(number ?? ''))
         || !Number.isSafeInteger(revision) || revision < 1
-        || !/^[a-f0-9]{64}$/i.test(hash)
-        || !text || text.length > 4000) return false
-      const ref = repo + '#' + number
+        || !/^[a-f0-9]{64}$/i.test(hash)) return null
+      return { ref: repo + '#' + number, revision, hash }
+    }
+
+    function insertDocumentRequest(actions, repo, number, excerpt, meta = {}) {
+      const text = String(excerpt ?? '').replace(/\r\n?/g, '\n').trim()
+      const target = documentRequestTarget(repo, number, meta)
+      if (!actions || typeof actions.captureInsertion !== 'function' || typeof actions.insertText !== 'function'
+        || !target || !text || text.length > 4000) return false
+      const { ref, revision, hash } = target
       const quoted = text.split('\n').map((line) => '> ' + line).join('\n')
       const prompt = activeLang() === 'en'
         ? `Use relay_document to read the project document at ${ref} (revision ${revision}, baseHash ${hash}).\nRead the full document first, then discuss this selected passage with me. If I explicitly ask for a change, use relay_document update with baseRevision and baseHash; do not overwrite on conflict.\n\n${quoted}`
         : `请用 relay_document 读取 ${ref} 的项目文档（第 ${revision} 版，baseHash：${hash}）。\n先读完整文档，再和我讨论这段内容；如果我明确要求修改，请用 relay_document update 写回，并带上 baseRevision 和 baseHash，冲突时不要覆盖。\n\n${quoted}`
+      try {
+        const span = actions.captureInsertion()
+        return actions.insertText((span.start > 0 ? '\n' : '') + prompt, span)
+      } catch { return false }
+    }
+
+    function insertDocumentDraftRequest(actions, repo, number, meta = {}) {
+      const target = documentRequestTarget(repo, number, meta)
+      if (!actions || typeof actions.captureInsertion !== 'function' || typeof actions.insertText !== 'function' || !target) return false
+      const { ref, revision, hash } = target
+      const prompt = activeLang() === 'en'
+        ? `Use relay_document to read the project document at ${ref} (revision ${revision}, baseHash ${hash}).\nRead the full document and the current DSH project, then use this conversation to help me draft its first version. Check the draft with me before writing back. After I confirm, use relay_document update with baseRevision and baseHash; do not overwrite on conflict.`
+        : `请用 relay_document 读取 ${ref} 的项目文档（第 ${revision} 版，baseHash：${hash}）。\n先读完整文档和当前 DSH 项目，再结合这段对话帮我起草第一版；写回前先和我确认。确认后请用 relay_document update 写回，并带上 baseRevision 和 baseHash，冲突时不要覆盖。`
       try {
         const span = actions.captureInsertion()
         return actions.insertText((span.start > 0 ? '\n' : '') + prompt, span)
@@ -2368,6 +2396,19 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-channels .rl-item { padding-left: 20px; }
 .rl-space-group .rl-space-channels .rl-item { padding-left: 32px; }
 .rl-project-children .rl-section .rl-item { padding-left: 36px; }
+/* The project document is the project's cover, not another row under Channels. */
+.rl-project-doc { appearance: none; display: flex; align-items: flex-start; gap: 8px; width: 100%; min-width: 0; min-height: 46px; margin: 0 0 4px; padding: 7px 10px 7px 24px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-ink); font-family: inherit; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), box-shadow var(--rl-dur) var(--rl-ease); }
+.rl-project-doc:hover { background: var(--rl-rail-control); }
+.rl-project-doc.is-active { background: var(--rl-rail-active); box-shadow: inset 2px 0 0 var(--rl-accent); }
+.rl-project-doc-icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 18px; color: var(--rl-muted); }
+.rl-project-doc.is-active .rl-project-doc-icon, .rl-project-doc.is-unread .rl-project-doc-icon { color: var(--rl-accent-ink); }
+.rl-project-doc-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rl-project-doc-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rl-project-doc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1.35; }
+.rl-project-doc.is-unread .rl-project-doc-title { font-weight: 700; }
+.rl-project-doc-unread { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--rl-accent); }
+.rl-project-doc-revision { flex: 0 0 auto; color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl-project-doc-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 400; line-height: 1.4; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 0 8px; padding: 8px; border-radius: var(--rl-r-action); background: var(--rl-bg); display: flex; flex-direction: column; gap: 6px; }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
@@ -2402,8 +2443,8 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-privacy-lock-header { margin-left: 0; opacity: .75; }
 .rl-channel-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rl-channel-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; }
-.rl-channel-kind { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; min-height: 18px; padding: 0 5px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; }
-.rl-channel-kind svg { display: block; flex: 0 0 auto; }
+.rl-channel-doc-mark { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--rl-muted); }
+.rl-channel-doc-mark svg { display: block; }
 .rl-channel-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -2497,10 +2538,14 @@ a.rl-menu-item { text-decoration: none; }
 .rl-doc-kind.is-human { background: var(--rl-surface-2); color: var(--rl-muted); }
 .rl-doc-body { min-width: 0; padding: 2px 1px 0; color: var(--rl-ink); font-size: var(--rl-fs-13-5); line-height: 1.65; user-select: text; -webkit-user-select: text; }
 .rl-doc-body .rl-md-heading:first-child { margin-top: 0; }
-.rl-doc-empty { padding: 6px 1px 2px; color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; }
-.rl-doc-selection { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--rl-accent) 26%, var(--rl-rule)); border-radius: var(--rl-r-action); background: var(--rl-tint); }
-.rl-doc-selection-count { color: var(--rl-accent-ink); font-size: var(--rl-fs-11-5); font-weight: 700; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rl-doc-selection-note { color: var(--rl-muted); font-size: var(--rl-fs-11); line-height: 1.4; }
+.rl-doc-empty { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 14px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-card); background: var(--rl-surface); }
+.rl-doc-empty-mark { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); }
+.rl-doc-empty-copy { min-width: 0; }
+.rl-doc-empty-title { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 650; line-height: 1.35; }
+.rl-doc-empty-hint { margin-top: 2px; color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; }
+.rl-doc-empty-note { margin-top: 4px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.45; }
+.rl-doc-empty-action { align-self: center; }
+.rl-doc-selection { position: fixed; z-index: 40; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-action); background: var(--rl-surface); box-shadow: var(--rl-shadow); }
 .rl-doc-history { display: flex; flex-direction: column; min-width: 0; border-top: 1px solid var(--rl-rule); }
 .rl-doc-history-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 2px; border-bottom: 1px solid var(--rl-rule); }
 .rl-doc-history-row:last-child { border-bottom: 0; }
@@ -3038,6 +3083,8 @@ a.rl-btn-mini { text-decoration: none; }
   .rl-project-context-path { display: none; }
   .rl-project-context-session { max-width: 120px; }
   .rl-doc-head { align-items: flex-start; }
+  .rl-doc-empty { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
+  .rl-doc-empty-action { grid-column: 2; justify-self: start; }
   .rl-doc-selection .rl-grow { display: none; }
   .rl-doc-selection-note { flex-basis: 100%; }
 }
@@ -3051,6 +3098,7 @@ a.rl-btn-mini { text-decoration: none; }
 @media (pointer: coarse) {
   .rl-sidebar .rl-inbox-entry,
   .rl-sidebar .rl-project-row,
+  .rl-sidebar .rl-project-doc,
   .rl-sidebar .rl-item,
   .rl-sidebar .rl-section-toggle,
   .rl-sidebar .rl-space-org-toggle,
@@ -3212,7 +3260,7 @@ a.rl-btn-mini { text-decoration: none; }
         const meta = []
         if (t.author) meta.push('@' + t.author)
         if (t.comments !== undefined && t.comments !== null && Number.isFinite(Number(t.comments))) meta.push(tr('{n} 条评论', { n: Number(t.comments) }))
-        if (t.updatedAt) meta.push(tr('更新于 {when}', { when: relativeWhen(t.updatedAt) }))
+        if (t.updatedAt) meta.push(tr('更新于 {when}', { when: tr(relativeWhen(t.updatedAt)) }))
         if (meta.length) lines.push(meta.join(' · '))
         return lines.join('\n')
       }
@@ -3363,7 +3411,7 @@ a.rl-btn-mini { text-decoration: none; }
     const REPLY_PAGE = 10
     const PR_FILE_PAGE = 12
 
-    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, onDocumentRequest, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
+    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, onDocumentRequest, onDocumentDraft, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
       const scrollRef = useRef(null)
       const draftRef = useRef(null)
       const docBodyRef = useRef(null)
@@ -3808,6 +3856,7 @@ a.rl-btn-mini { text-decoration: none; }
       const channelDoc = channelActions && detail.channelDocument?.kind === 'project-document'
         ? detail.channelDocument
         : null
+      const channelTitle = channelDoc ? rawValue(projectDocumentTitle(t)) : channelName(t.title)
       const channelTopic = channelActions && !channelDoc
         ? String(t.body || '').replace(/\s+/g, ' ').trim()
         : ''
@@ -3886,7 +3935,14 @@ a.rl-btn-mini { text-decoration: none; }
         }
         if (!within(anchor) || !within(focus)) return
         const text = full.length > 4000 ? full.slice(0, 4000).trimEnd() : full
-        setDocSelection({ text, totalChars: full.length, truncated: full.length > 4000 })
+        // Anchor a small toolbar next to the end of the selection (Codex-style).
+        let anchorBox = null
+        try {
+          const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null
+          const box = range && typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null
+          if (box && (box.width || box.height)) anchorBox = { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
+        } catch { /* positioning is optional */ }
+        setDocSelection({ text, totalChars: full.length, truncated: full.length > 4000, anchor: anchorBox })
       }
       const clearDocumentSelection = () => {
         setDocSelection(null)
@@ -3903,6 +3959,15 @@ a.rl-btn-mini { text-decoration: none; }
         if (inserted) clearDocumentSelection()
         say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
       }
+      const startDocumentDraft = () => {
+        if (!channelDoc || typeof onDocumentDraft !== 'function') return
+        const inserted = onDocumentDraft({
+          revision: channelDoc.revision,
+          hash: channelDoc.hash,
+        })
+        say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
+      }
+      const canDraftDocument = typeof onDocumentDraft === 'function'
       const docHistoryRows = Array.isArray(channelDoc?.history) ? channelDoc.history.slice().reverse() : []
       const channelDocSection = channelDoc ? h('section', {
         className: 'rl-channel-doc', 'aria-label': tr('项目文档'),
@@ -3931,24 +3996,41 @@ a.rl-btn-mini { text-decoration: none; }
               onMouseUp: captureDocumentSelection,
               onKeyUp: captureDocumentSelection,
             }, renderMarkdown(channelDoc.body, 'doc-', { mention: mentionNode }))
-          : h('div', { className: 'rl-doc-empty' }, '还没有文档内容。让 Agent 开始整理这个项目。'),
-        docSelection ? h('div', { className: 'rl-doc-selection', role: 'group', 'aria-label': tr('已选中的文字') },
-          h('span', { className: 'rl-doc-selection-count' }, tr('已选 {count} 字', { count: docSelection.text.length })),
-          docSelection.truncated ? h('span', { className: 'rl-doc-selection-note' }, '只带入前 4000 字') : null,
-          h('span', { className: 'rl-grow' }),
-          h('button', {
-            type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini',
-            disabled: typeof onDocumentRequest !== 'function',
-            title: typeof onDocumentRequest === 'function' ? undefined : '当前 DSH 输入框不可用',
-            onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
-            onClick: bringDocumentSelectionToAgent,
-          }, h(SparkIcon, { size: 13 }), '带入 Agent 对话'),
-          h('button', {
-            type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini',
-            onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
-            onClick: clearDocumentSelection,
-          }, '取消'),
-        ) : null,
+          : h('div', { className: 'rl-doc-empty' },
+              h('span', { className: 'rl-doc-empty-mark', 'aria-hidden': 'true' }, h(NoteIcon, { size: 16 })),
+              h('div', { className: 'rl-doc-empty-copy' },
+                h('div', { className: 'rl-doc-empty-title' }, '还没有文档内容'),
+                h('div', { className: 'rl-doc-empty-hint' }, '让 Agent 结合当前项目和这段对话，起草第一版。'),
+                canDraftDocument ? null : h('div', { className: 'rl-doc-empty-note', role: 'status' }, '当前 DSH 输入框不可用'),
+              ),
+              h('button', {
+                type: 'button', className: 'rl-btn rl-btn-primary rl-doc-empty-action',
+                disabled: !canDraftDocument,
+                title: canDraftDocument ? undefined : tr('当前 DSH 输入框不可用'),
+                onClick: startDocumentDraft,
+              }, h(SparkIcon, { size: 13 }), '让 Agent 起草首版'),
+            ),
+        docSelection ? (() => {
+          const anchor = docSelection.anchor
+          const vw = typeof window !== 'undefined' ? (window.innerWidth || 0) : 0
+          const style = anchor
+            ? { left: Math.max(8, Math.min(anchor.left, Math.max(8, vw - 220))) + 'px', top: Math.max(8, anchor.top - 40) + 'px' }
+            : undefined
+          return h('div', { className: 'rl-doc-selection', role: 'toolbar', 'aria-label': tr('已选中的文字'), style },
+            h('button', {
+              type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini rl-doc-add-to-chat',
+              disabled: typeof onDocumentRequest !== 'function',
+              title: typeof onDocumentRequest === 'function' ? undefined : '当前 DSH 输入框不可用',
+              onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
+              onClick: bringDocumentSelectionToAgent,
+            }, h(SparkIcon, { size: 13 }), '添加到对话'),
+            h('button', {
+              type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini',
+              onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
+              onClick: clearDocumentSelection,
+            }, '取消'),
+          )
+        })() : null,
         docHistoryOpen && docHistoryRows.length ? h('div', { className: 'rl-doc-history', role: 'region', 'aria-label': tr('版本历史') },
           docHistoryRows.map((row, index) => h('div', { key: String(row.revision ?? index) + ':' + index, className: 'rl-doc-history-row' },
             h('div', { className: 'rl-doc-history-meta' },
@@ -4231,14 +4313,17 @@ a.rl-btn-mini { text-decoration: none; }
               type: 'button',
               className: 'rl-sub' + (channelActions.subscribed ? ' is-on' : ''),
               title: channelActions.subscribed ? '取消订阅' : '订阅',
-              'aria-label': (channelActions.subscribed ? '取消订阅 ' : '订阅 ') + t.title,
+              'aria-label': (channelActions.subscribed ? tr('取消订阅 ') : tr('订阅 ')) + channelTitle,
               'aria-pressed': channelActions.subscribed ? 'true' : 'false',
               onClick: channelActions.onToggleSub,
             }, h(StarIcon, { filled: Boolean(channelActions.subscribed) })) : null,
             // A channel's name already reads "#lobby"; the issue number is
             // storage detail, so only issue/PR threads show "#12 · title".
             channelActions
-              ? h('span', { className: 'rl-grow' }, h('span', { className: 'rl-channel-tag', style: { background: channelTone[0], color: channelTone[1] }, title: repoInfo && repoInfo.private === false ? '公开频道：所有人都能看到' : undefined }, raw(channelName(t.title))))
+              ? h('span', { className: 'rl-grow' },
+                channelDoc
+                  ? h('span', { className: 'rl-channel-tag', style: { background: channelTone[0], color: channelTone[1] } }, raw(String(rawValue(projectDocumentTitle(t)))))
+                  : h('span', { className: 'rl-channel-tag', style: { background: channelTone[0], color: channelTone[1] }, title: repoInfo && repoInfo.private === false ? '公开频道：所有人都能看到' : undefined }, raw(channelName(t.title))))
               : h('span', { className: 'rl-grow' }, raw('#' + t.number + ' · ' + t.title)),
             // Visibility is a quiet glyph, not a word: a lock on a private channel,
             // explained on hover. 公开 is the default — the channel tag carries it as a tooltip.
@@ -4255,7 +4340,7 @@ a.rl-btn-mini { text-decoration: none; }
             repo && detail ? h('button', {
               type: 'button', className: 'rl-btn rl-btn-ghost rl-icon-btn',
               title: '在新窗口打开', 'aria-label': '在新窗口打开',
-              onClick: () => popoutStore.open({ repo, number: detail.number, title: t.title }),
+              onClick: () => popoutStore.open({ repo, number: detail.number, title: channelDoc ? channelTitle : t.title }),
             }, h(ExternalIcon)) : null,
             channelActions || issueActions || sourceUrl ? h('div', { className: 'rl-menu-wrap', ref: menuRef },
               h('button', {
@@ -4384,7 +4469,7 @@ a.rl-btn-mini { text-decoration: none; }
         ),
         newBelow ? h('button', { type: 'button', className: 'rl-new-below', onClick: scrollToBottom },
           h('span', { className: 'rl-new-below-icon', 'aria-hidden': 'true' }, h(ChevronIcon, { size: 10 }), h(ChevronIcon, { size: 10 })),
-          newBelow + ' 条新消息',
+          tr('{count} 条新消息', { count: newBelow }),
         ) : null,
         h('div', {
           className: 'rl-composer',
@@ -4431,7 +4516,7 @@ a.rl-btn-mini { text-decoration: none; }
           h('div', { className: 'rl-composer-box' },
             h('textarea', {
               ref: draftRef, rows: 1,
-              className: 'rl-textarea', value: draft, placeholder: channelActions ? '在 ' + channelName(t.title) + ' 发一条帖子…' : '发消息到 ' + t.title, 'aria-label': '写评论',
+              className: 'rl-textarea', value: draft, placeholder: channelActions ? '在 ' + channelTitle + ' 发一条帖子…' : '发消息到 ' + t.title, 'aria-label': '写评论',
               onChange: (e) => { setDraft(e.target.value); setMentionIndex(0) },
               onPaste: onPasteOrDropImages,
               onKeyDown: (e) => {
@@ -4638,13 +4723,43 @@ a.rl-btn-mini { text-decoration: none; }
                 // to issue numbers like #48). The dot is the channel's own colour, the same
                 // pastel that fills its tag in the header.
                 c.isDocument
-                  ? h('span', { className: 'rl-channel-kind' }, h(NoteIcon, { size: 12 }), '文档')
+                  ? h('span', { className: 'rl-channel-doc-mark', 'aria-hidden': 'true' }, h(NoteIcon, { size: 13 }))
                   : h('span', { className: 'rl-channel-dot', 'aria-hidden': 'true', style: { background: avatarTone(channelName(c.title))[1] } }),
-                h('span', { className: 'rl-channel-name' }, raw(channelName(c.title))),
+                h('span', { className: 'rl-channel-name' }, c.isDocument ? projectDocumentTitle(c) : raw(channelName(c.title))),
               ),
             ),
           )
         }),
+      )
+    }
+
+    /** One project, one persistent document: shown as the project's cover above Channels. */
+    function ProjectDocumentRow({ channel, active, onSelect }) {
+      const summary = String(channel.topic || '').trim()
+      const revision = Number(channel.documentRevision)
+      const title = projectDocumentTitle(channel)
+      const titleText = rawValue(title)
+      const tooltip = [titleText, summary, Number.isFinite(revision) && revision > 0 ? 'v' + revision : ''].filter(Boolean).join(' · ')
+      return h('button', {
+        type: 'button',
+        className: 'rl-project-doc'
+          + (active ? ' is-active' : '')
+          + (channel.unread ? ' is-unread' : ''),
+        'aria-current': active ? 'true' : undefined,
+        title: raw(tooltip),
+        onClick: () => onSelect(channel.number, channel),
+      },
+        h('span', { className: 'rl-project-doc-icon', 'aria-hidden': 'true' }, h(NoteIcon, { size: 15 })),
+        h('span', { className: 'rl-project-doc-copy' },
+          h('span', { className: 'rl-project-doc-head' },
+            h('span', { className: 'rl-project-doc-title' }, title),
+            channel.unread && !active ? h('span', { className: 'rl-project-doc-unread', title: '有未读', 'aria-label': '有未读' }) : null,
+            Number.isFinite(revision) && revision > 0
+              ? h('span', { className: 'rl-project-doc-revision', 'aria-label': tr('第 {revision} 版', { revision }) }, 'v' + revision)
+              : null,
+          ),
+          h('span', { className: 'rl-project-doc-summary' }, summary ? raw(summary) : '还没有内容'),
+        ),
       )
     }
 
@@ -6239,8 +6354,8 @@ a.rl-btn-mini { text-decoration: none; }
       const [status, setStatus] = useState({ phase: 'loading' })
       // One-time welcome: after the first successful connection, say where to go.
       // No extra hook here: some test harnesses slot hooks by flat traversal order.
-      const welcomeSeen = (() => { try { return localStorage.getItem('dsh-relay/welcome-seen') === '1' } catch { return true } })()
-      const dismissWelcome = () => { try { localStorage.setItem('dsh-relay/welcome-seen', '1') } catch { /* private mode */ } setStatus((s) => ({ ...s })) }
+      const welcomeSeen = (() => { try { return localStorage.getItem('dsh-relay/welcome-seen-v2') === '1' } catch { return true } })()
+      const dismissWelcome = () => { try { localStorage.setItem('dsh-relay/welcome-seen-v2', '1') } catch { /* private mode */ } setStatus((s) => ({ ...s })) }
       const repoRefKey = (r) => repoRefKeyForContext(r, status.provider)
       // The user may step past the first-run wizard; the choice sticks so a
       // reload does not put the wall back. "连接账号" on the empty panel clears it.
@@ -6730,6 +6845,7 @@ a.rl-btn-mini { text-decoration: none; }
                 repo,
                 isDocument: true,
                 topic: out.document?.topic || '',
+                documentRevision: out.document?.revision,
               }
               setChannels((prev) => [row, ...prev.filter((c) => String(c.number) !== String(row.number))])
               return null
@@ -7396,8 +7512,11 @@ a.rl-btn-mini { text-decoration: none; }
         const isArchivedKey = (num) => archived.includes(keyFor(num))
         const sorted = sortChannels(rows, isPinnedKey, isArchivedKey)
         const parts = partitionByArchive(sorted, isArchivedKey)
-        // Archived is hidden from the sidebar, just like closed.
-        return { visible: parts.visible, unread: parts.visible.filter((c) => c.unread).length }
+        const document = parts.visible.find((c) => c.isDocument === true) || null
+        const visible = parts.visible.filter((c) => c.isDocument !== true)
+        // Archived is hidden from the sidebar, just like closed. The project
+        // document has its own cover row and never counts under Channels.
+        return { visible, document, unread: visible.filter((c) => c.unread).length }
       }
       const projectThreadView = (r) => {
         const keyFor = (num) => repoRefKey(r) + '#' + num
@@ -7595,6 +7714,11 @@ a.rl-btn-mini { text-decoration: none; }
           h('h3', { className: 'rl-section-title' }, label, badge),
         )
         return [
+          ch.document ? h(ProjectDocumentRow, {
+            key: 'document', channel: ch.document,
+            active: active && mode === 'channels' && selected === ch.document.number,
+            onSelect: (num) => { track('channel.open'); openProjectThread(r, num, 'channels') },
+          }) : null,
           h('section', { key: 'channels', className: 'rl-section rl-channel-section' },
             h('div', { className: 'rl-section-head' },
               sectionToggle('channels', channelsOpen, '频道', ch.unread ? h('span', { className: 'rl-team-unread', 'aria-label': ch.unread + ' 个未读频道', title: ch.unread + ' 个未读频道' }, ch.unread) : null),
@@ -7638,7 +7762,7 @@ a.rl-btn-mini { text-decoration: none; }
       const projectUnreadCount = (r) => {
         const chats = projectChannelView(r)
         const threads = projectThreadView(r)
-        return chats.unread + threads.visible.filter((t) => t.unread).length
+        return chats.unread + (chats.document?.unread ? 1 : 0) + threads.visible.filter((t) => t.unread).length
       }
 
       // Space invite: a GitHub organization invitation for one of the orgs in
@@ -7687,7 +7811,7 @@ a.rl-btn-mini { text-decoration: none; }
         // Always present (hidden when not applicable) so the tree shape does not
         // shift siblings when it appears/disappears.
         h('div', { className: 'rl-chat-hint rl-welcome-card', hidden: !(connected && !welcomeSeen && repo) },
-          h('span', { className: 'rl-grow' }, '欢迎用接力：在左侧选一个频道说句话；去 #入门 贴上你的标签；去 #社区 打个招呼。'),
+          h('span', { className: 'rl-grow' }, '欢迎用接力：打开左侧的项目文档；选中一段文字就能带入 Agent，或让它起草第一版。'),
           h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: dismissWelcome }, '知道了'),
         ),
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
@@ -7964,6 +8088,8 @@ a.rl-btn-mini { text-decoration: none; }
                         ? commentId => insertDraftRequest(props.inputActions, repo, selected, commentId) : null,
                       onDocumentRequest: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
                         ? (excerpt, meta) => insertDocumentRequest(props.inputActions, repo, selected, excerpt, meta) : null,
+                      onDocumentDraft: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
+                        ? meta => insertDocumentDraftRequest(props.inputActions, repo, selected, meta) : null,
                       onProposeTask: proposeTask,
                       detail, loading: detailLoading, error: detailError, draft, setDraft, sending, onSend: send, onWake: wake, wakeNote,
                       wakeOffer, onProjectChoice: answerProjectOffer, projectBusy,
@@ -9040,6 +9166,7 @@ a.rl-btn-mini { text-decoration: none; }
       openLinkTitle,
       migrateStoragePrefix,
       insertDocumentRequest,
+      insertDocumentDraftRequest,
       threadActions,
       userCardFacts,
       messageMarks,

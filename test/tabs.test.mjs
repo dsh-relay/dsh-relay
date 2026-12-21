@@ -309,19 +309,21 @@ await t('NewChannelForm: validates the name, posts /channel, and the cancel path
   assert(cancelled, 'cancel reaches onCancel')
 })
 
-await t('ChannelEditForm: shows the current title/topic and saves changes through /channel/update', async () => {
+await t('ChannelEditForm: shows the current title and topic and saves both through /channel/update', async () => {
   const detail = { thread: { number: 11, title: '#大厅', body: '随便聊', state: 'open' }, comments: [] }
   const P = () => mod.ChannelEditForm({ repo: 'acme/chat', detail, onDone() {}, onCancel() {} })
   let tree = await mount(P, {})
   const s0 = show(tree)
   assert(/编辑频道/.test(s0) && /保存/.test(s0), 'edit form renders')
   const inputs = findAll(tree, (n) => n.type === 'input' || n.type === 'textarea')
-  assert(inputs.length >= 2, 'title and topic fields present')
+  assert.equal(inputs.length, 2, 'ordinary channels have name and topic fields')
   assert(inputs.some((i) => i.props.value === '大厅'), 'title input carries the bare current name (no #)')
+  assert(inputs.some((i) => i.props.value === '随便聊'), 'topic field carries the existing channel topic')
   const save = findAll(tree, (n) => n.type === 'button' && /保存/.test((n.children ?? []).join('')))[0]
   save.props.onClick()
   await settle(P, {})
-  assert(calls.some((c) => c.method === 'POST' && c.u.includes('/channel/update')), 'POST /channel/update sent')
+  const post = calls.find((c) => c.method === 'POST' && c.u.includes('/channel/update'))
+  assert(post && post.body.title === '大厅' && post.body.topic === '随便聊', 'POST /channel/update keeps title and topic')
 })
 
 await t('UserCard: renders facts for a collaborator and offers a mention action', async () => {
@@ -522,6 +524,335 @@ await t('UserCard: renders facts for a collaborator and offers a mention action'
     assert.equal(visible.filter(text => text === topic).length, 1, 'channel topic is repeated in the header and empty-state intro')
     assert(visible.includes('还没有帖子，来发第一条。'), 'the first-post hint remains')
   })
+  globalThis.fetch = mainFetch
+}
+
+// ---- Project document: Agent-owned text, selection into chat, metadata history ----
+{
+  const HASH_V3 = '3'.repeat(64)
+  const thread = {
+    number: 31,
+    title: '#项目文档',
+    author: 'alice',
+    state: 'open',
+    isPull: false,
+    createdAt: '2026-12-19T09:00:00Z',
+    updatedAt: '2026-12-21T09:00:00Z',
+    body: '# 项目说明\n\n这段文字说明我们正在做什么。',
+    url: 'https://github.com/acme/chat/issues/31',
+    labels: ['channel', 'relay-document'],
+    assignees: ['me'],
+  }
+  const revisionThree = {
+    kind: 'project-document',
+    revision: 3,
+    body: '# 项目说明\n\n这段文字说明我们正在做什么。\n\n接口约定见本页。',
+    hash: HASH_V3,
+    updatedBy: 'codex',
+    updatedAt: '2026-12-21T09:10:00Z',
+    updatedKind: 'agent',
+    history: [
+      { revision: 1, by: 'alice', at: '2026-12-20T09:00:00Z', kind: 'human', summary: '建立项目文档' },
+      { revision: 2, by: 'codex', at: '2026-12-21T09:00:00Z', kind: 'agent', summary: '整理接口边界' },
+      { revision: 3, by: 'codex', at: '2026-12-21T09:10:00Z', kind: 'agent', summary: '补充接口约定' },
+    ],
+  }
+  const comments = [
+    { id: 101, author: 'bob', body: '接口这部分我确认。', createdAt: '2026-12-21T09:01:00Z', url: 'u101' },
+  ]
+  const detail = {
+    repo: 'acme/chat',
+    number: 31,
+    thread,
+    channelDocument: revisionThree,
+    comments,
+  }
+  const channelActions = {
+    subscribed: true,
+    onToggleSub() {},
+    members: ['me'],
+    collaborators: [],
+    inviting: false,
+    inviteNote: '',
+    pinned: false,
+    onTogglePin() {},
+    onEdit() {},
+    onInvite() {},
+    onArchive() {},
+    archived: false,
+    canWrite: true,
+  }
+  const props = (over = {}) => ({
+    detail,
+    loading: false,
+    error: null,
+    draft: '',
+    setDraft() {},
+    sending: false,
+    onSend: async () => {},
+    onWake: null,
+    wakeNote: '',
+    wakeOffer: null,
+    onProjectChoice() {},
+    projectBusy: false,
+    onDraftReply() {},
+    draftNote: '',
+    channelActions,
+    issueActions: null,
+    onBack() {},
+    repo: 'acme/chat',
+    repoInfo: { repo: 'acme/chat', private: false, viewerCanWrite: true },
+    reactionsEnabled: true,
+    viewerLogin: 'me',
+    onRefresh: async () => {},
+    onLoadEarlier: async () => ({ comments: [], hasEarlier: false }),
+    members: [{ login: 'me', name: 'Me', role: 'admin', avatarUrl: '', url: '' }],
+    providerBase: 'https://github.com',
+    onProposeTask() {},
+    number: 31,
+    ...over,
+  })
+  const hasClass = (tree, name) => findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes(name)).length > 0
+  const stubSelection = (value, anchorNode = { nodeType: 1 }) => {
+    const previous = globalThis.window.getSelection
+    let removed = 0
+    const selection = {
+      value,
+      anchorNode,
+      toString() { return this.value },
+      removeAllRanges() { removed++ },
+    }
+    globalThis.window.getSelection = () => selection
+    return {
+      selection,
+      removed: () => removed,
+      restore() {
+        if (previous === undefined) delete globalThis.window.getSelection
+        else globalThis.window.getSelection = previous
+      },
+    }
+  }
+
+  await t('ordinary channel: shows its topic and timeline without a project document', async () => {
+    const ordinary = {
+      repo: 'acme/chat',
+      number: 32,
+      thread: { ...thread, number: 32, title: '#后端', body: '接口、协议和数据相关的讨论。', labels: ['channel'] },
+      comments: [{ id: 201, author: 'you', body: '先看分页。', createdAt: '2026-12-21T09:20:00Z', url: 'u201' }],
+    }
+    const tree = await mount(mod.ThreadView, props({ detail: ordinary }))
+    const visible = show(tree)
+    assert(!hasClass(tree, 'rl-channel-doc'), 'an ordinary channel has no project document')
+    assert(hasClass(tree, 'rl-topic'), 'an ordinary channel keeps its topic row')
+    assert(/接口、协议和数据相关的讨论。/.test(visible), 'the channel topic is visible')
+    assert(/先看分页。/.test(visible), 'ordinary timeline comments still render')
+  })
+
+  await t('project document: renders Agent-owned text and folds metadata-only history by default', async () => {
+    const tree = await mount(mod.ThreadView, props())
+    const visible = show(tree)
+    assert(hasClass(tree, 'rl-channel-doc') && hasClass(tree, 'rl-doc-body'), 'the project document leads the channel')
+    assert(/项目文档/.test(visible) && /第 3 版/.test(visible), 'document title and version are visible')
+    assert(/Agent/.test(visible) && /@codex/.test(visible), 'the latest editor and Agent provenance are visible')
+    assert(/这段文字说明我们正在做什么/.test(visible) && /接口约定见本页/.test(visible), 'the current Markdown body is readable')
+    assert(hasClass(tree, 'rl-channel-tag') && !hasClass(tree, 'rl-doc-page-title'), 'the document title uses the same pastel channel pill as other channels')
+    assert(!hasClass(tree, 'rl-topic'), 'the document body does not repeat as a channel topic row')
+    assert(/接口这部分我确认/.test(visible), 'the comment timeline remains below the standing document')
+    assert(!/建议修改|确认合入|合入第|补充文档|待确认/.test(visible), 'no human editing or merge workflow is rendered')
+    assert(!/补充接口约定/.test(visible), 'history summaries stay folded initially')
+    assert.equal(findAll(tree, (n) => n.props?.role === 'region' && n.props?.['aria-label'] === '版本历史').length, 0, 'history is not expanded initially')
+
+    clickText(tree, /历史记录 3/)
+    const expanded = await settle(mod.ThreadView, props())
+    const expandedText = show(expanded)
+    assert(/补充接口约定/.test(expandedText) && /整理接口边界/.test(expandedText) && /建立项目文档/.test(expandedText), 'expanding shows each revision summary')
+    assert(findAll(expanded, (n) => n.props?.role === 'region' && n.props?.['aria-label'] === '版本历史').length === 1, 'expanded history region is present')
+    assert(findButton(expanded, /收起历史/), 'expanded history can be collapsed')
+
+    const empty = await mount(mod.ThreadView, props({
+      detail: { ...detail, channelDocument: { ...revisionThree, body: '', hash: '4'.repeat(64), history: [] } },
+    }))
+    const emptyText = show(empty)
+    assert(/还没有文档内容/.test(emptyText), 'an empty project document has a clear title')
+    assert(/让 Agent 结合当前项目和这段对话，起草第一版。/.test(emptyText), 'the empty state explains that the Agent drafts from context')
+    assert(/让 Agent 起草首版/.test(emptyText), 'the empty state offers a direct first-draft action')
+    const draft = findButton(empty, /让 Agent 起草首版/)
+    assert(draft && draft.props.disabled === true && draft.props.title === '当前 DSH 输入框不可用', 'the first-draft action is disabled without composer access')
+    assert(/当前 DSH 输入框不可用/.test(emptyText), 'the unavailable composer is stated in the empty state')
+  })
+
+  await t('project document: the empty-state action inserts a guarded first-draft request into DSH', async () => {
+    const inserted = []
+    const span = { start: 6, end: 6 }
+    const inputActions = {
+      captureInsertion: () => span,
+      insertText(text, at) { inserted.push({ text, at }); return true },
+    }
+    const requested = []
+    const emptyDetail = {
+      ...detail,
+      channelDocument: { ...revisionThree, revision: 1, body: '', hash: '4'.repeat(64), history: [] },
+    }
+    const requestProps = props({
+      detail: emptyDetail,
+      onDocumentDraft: (meta) => {
+        requested.push(meta)
+        return mod.insertDocumentDraftRequest(inputActions, 'acme/chat', 31, meta)
+      },
+    })
+    let tree = await mount(mod.ThreadView, requestProps)
+    clickText(tree, /让 Agent 起草首版/)
+    tree = await settle(mod.ThreadView, requestProps)
+
+    assert.equal(requested.length, 1, 'the first-draft action fires once')
+    assert.deepEqual(requested[0], { revision: 1, hash: '4'.repeat(64) }, 'the action carries the displayed revision and hash')
+    assert.equal(inserted.length, 1, 'the actual DSH composer insertion runs')
+    assert.deepEqual(inserted[0].at, span, 'insertion keeps the current composer cursor')
+    const prompt = inserted[0].text
+    for (const fragment of ['acme/chat#31', '第 1 版', '4'.repeat(64), 'relay_document update', '写回前先和我确认', '冲突时不要覆盖']) {
+      assert(prompt.includes(fragment), 'first-draft prompt includes ' + fragment)
+    }
+    assert(/已带入当前 DSH 输入框/.test(show(tree)), 'successful insertion is acknowledged')
+  })
+
+  await t('project document: selected text enters the Agent prompt with its revision and hash', async () => {
+    const stub = stubSelection('这段文字说明\n第二行')
+    try {
+      const requested = []
+      const inserted = []
+      const span = { start: 24, end: 24 }
+      const inputActions = {
+        captureInsertion: () => span,
+        insertText(text, at) { inserted.push({ text, at }); return true },
+      }
+      const requestProps = props({
+        onDocumentRequest: (excerpt, meta) => {
+          requested.push({ excerpt, meta })
+          return mod.insertDocumentRequest(inputActions, 'acme/chat', 31, excerpt, meta)
+        },
+      })
+      let tree = await mount(mod.ThreadView, requestProps)
+      const body = () => findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+
+      body().props.onMouseUp({ currentTarget: { contains: () => false } })
+      tree = await settle(mod.ThreadView, requestProps)
+      assert(!hasClass(tree, 'rl-doc-selection'), 'a selection outside the document is ignored')
+
+      body().props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, requestProps)
+      assert(/添加到对话/.test(show(tree)), 'a floating toolbar offers 添加到对话')
+      clickText(tree, /添加到对话/)
+      tree = await settle(mod.ThreadView, requestProps)
+
+      assert.equal(requested.length, 1, 'the selection is sent once')
+      assert.equal(requested[0].excerpt, '这段文字说明\n第二行')
+      assert.deepEqual(requested[0].meta, { revision: 3, hash: HASH_V3 })
+      assert.equal(inserted.length, 1, 'the actual DSH composer insertion runs')
+      assert.deepEqual(inserted[0].at, span)
+      assert(/acme\/chat#31/.test(inserted[0].text), 'the prompt names the exact project document channel')
+      assert(/第 3 版/.test(inserted[0].text) && inserted[0].text.includes(HASH_V3), 'the prompt carries the displayed version and hash')
+      assert(/relay_document update/.test(inserted[0].text) && /冲突时不要覆盖/.test(inserted[0].text), 'the Agent gets the guarded write instruction')
+      assert(/> 这段文字说明\n> 第二行/.test(inserted[0].text), 'the selected passage is quoted verbatim')
+      assert(stub.removed() > 0, 'the browser selection is cleared after insertion')
+      assert(!hasClass(tree, 'rl-doc-selection'), 'the selection action bar closes after insertion')
+      assert(/已带入当前 DSH 输入框/.test(show(tree)), 'the insertion result is acknowledged')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  await t('project document: a failed insertion keeps the selection available', async () => {
+    const stub = stubSelection('这段文字')
+    try {
+      const requestProps = props({ onDocumentRequest: () => false })
+      let tree = await mount(mod.ThreadView, requestProps)
+      const body = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+      body.props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, requestProps)
+      clickText(tree, /添加到对话/)
+      tree = await settle(mod.ThreadView, requestProps)
+      assert(hasClass(tree, 'rl-doc-selection'), 'the action bar stays open after a failed insertion')
+      assert(/未能插入当前 DSH 输入框/.test(show(tree)), 'the failed insertion is stated')
+      assert.equal(stub.removed(), 0, 'the browser selection is not cleared after failure')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  await t('project document: a selection from inside the body cannot extend into other UI', async () => {
+    const stub = stubSelection('正文和外面的字')
+    const previousFocus = stub.selection.focusNode
+    stub.selection.focusNode = { nodeType: 1 }
+    try {
+      const tree = await mount(mod.ThreadView, props())
+      const body = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+      body.props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      const next = await settle(mod.ThreadView, props())
+      assert(!hasClass(next, 'rl-doc-selection'), 'a selection whose focus is outside the document is ignored')
+    } finally {
+      if (previousFocus === undefined) delete stub.selection.focusNode
+      else stub.selection.focusNode = previousFocus
+      stub.restore()
+    }
+  })
+
+  await t('project document: a newer document revision clears the old selection', async () => {
+    const stub = stubSelection('这段文字说明')
+    try {
+      const requestProps = props()
+      let tree = await mount(mod.ThreadView, requestProps)
+      const body = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+      body.props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, requestProps)
+      assert(hasClass(tree, 'rl-doc-selection'), 'the selection is captured on the displayed revision')
+      const nextDetail = {
+        ...detail,
+        channelDocument: { ...revisionThree, revision: 4, hash: '5'.repeat(64), body: '# 项目说明\n\n新版正文。' },
+      }
+      tree = await settle(mod.ThreadView, props({ detail: nextDetail }))
+      assert(!hasClass(tree, 'rl-doc-selection'), 'the stale selection disappears when the document version changes')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  await t('project document: selection stays local and disabled when the DSH composer is unavailable', async () => {
+    const stub = stubSelection('只在本机选中')
+    try {
+      let tree = await mount(mod.ThreadView, props())
+      const body = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+      body.props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, props())
+      const insert = findButton(tree, /添加到对话/)
+      assert(insert && insert.props.disabled === true, 'the insert action is disabled without composer access')
+      assert.equal(insert.props.title, '当前 DSH 输入框不可用')
+      insert.props.onClick()
+      await settle(mod.ThreadView, props())
+      assert.equal(stub.removed(), 0, 'no browser selection is cleared when insertion cannot happen')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  await t('project document: a long selection is capped at 4000 characters with a clear notice', async () => {
+    const stub = stubSelection('选'.repeat(4005))
+    try {
+      let inserted = ''
+      const requestProps = props({ onDocumentRequest: (excerpt) => { inserted = excerpt; return true } })
+      let tree = await mount(mod.ThreadView, requestProps)
+      const body = findAll(tree, (n) => String(n.props?.className || '').split(/\s+/).includes('rl-doc-body'))[0]
+      body.props.onMouseUp({ currentTarget: { contains: (node) => node === stub.selection.anchorNode } })
+      tree = await settle(mod.ThreadView, requestProps)
+      const visible = show(tree)
+      clickText(tree, /添加到对话/)
+      await settle(mod.ThreadView, requestProps)
+      assert.equal(inserted.length, 4000, 'no more than 4000 characters enter the composer')
+      assert(/选选选/.test(inserted), 'the selected text itself is preserved')
+    } finally {
+      stub.restore()
+    }
+  })
+
   globalThis.fetch = mainFetch
 }
 
