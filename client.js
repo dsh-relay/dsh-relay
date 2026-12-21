@@ -4578,13 +4578,6 @@ a.rl-btn-mini { text-decoration: none; }
       )
     }
 
-    // Short-lived per-view cache: re-entering Tasks / Requests / Permissions
-    // paints the last result at once, then the fetch refreshes it.
-    const viewSWR = (() => {
-      const map = new Map()
-      return { peek: (key) => map.get(key), put: (key, data) => { map.set(key, data) } }
-    })()
-
     function MembersPanel(props) {
       const [me, setMe] = useState(null)
       const [phase, setPhase] = useState('loading')
@@ -5693,12 +5686,6 @@ a.rl-btn-mini { text-decoration: none; }
       const [view, setView] = useState(() => {
         try { const v = localStorage.getItem(RELAY_VIEW_STORAGE); return RELAY_VIEWS[v] ? v : 'chat' } catch { return 'chat' }
       })
-      // Warm the collaboration views once so switching to them is instant.
-      useEffect(() => {
-        for (const [key, url] of [['tasks', '/tasks'], ['requests', '/requests'], ['permissions', '/permissions']]) {
-          api(url).then((d) => viewSWR.put(key, d)).catch(() => {})
-        }
-      }, [])
       // A visited view stays mounted and is hidden instead of unmounted.
       // Its loaded rows, filters, scroll position and in-flight state survive.
       const [visited, setVisited] = useState(() => new Set([view]))
@@ -7943,7 +7930,7 @@ a.rl-btn-mini { text-decoration: none; }
         return () => { cancelled = true }
       }, [])
       const load = () => api('/tasks').then((d) => { setTasks(d.tasks || []); setProposals(d.proposals || []); setError('') }).catch((e) => setError(String((e && e.message) || e)))
-      useEffect(() => { let cancelled = false; const cached = viewSWR.peek('tasks'); if (cached) { setTasks(cached.tasks || []); setProposals(cached.proposals || []); setError('') } api('/tasks').then((d) => { viewSWR.put('tasks', d); if (!cancelled) { setTasks(d.tasks || []); setProposals(d.proposals || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
+      useEffect(() => { let cancelled = false; api('/tasks').then((d) => { if (!cancelled) { setTasks(d.tasks || []); setProposals(d.proposals || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       const decide = async (path, id, okNote) => {
         setBusy(id + path); setNote('')
         try { await api(path, { method: 'POST', body: { id } }); setNote(okNote); await load() } catch (e) { setNote('失败：' + String((e && e.message) || e)) } finally { setBusy('') }
@@ -8070,7 +8057,7 @@ a.rl-btn-mini { text-decoration: none; }
     function RequestsView({ openThread, onBack }) {
       const [requests, setRequests] = useState(null)
       const [error, setError] = useState('')
-      useEffect(() => { let cancelled = false; const cached = viewSWR.peek('requests'); if (cached) { setRequests(cached.requests || []); setError('') } api('/requests').then((d) => { viewSWR.put('requests', d); if (!cancelled) { setRequests(d.requests || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
+      useEffect(() => { let cancelled = false; api('/requests').then((d) => { if (!cancelled) { setRequests(d.requests || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       return h('div', { className: 'rl-root rl-page rl-inbox-page' },
         h(PageBar, { title: 'Agent 请求', count: requests && requests.length ? requests.length : null, onBack }),
         h('div', { className: 'rl-inbox-body' },
@@ -8095,7 +8082,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [error, setError] = useState('')
       const [busy, setBusy] = useState('')
       const load = () => api('/permissions').then((d) => { setRows(d.behaviours || []); setError('') }).catch((e) => setError(String((e && e.message) || e)))
-      useEffect(() => { let cancelled = false; const cached = viewSWR.peek('permissions'); if (cached) { setRows(cached.behaviours || []); setError('') } api('/permissions').then((d) => { viewSWR.put('permissions', d); if (!cancelled) { setRows(d.behaviours || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
+      useEffect(() => { let cancelled = false; api('/permissions').then((d) => { if (!cancelled) { setRows(d.behaviours || []); setError('') } }).catch((e) => { if (!cancelled) setError(String((e && e.message) || e)) }); return () => { cancelled = true } }, [])
       const grant = async (behaviour, ttlSeconds) => {
         setBusy(behaviour + ':grant')
         try { await api('/permissions/grant', { method: 'POST', body: ttlSeconds ? { behaviour, ttlSeconds } : { behaviour } }); await load() } catch (e) { setError(String((e && e.message) || e)) } finally { setBusy('') }
