@@ -17,7 +17,7 @@ const publicFiles = [
   'README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CONTRIBUTORS.md', 'CHANGELOG.md',
   'llms.txt', 'package.json', 'cordis.patch.yml',
   'docs/DETAIL.md', 'docs/DEV.md', 'docs/ONBOARDING.md', 'docs/OBJECT-MODEL.md',
-  'skills/relay/SKILL.md', 'skills/relay-project-document/SKILL.md', 'skills/gitee-issue/SKILL.md', 'skills/github-issue/SKILL.md',
+  'skills/relay/SKILL.md', 'skills/gitee-issue/SKILL.md', 'skills/github-issue/SKILL.md',
 ]
 for (const file of publicFiles) {
   assert.ok(existsSync(join(root, file)), `missing public file ${file}`)
@@ -28,7 +28,7 @@ ok('public docs use @dsh-relay/relay, not @local/dsh-relay')
 // 2. Relative Markdown links in the newcomer/developer docs resolve.
 const linkCheckFiles = [
   'README.md', 'CONTRIBUTING.md', 'docs/ONBOARDING.md', 'docs/DEV.md', 'docs/DETAIL.md',
-  'docs/OBJECT-MODEL.md', 'docs/COMMUNITY.md', 'skills/relay/SKILL.md', 'skills/relay-project-document/SKILL.md',
+  'docs/OBJECT-MODEL.md', 'docs/COMMUNITY.md', 'skills/relay/SKILL.md',
   'skills/gitee-issue/SKILL.md', 'skills/github-issue/SKILL.md',
 ]
 for (const file of linkCheckFiles) {
@@ -50,7 +50,7 @@ ok('relative links in public docs resolve')
 const indexSource = read('index.js')
 const toolNames = [...new Set([...indexSource.matchAll(/name:\s*'(relay_[a-z_]+)'/g)].map((m) => m[1]))].sort()
 const commandNames = [...new Set([...indexSource.matchAll(/scope\.commands\.register\(\{\s*name:\s*'([^']+)'/g)].map((m) => m[1]))].sort()
-assert.equal(toolNames.length, 15, `expected 15 relay tools, found ${toolNames.length}: ${toolNames.join(', ')}`)
+assert.equal(toolNames.length, 13, `expected 13 relay tools, found ${toolNames.length}: ${toolNames.join(', ')}`)
 assert.equal(commandNames.length, 7, `expected 7 relay commands, found ${commandNames.length}: ${commandNames.join(', ')}`)
 for (const doc of ['README.md', 'docs/DETAIL.md', 'skills/relay/SKILL.md']) {
   const text = read(doc)
@@ -61,7 +61,7 @@ for (const endpoint of ['/api/relay/update', '/api/relay/update/apply']) {
   assert.ok(read('docs/DETAIL.md').includes(endpoint), `docs/DETAIL.md is missing ${endpoint}`)
 }
 assert.ok(read('README.md').includes('/agent'), 'README.md should document /agent as the current Agent directive')
-ok('tool table (15), command table (7) and update endpoints are documented')
+ok('tool table (13), command table (7) and update endpoints are documented')
 
 // 4. Every Config schema key (plus the runtime-read fields) appears in both
 //    the README and DETAIL configuration examples.

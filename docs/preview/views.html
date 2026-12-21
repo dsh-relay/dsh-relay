@@ -72,7 +72,6 @@ const teamChannels = [
 ]
 const appChannels = [
   { number: 21, title: '#app-dev', state: 'open', assignees: ['octocat', 'mira'], comments: 9, updatedAt: iso(50), subscribed: true },
-  { number: 22, title: '项目文档', topic: 'acme/app', state: 'open', assignees: ['octocat', 'mira'], comments: 4, updatedAt: iso(24), subscribed: true, isDocument: true, documentRevision: 3 },
 ]
 const designChannels = [
   { number: 31, title: '#设计评审', state: 'open', assignees: ['mira'], comments: 12, updatedAt: iso(25), subscribed: true },
@@ -104,51 +103,12 @@ const prDetail = {
     { id: 42, author: 'octocat', agent: true, body: '看过了：只改了样式，意图对得上。可以合。', createdAt: iso(60) },
   ],
 }
-const projectDocument = [
-  '# acme/app',
-  '',
-  '把登录、账单和公开 API 放在同一个交付节奏里。',
-  '',
-  '## 本周决定',
-  '',
-  '- 1.4.0 只合入 composer 的换行修复',
-  '- 公开 API 有变更时，提前一天在频道说明',
-  '',
-  '## 发布检查',
-  '',
-  '- 发版前先跑一遍全量测试',
-  '- 变更日志由 PR 作者补一行',
-].join('\n')
 const appDevDetail = {
   repo: P, number: 21,
   thread: { number: 21, title: '#app-dev', author: 'mira', state: 'open', createdAt: iso(3000), body: '这个频道聊 acme/app 的开发。', labels: ['channel'] },
   comments: [
     { id: 91, author: 'mira', body: '登录页的错误提示已经统一了。', createdAt: iso(80) },
-    { id: 92, author: 'octocat', body: '收到，我把接口变更补到项目文档里。', createdAt: iso(76) },
-  ],
-}
-const channelDetail = {
-  repo: P, number: 22,
-  thread: { number: 22, title: '项目文档', author: 'mira', state: 'open', createdAt: iso(3000), body: projectDocument, labels: ['channel', 'relay-document'] },
-  channelDocument: {
-    kind: 'project-document',
-    revision: 3,
-    body: projectDocument,
-    hash: '2'.repeat(64),
-    topic: 'acme/app',
-    updatedBy: 'codex',
-    updatedAt: iso(24),
-    updatedKind: 'agent',
-    history: [
-      { revision: 1, by: 'mira', at: iso(3000), kind: 'human', summary: '建立项目文档' },
-      { revision: 2, by: 'codex', at: iso(300), kind: 'agent', summary: '整理接口边界' },
-      { revision: 3, by: 'codex', at: iso(24), kind: 'agent', summary: '补充发布检查' },
-    ],
-  },
-  comments: [
-    { id: 11, author: 'mira', body: '今晚发 1.4.0，变更只有 composer 的换行修复。', createdAt: iso(50) },
-    { id: 12, author: 'octocat', body: '好，我这边把标签补上。', createdAt: iso(48) },
-    { id: 13, author: 'mira', body: '发布检查补进来了，发版前照这个走。', createdAt: iso(25) },
+    { id: 92, author: 'octocat', body: '收到，我把接口变更补到发布说明里。', createdAt: iso(76) },
   ],
 }
 const hallDetail = {
@@ -187,7 +147,7 @@ const bodies = {
     channels: url.includes(encodeURIComponent(D)) ? designChannels : url.includes(encodeURIComponent(T)) ? teamChannels : appChannels,
   }),
   '/threads': (url) => ({ threads: url.includes(encodeURIComponent(T)) || url.includes(encodeURIComponent(D)) ? [] : threads }),
-  '/thread': (url) => (/[?&]number=22(&|$)/.test(url) ? channelDetail : /[?&]number=21(&|$)/.test(url) ? appDevDetail : /[?&]number=11(&|$)/.test(url) ? hallDetail : /[?&]number=47(&|$)/.test(url) ? prDetail : issueDetail),
+  '/thread': (url) => (/[?&]number=21(&|$)/.test(url) ? appDevDetail : /[?&]number=11(&|$)/.test(url) ? hallDetail : /[?&]number=47(&|$)/.test(url) ? prDetail : issueDetail),
   // PR intent card: description, size, mergeability + file names only (no diff text).
   '/pr': (url) => {
     const files = [
@@ -253,11 +213,6 @@ const bodies = {
     { login: 'mira', name: 'Mira Chen', role: 'write', avatarUrl: '', url: '' },
     { login: 'octocat', role: 'read', avatarUrl: '', url: '' },
   ], participants: [{ login: 'octocat', messages: 42 }, { login: 'mira', messages: 17 }, { login: 'octocat', messages: 6 }] },
-  '/conventions': { shared: { entries: [
-    { id: 'c1', heading: '时间字段', body: '统一使用 UTC，展示时再转本地时区。' },
-    { id: 'c2', heading: '分支命名', body: 'type/scope-short-desc，例如 fix/composer-wrap。' },
-    { id: 'c3', heading: '提交信息', body: 'Conventional Commits，中文动词开头。' },
-  ] } },
   '/usage': { actions: [{ action: 'comment.send', count: 38 }, { action: 'channel.open', count: 21 }, { action: 'agent.wake', count: 9 }, { action: 'thread.open', count: 4 }], total: 72, days: {} },
 }
 const ok = (b) => ({ ok: true, status: 200, json: async () => b, text: async () => JSON.stringify(b) })
@@ -310,23 +265,6 @@ const click = (box, sel, text) => {
   node.click()
   return true
 }
-const selectDocumentText = (box, needle) => {
-  const root = box.querySelector('.rl-doc-body')
-  if (!root) { window.__previewErrors.push('preview: project document body not found'); return false }
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  let node = walker.nextNode()
-  while (node && !node.nodeValue.includes(needle)) node = walker.nextNode()
-  if (!node) { window.__previewErrors.push('preview: document text not found ~ ' + needle); return false }
-  const start = node.nodeValue.indexOf(needle)
-  const range = document.createRange()
-  range.setStart(node, start)
-  range.setEnd(node, start + needle.length)
-  const selection = window.getSelection()
-  selection.removeAllRanges()
-  selection.addRange(range)
-  node.parentElement.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-  return true
-}
 // Which thread the pane reopens first is remembered per repo; set it to stage a view.
 const last = (repo, mode, number) => localStorage.setItem('dsh-relay:last:' + repo, JSON.stringify({ mode, number }))
 const unlast = () => Object.keys(localStorage).filter((k) => k.startsWith('dsh-relay:last:')).forEach((k) => localStorage.removeItem(k))
@@ -369,52 +307,13 @@ const sets = {
     await frame('聊天 · 用户卡片', ...chat(), { after: (box) => click(box, 'button.rl-author') })
     last(P, 'threads', 47)
     await frame('聊天 · PR 意图卡', ...chat())
-    await frame('聊天 · 欢迎空状态 + 项目约定', ...chat(), { over: emptyRepo })
+    await frame('聊天 · 欢迎空状态', ...chat(), { over: emptyRepo })
     await frame('聊天 · 新建 Issue', ...chat(), { over: emptyRepo, after: (box) => click(box, '[aria-label="新建 Issue"]') })
   },
   2: async () => {
     await frame('聊天 · 新建频道', ...chat(), { over: emptyRepo, after: (box) => click(box, '[aria-label="新建频道"]') })
     last(P, 'channels', 21)
     await frame('聊天 · 普通频道（话题 + 时间线）', ...chat(), { top: true })
-    last(P, 'channels', 22)
-    await frame('聊天 · 项目文档（Agent 正文 + 折叠历史）', ...chat(), { top: true })
-    last(P, 'channels', 22)
-    await frame('聊天 · 项目文档选区带入 Agent', ...chat(), {
-      top: true,
-      after: async (box) => { selectDocumentText(box, '把登录、账单和公开 API 放在同一个交付节奏里。'); await settle() },
-    })
-    last(P, 'channels', 22)
-    await frame('聊天 · 项目文档历史记录', ...chat(), {
-      top: true,
-      after: async (box) => { click(box, '.rl-doc-history-toggle'); await settle() },
-    })
-    last(P, 'channels', 22)
-    await frame('聊天 · 项目文档空底稿（Agent 起草首版）', ...chat(), {
-      top: true,
-      over: {
-        '/channels': (url) => ({
-          channels: url.includes(encodeURIComponent(P))
-            ? appChannels.map((channel) => channel.isDocument
-                ? { ...channel, documentRevision: 1, topic: '', comments: 0, updatedAt: iso(6) }
-                : channel)
-            : bodies['/channels'](url).channels,
-        }),
-        '/thread?': {
-          ...channelDetail,
-          channelDocument: {
-            ...channelDetail.channelDocument,
-            revision: 1,
-            body: '',
-            hash: '3'.repeat(64),
-            updatedBy: 'whbpt',
-            updatedAt: iso(6),
-            updatedKind: 'human',
-            history: [{ revision: 1, by: 'whbpt', at: iso(6), kind: 'human', summary: '建立项目文档' }],
-          },
-          comments: [],
-        },
-      },
-    })
     // Space invite: a GitHub organization invitation — pick which org of the Space.
     // Empty channel list → Welcome state, so the sidebar (where the invite button lives) is visible.
     await frame('聊天 · 团队邀请（选 organization）', ...chat(), {
@@ -450,8 +349,8 @@ const sets = {
     await frame('记忆 · 首次运行草稿', mod.MemoryPanel, { sessionId: 'sess-1', onBack() {} }, { over: { '/project': { sessionId: 'sess-1', cwd: '/home/example/work/acme-app', repo: P } } })
   },
   4: async () => {
-    await frame('跟进', ...inbox())
-    await frame('跟进 · 通知设置展开', ...inbox(), { after: (box) => click(box, 'button', '通知设置') })
+    await frame('收件箱', ...inbox())
+    await frame('收件箱 · 通知设置展开', ...inbox(), { after: (box) => click(box, 'button', '通知设置') })
     await frame('设置', mod.SettingsPanel, { onOpenView() {}, onBack() {}, langPref: 'system' })
     await frame('Agent 动态', mod.AgentActivityPanel, { onBack() {} })
   },

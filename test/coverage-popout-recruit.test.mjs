@@ -1,6 +1,6 @@
 // Coverage suite for the newest view code: the standalone pop-out dialog
 // (opened from the thread head, closed / resized / maximised / collapsed),
-// the 找搭子 recruiting view and its two entries, ThreadView's earlier-comment
+// ThreadView's earlier-comment
 // pages (loading / failure / retry / dedupe / guards), and the add-project
 // picker's search box (query guards, empty hits, direct add on an empty list).
 //
@@ -282,7 +282,6 @@ const shellRoutes = () => ({
   '/profiles?': { profiles: [] },
   '/branches': { defaultBranch: 'main', branches: [] },
   '/local-projects': { repos: [] },
-  '/conventions': { shared: null },
 })
 
 // ---- ThreadView fixture (chat-thread shape) ----------------------------------------
@@ -320,7 +319,7 @@ const t = async (name, fn) => {
   } catch (e) { failed++; console.error('  FAIL', name, '\n', e) } finally { unmountAll(); closePopout() }
 }
 
-console.log('popout and recruit coverage')
+console.log('popout coverage')
 
 // ---- 1. the pop-out dialog -----------------------------------------------------------
 await t('popout: the thread head button opens the standalone dialog — role, labels, geometry, iframe src', async () => {
@@ -424,50 +423,6 @@ await t('popout: English labels — dialog, close, grip and the collapsed bar', 
   unmountAll()
   assert.equal(popBar(d).title, 'Click to expand', 'collapsed bar title in English')
   closePopout()
-})
-
-// ---- 2. the recruiting view -----------------------------------------------------------
-await t('recruit panel: row shows title and repo · date, clicking expands the body inline, clicking again collapses', async () => {
-  let backs = 0
-  let tree = await mount(mod.RecruitPanel, { onBack: () => { backs++ } })
-  let s = show(tree)
-  assert(/找搭子/.test(s), 'page title')
-  assert(/招搭子：一起把「接力」做成 DSH 里的开源协作层/.test(s), 'the post title')
-  assert(/dsh-relay\/dsh-relay · 2026-12-20/.test(s), 'repo · date meta')
-  const row = () => findAll(tree, (n) => n.type === 'button' && /rl-recruit-row/.test(String(n.props?.className ?? '')))[0]
-  assert.equal(row().props['aria-expanded'], 'false', 'collapsed initially')
-  clickNode(row())
-  tree = await settle(mod.RecruitPanel, { onBack: () => {} })
-  assert.equal(row().props['aria-expanded'], 'true', 'expanded after the click')
-  const body = findAll(tree, (n) => /rl-recruit-body/.test(String(n.props?.className ?? '')))[0]
-  assert(body, 'the body renders inline')
-  assert(/我们在做什么/.test(show(body)), 'the markdown body renders')
-  assert(findAll(body, (n) => /rl-md-heading/.test(String(n.props?.className ?? ''))).length >= 1, 'markdown headings render')
-  clickNode(row())
-  tree = await settle(mod.RecruitPanel, { onBack: () => {} })
-  assert.equal(row().props['aria-expanded'], 'false', 'the second click collapses')
-  assert(!findAll(tree, (n) => /rl-recruit-body/.test(String(n.props?.className ?? ''))).length, 'the body is gone')
-})
-
-await t('recruit: the sidebar 找搭子 entry opens the recruiting view inside the shell', async () => {
-  routes = shellRoutes()
-  let tree = await mount(mod.RelayShell, { sessionId: '' }, 4)
-  assert(/跟进/.test(show(activePane(tree))), 'the chat pane starts active')
-  clickText(tree, /^找搭子$/)
-  tree = await settle(mod.RelayShell, { sessionId: '' })
-  const pane = show(activePane(tree))
-  assert(/找搭子/.test(pane), 'the recruit page is the active pane')
-  assert(/招搭子：一起把「接力」做成 DSH 里的开源协作层/.test(pane), 'the post is listed')
-})
-
-await t('recruit: the inbox page 找搭子 link jumps to the recruiting view', async () => {
-  routes = shellRoutes()
-  mod.viewRequestStore.request('inbox')
-  let tree = await mount(mod.RelayShell, { sessionId: '' }, 4)
-  assert(/现在没有需要你处理的事/.test(show(activePane(tree))), 'the inbox pane starts active')
-  clickText(tree, /^找搭子$/)
-  tree = await settle(mod.RelayShell, { sessionId: '' })
-  assert(/招搭子：一起把「接力」做成 DSH 里的开源协作层/.test(show(activePane(tree))), 'the inbox link landed on the recruit view')
 })
 
 // ---- 3. earlier comment pages -----------------------------------------------------------
@@ -591,5 +546,5 @@ await t('add-project picker: search hits merge into the list with provider and p
   assert.equal(qCalls().length, 1, 'exactly one search went out')
 })
 
-console.log(`popout and recruit coverage: ${passed} passed${failed ? `, ${failed} failed` : ''}`)
+console.log(`popout coverage: ${passed} passed${failed ? `, ${failed} failed` : ''}`)
 if (failed) process.exitCode = 1

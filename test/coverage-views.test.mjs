@@ -339,7 +339,7 @@ await t('tr/translateString: exact dictionary hits, RULES patterns, composite fr
   assert.equal(mod.tr('我的任务 · 5'), 'My tasks · 5', 'tasks rule')
   assert.equal(mod.tr('Agent 请求 · 6'), 'Agent Requests · 6', 'requests rule')
   assert.equal(mod.tr('Agent 动态 · 7'), 'Agent Activity · 7', 'activity rule')
-  assert.equal(mod.tr('跟进 · 8'), 'Follow-ups · 8', 'inbox title rule')
+  assert.equal(mod.tr('收件箱 · 8'), 'Inbox · 8', 'inbox title rule')
   assert.equal(mod.tr('仓库成员 · 9'), 'Members · 9', 'members rule')
   assert.equal(mod.tr('总点击 42 次'), '42 total clicks', 'usage total rule')
   assert.equal(mod.tr('等 acme/ui#2'), 'waiting on acme/ui#2', 'deps rule')
@@ -357,12 +357,11 @@ await t('tr/translateString: exact dictionary hits, RULES patterns, composite fr
   assert.equal(mod.tr('等 @bo 回复'), 'Waiting for @bo to reply', '等 @peer 回复 beats the broad 等 rule')
   assert.equal(mod.tr('以 @me 评论，所有能看此帖的人可见。'), 'Comment as @me — visible to everyone who can see this thread.', 'approval note rule')
   assert.equal(mod.tr('切换 main'), 'Switch main', 'switch rule')
-  // Copy added with the pop-out dialog, earlier comment pages, the recruiting view and the repo search box.
+  // Copy added with the pop-out dialog, earlier comment pages and the repo search box.
   for (const [zh, en] of [
     ['独立对话窗', 'Thread window'], ['关闭独立对话窗', 'Close thread window'],
     ['拖动调整大小', 'Drag to resize'], ['点击展开', 'Click to expand'], ['在新窗口打开', 'Open in new window'],
     ['加载更早的 100 条', 'Load 100 earlier'], ['加载失败，点此重试', 'Load failed — click to retry'], ['更早的消息未加载', 'Earlier messages not loaded'],
-    ['找搭子', 'Find a partner'], ['还没有发过招募贴。', 'No recruiting posts yet.'],
     ['搜索或输入仓库', 'Search or enter repository'], ['搜索或输入 owner/name…', 'Search or enter owner/name…'],
     ['已请 Agent 分析你的风格…', 'Asked the Agent to analyze your style…'], ['复制风格分析提示词', 'Copy style-analysis prompt'],
     ['已过期', 'Expired'], ['mira · 3 小时前 · 已过期', 'mira · 3 小时前 · Expired'],
@@ -413,7 +412,7 @@ await t('agentLabel, paneChrome, repoStatus, spacesOf, channelName, chooseRepo, 
   assert.equal(mod.repoStatus({ repo: 'a/b', repoSource: 'project', projectRepo: 'a/b', chatRepo: 'c/d' }).label, '当前项目', 'project pick is the anchor')
   assert.equal(mod.repoStatus({ repo: 'c/d', repoSource: 'default', chatRepo: 'c/d' }).label, '默认', 'default pick is an anchor')
   const team = mod.repoStatus({ repo: 'x/y', repoSource: 'team', projectRepo: 'a/b', chatRepo: '' })
-  assert.equal(team.label, '公会', 'team reads as a place of its own')
+  assert.equal(team.label, 'Space', 'team reads as a place of its own')
   assert.equal(team.showBack && team.backTo, 'a/b', 'team from a project offers the way back')
   assert.equal(team.backLabel, '← 回到当前项目', 'back label names the project')
   assert.equal(mod.repoStatus({ repo: 'x/y', repoSource: 'team', chatRepo: 'x/y' }).showBack, false, 'team without an anchor has no back')
@@ -929,8 +928,8 @@ await t('SetupWizard: manual entry submits trimmed; skip and gear fire; openInbo
   const props = wizardProps({ onDone: () => { done++ }, onSkip: () => { skipped++ }, openSettings: () => { settings++ }, openInbox: () => { inbox++ }, sessionId: null })
   let tree = await mount(mod.SetupWizard, props)
   assert(/"type":"svg"/.test(JSON.stringify(tree)), 'the wizard head carries the Relay mark (svg)')
-  assert(/直接打开跟进/.test(show(tree)), 'the inbox shortcut is offered')
-  clickText(tree, /直接打开跟进/)
+  assert(/直接打开收件箱/.test(show(tree)), 'the inbox shortcut is offered')
+  clickText(tree, /直接打开收件箱/)
   assert.equal(inbox, 1, 'inbox shortcut works')
   clickText(tree, /手动输入仓库/)
   tree = await settle(mod.SetupWizard, props)
@@ -955,7 +954,7 @@ await t('DisconnectedPanel: names what is missing and offers connect, inbox and 
   const s = show(expanded)
   assert(/还没有连接代码托管账号/.test(s), 'it says what is missing')
   assert(/"type":"svg"/.test(JSON.stringify(expanded)), 'the mark renders')
-  clickText(expanded, /连接账号/); clickText(expanded, /打开跟进/); clickText(expanded, /设置/)
+  clickText(expanded, /连接账号/); clickText(expanded, /打开收件箱/); clickText(expanded, /设置/)
   assert.equal(connects + inbox + settings, 3, 'all three actions fire')
 })
 
@@ -2013,7 +2012,7 @@ await t('RelayShell: requests and permissions open through their views; a broken
   assert(/权限/.test(paneText(tree)), 'the permissions view opens inside the shell')
   mod.viewRequestStore.request('inbox')
   tree = await settle(mod.RelayShell, props)
-  assert(/跟进/.test(paneText(tree)) && /现在没有需要你处理的事。/.test(paneText(tree)), 'the inbox view opens inside the shell')
+  assert(/收件箱/.test(paneText(tree)) && /现在没有需要你处理的事。/.test(paneText(tree)), 'the inbox view opens inside the shell')
 
   // a throwing localStorage.getItem degrades to the chat view instead of crashing
   const origGet = globalThis.localStorage.getItem
@@ -2072,7 +2071,7 @@ await t('registered surface: header button (ChatIcon), inbox row icons and count
   assert(page, 'the inbox main panel is registered')
   const go = []
   const pageTree = await mount(mod.RelayInboxPage, { go: (v) => go.push(v), openThread() {} })
-  assert(/跟进/.test(show(pageTree)), 'the inbox main panel renders the 跟进 page')
+  assert(/收件箱/.test(show(pageTree)), 'the inbox main panel renders the 收件箱 page')
   // the tab definition hands the host lazy getters; they resolve in the active language
   const tabDef = registered.find((r) => r.opts && r.opts.id === '@dsh-relay/relay' && r.opts.title)
   assert(tabDef, 'the relay tab definition is registered')

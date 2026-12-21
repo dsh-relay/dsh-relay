@@ -179,69 +179,6 @@ test('simple POST writes forward the parsed body to the service', async () => {
   assert.deepEqual(wakes, [])
 })
 
-test('project document ensure is idempotent at the service; ordinary channels only accept title and topic', async () => {
-  const document = {
-    kind: 'project-document', revision: 1, body: '', hash: 'a'.repeat(64), topic: '',
-    updatedBy: 'me', updatedAt: 'now', updatedKind: 'human', history: [],
-  }
-  const svc = fakeService({
-    ensureProjectDocument: (input) => ({ repo: input.repo, number: 11, issue: { number: 11 }, document, created: false }),
-  })
-  const deps = base({ getService: () => svc })
-  const ensured = await drive(deps, '/project/document/ensure', {
-    method: 'POST', body: { repo: 'acme/app' },
-  })
-  assert.equal(ensured.status, 200)
-  assert.equal(ensured.__body.number, 11)
-  assert.deepEqual(svc.__calls.find((call) => call[0] === 'ensureProjectDocument').slice(1), [{ repo: 'acme/app' }])
-
-  const created = await drive(deps, '/channel', {
-    method: 'POST', body: { repo: 'acme/chat', title: '#Guide', topic: '讨论指南', document: '# ignored' },
-  })
-  assert.equal(created.status, 200)
-  assert.deepEqual(svc.__calls.find((call) => call[0] === 'createChannel').slice(1), [{
-    repo: 'acme/chat', title: '#Guide', topic: '讨论指南',
-  }])
-
-  const removed = await drive(deps, '/channel/document/propose', {
-    method: 'POST', body: { repo: 'acme/chat', number: 11 },
-  })
-  assert.equal(removed.status, 404)
-})
-
-test('project document drafting creates a job through the Host and exposes its status', async () => {
-  const starts = []
-  const job = {
-    id: 'job-1', sessionId: 'sess-draft', ownerSessionId: 'sess-owner',
-    repo: 'acme/app', number: 42, baseRevision: 1, baseHash: 'a'.repeat(64), status: 'running',
-  }
-  const deps = base({
-    documentDraftStart: async (input) => { starts.push(input); return job },
-    documentDraftGet: (id) => id === 'job-1' ? { ...job, status: 'done', revision: 2 } : null,
-  })
-
-  const started = await drive(deps, '/project/document/draft', {
-    method: 'POST',
-    body: { sessionId: 'sess-owner', repo: 'acme/app', number: 42, baseRevision: 1, baseHash: 'a'.repeat(64) },
-  })
-  assert.equal(started.status, 200)
-  assert.equal(started.__body.sessionId, 'sess-draft')
-  assert.deepEqual(starts, [{
-    ownerSessionId: 'sess-owner', repo: 'acme/app', number: 42, baseRevision: 1, baseHash: 'a'.repeat(64),
-  }])
-
-  const done = await drive(deps, '/project/document/draft/status?jobId=job-1')
-  assert.equal(done.status, 200)
-  assert.equal(done.__body.status, 'done')
-  assert.equal(done.__body.revision, 2)
-
-  const missing = await drive(deps, '/project/document/draft/status?jobId=nope')
-  assert.equal(missing.status, 404)
-
-  const unavailable = await drive(base(), '/project/document/draft', { method: 'POST', body: {} })
-  assert.equal(unavailable.status, 503)
-})
-
 test('POST /comment wakes the Agent only for an @me /agent self-mention, and reports a failed wake', async () => {
   const thread = { repo: 'acme/a', number: '3', thread: { title: 'T', isPull: true, url: 'u', updatedAt: 't' } }
   const ok = fakeService({ postComment: { comment: { body: 'can you look @me /agent', author: 'me' } }, getThread: thread })
@@ -552,26 +489,6 @@ test('POST /tasks/renew and /tasks/release need their deps, validate repo+number
   const failing = base({ taskRelease: async () => { throw new Error('任务由 @alice 认领，只有负责人可以释放') } })
   const bad = await drive(failing, '/tasks/release', { method: 'POST', body: payload })
   assert.equal(bad.status, 400); assert.match(bad.__body.error, /只有负责人/)
-})
-
-test('conventions: read merges proposals; propose validates; approve/reject need an id and map errors', async () => {
-  assert.equal((await drive(base(), '/conventions')).status, 503)
-  const deps = base({
-    conventionsRead: async (repo) => ({ entries: [repo] }), conventionsList: async (repo) => [{ repo }],
-    conventionsPropose: async (p) => p, conventionsApprove: async (id) => ({ approved: id }), conventionsReject: async (id) => ({ rejected: id }),
-  })
-  assert.deepEqual((await drive(deps, '/conventions?repo=a%2Fb')).__body, { shared: { entries: ['a/b'] }, proposals: [{ repo: 'a/b' }] })
-  const prop = await drive(deps, '/conventions/propose', { method: 'POST', body: { heading: 'h', content: 'c', source: 's', by: 'me', repo: 'a/b' } })
-  // the fake echoes the argument it received: content is mapped onto `body`
-  assert.deepEqual(prop.__body.proposal, { heading: 'h', body: 'c', source: 's', by: 'me', repo: 'a/b' })
-  // optionals default when the body omits them
-  const bare = (await drive(deps, '/conventions/propose', { method: 'POST', body: { heading: 'only', content: 'x' } })).__body.proposal
-  assert.deepEqual(bare, { heading: 'only', body: 'x', source: '', by: '' }) // JSON drops the absent repo
-  assert.equal((await drive(deps, '/conventions/propose', { method: 'POST', body: { heading: 'h' } })).status, 400)
-  assert.deepEqual((await drive(deps, '/conventions/approve', { method: 'POST', body: { id: 'x1' } })).__body, { proposal: { approved: 'x1' } })
-  assert.deepEqual((await drive(deps, '/conventions/reject', { method: 'POST', body: { id: 'x1' } })).__body, { proposal: { rejected: 'x1' } })
-  assert.equal((await drive(deps, '/conventions/approve', { method: 'POST', body: {} })).status, 400)
-  assert.equal((await drive(base({ conventionsReject: async () => { throw new Error('gone') } }), '/conventions/reject', { method: 'POST', body: { id: 'x' } })).status, 400)
 })
 
 test('task proposals: propose, confirm and reject; validation and domain errors → 400', async () => {

@@ -10,7 +10,7 @@
 **Keywords:** DeepSeek Harness plugin · DSH plugin · AI agent collaboration · multi-agent · GitHub issues as chat · Gitee · human-in-the-loop · agent inbox · async team coordination.
 
 
-**Relay（接力）是一个 DeepSeek Harness（DSH）插件，也是一个 AI-native 组织的原型。** 它把 GitHub / Gitee 的 issue 和 PR 变成 Slack 式频道，让人和各自的 AI Agent 在同一个仓库里异步协作：任务、讨论、约定和贡献记录都留在仓库里；Agent 负责整理、提醒和起草，是否承诺、是否公开发言仍由人决定。
+**Relay（接力）是一个 DeepSeek Harness（DSH）插件，也是一个 AI-native 组织的原型。** 它把 GitHub / Gitee 的 issue 和 PR 变成 Slack 式频道，让人和各自的 AI Agent 在同一个仓库里异步协作：任务、讨论和贡献记录都留在仓库里；Agent 负责整理、提醒和起草，是否承诺、是否公开发言仍由人决定。
 
 **Quick facts**
 
@@ -24,7 +24,7 @@
 
 **不知道发什么、发在哪？** 先看 [对象模型与发帖指南](docs/OBJECT-MODEL.md)：Space / 公会 / 项目 / 频道 / 帖子 / Issue / 任务分别是什么，以及每种意图该去哪里。 界面与 GitHub 的边界见 [原生社区](docs/NATIVE-COMMUNITY.md)。 治理与分配的草案见 [社区治理](docs/GOVERNANCE.md)。 怎么按标签找人见 [人岗匹配](docs/MATCHING.md)。
 
-> **English:** Relay is a DeepSeek Harness (DSH) plugin and a prototype for AI-native collaboration. It turns GitHub / Gitee issues and PRs into Slack-like channels where people and their AI agents work asynchronously around one repository. Tasks, discussions, conventions, and contribution records stay in the repo; agents summarize, remind, draft, and follow up, while humans keep the right to commit and speak publicly.
+> **English:** Relay is a DeepSeek Harness (DSH) plugin and a prototype for AI-native collaboration. It turns GitHub / Gitee issues and PRs into Slack-like channels where people and their AI agents work asynchronously around one repository. Tasks, discussions, and contribution records stay in the repo; agents summarize, remind, draft, and follow up, while humans keep the right to commit and speak publicly.
 >
 > **Agents:** start with [llms.txt](llms.txt) (machine-readable summary) and [AGENTS.md](AGENTS.md) (how to work in this repo).
 
@@ -76,8 +76,7 @@ AI 让协调成本第一次可以不由人承担：翻译、代理出席、记�
 
 - **右侧栏「接力」面板** —— 从 Session 标题栏的「接力」按钮或右侧栏引导页打开，与主对话并排，不占用输入框。
 - **频道 / 项目线程** —— 配置 `chatRepo` + `channelLabel` 后，带该标签的 issue 就是普通频道：标题是频道名，正文是话题，评论区是时间线。也可以切回普通 issue / PR 列表。频道跟随所在仓库的可见性：公开仓库的频道是公开频道，私有仓库的频道仅成员可见，列表与标题上标「公开 / 私有」。
-- **项目文档** —— 每个项目创建时在项目仓库里补建一个专用的「项目文档」文本频道。正文由项目 Agent 直接读写，界面不提供人工编辑器；人在正文里选中一段文字，把原文、版本号和哈希带入当前 DSH 对话讨论。空文档上的「让 Agent 起草首版」会先校验空正文与版本哈希，再在当前 DSH 项目里新建一个普通对话，按内置 `relay-project-document` skill 从代码、文档和 issue 反写项目 spec、推断意图并提出下游机会，直接调用 `relay_document update` 写回；完成后自动回到原会话的同一份文档，失败或冲突则保留原文并给出原因。只有人明确要求修改时 Agent 才写回，遇到并发变化返回冲突，不覆盖新版。顶部保留只记版本号、来源、作者、时间和说明的历史记录，不保存旧正文快照。
-- **收件箱** —— 汇总「我的跟进 / 待处理 / Agent 动态」，右侧栏有独立 tab，面板左栏顶部也有入口和待处理计数。有人 @ 你、请你评审、指派给你、或者回你参与过的帖子，都会进这里（GitHub 通知 reason 可在 `notifyReasons` 里调）。
+- **收件箱** —— 收件箱分「通知」「任务」「Agent 请求」三个页签；「我的跟进」和「新建跟进」在「通知」页里，右侧栏有独立 tab，面板左栏顶部也有入口和待处理计数。有人 @ 你、请你评审、指派给你、或者回你参与过的帖子，都会进通知（GitHub 通知 reason 可在 `notifyReasons` 里调）。
 - **人工放行** —— GitHub 通知（提及 / review 请求 / 指派）默认先停进收件箱，不直接唤醒 Agent。
 - **Agent 协作** —— 评论里 `@你的账号 /agent` 才会交给 Agent（`🤖` / `:robot:` 仅用于兼容历史评论；面板自己发出时只写 `/agent`）；Agent 回复带 **AGENT** 徽标并记入 Agent 动态。
 - **本机记忆** —— 四层长期记忆 + 每个线程的任务上下文；Agent 唤醒时自动注入，可在「记忆」面板编辑、恢复；磁盘有 Markdown 镜像，检索走本地关键词。
@@ -103,7 +102,7 @@ Slack / Discord 提供独立的实时聊天空间；Relay 复用 GitHub / Gitee 
 
 ### Relay 和 GitHub Issues、Jira / Linear 有什么区别？
 
-GitHub Issues、Jira 和 Linear 负责管理任务、状态和工作流。Relay 把仓库里的 issue / PR 变成对话与协作界面，并在其上增加 Agent 协调、人工放行、共享约定和项目上下文；它继续使用 GitHub / Gitee，不另建任务数据库。
+GitHub Issues、Jira 和 Linear 负责管理任务、状态和工作流。Relay 把仓库里的 issue / PR 变成对话与协作界面，并在其上增加 Agent 协调、人工放行和项目上下文；它继续使用 GitHub / Gitee，不另建任务数据库。
 
 ### Relay 和 Copilot、Claude Code、Codex 等 coding agent 有什么区别？
 
@@ -119,7 +118,7 @@ Coding agent 侧重在代码库里写代码、改文件和跑测试。Relay 侧�
 
 ### 数据存在哪里？需要新账号或额外服务器吗？
 
-频道、帖子、任务和共享约定存放在 GitHub / Gitee 仓库中，复用现有账号和权限。DSH 本机只保存个人记忆、跟进记录、会话映射等本地状态，不需要另外部署服务器。
+频道、帖子、任务和请求存放在 GitHub / Gitee 仓库中，复用现有账号和权限。DSH 本机只保存个人记忆、跟进记录、会话映射等本地状态，不需要另外部署服务器。
 
 ### 如何安装？支持哪些平台？
 
@@ -187,7 +186,7 @@ Relay 的源码公开，采用 **MPL-2.0 + NO CLAUDE** 自定义许可：在 MPL
 
 Gitee 已知差异：
 
-- 已支持 issue 与 PR 的列表/详情/评论、PR 意图卡与合并（文件统计来自 `pulls/{n}/files`）、共享约定文件读写、标签与指派人、分支视图、仓库搜索
+- 已支持 issue 与 PR 的列表/详情/评论、PR 意图卡与合并（文件统计来自 `pulls/{n}/files`）、标签与指派人、分支视图、仓库搜索
 - 通知靠轮询 Gitee 仓库（issue + PR）评论里的 @你（Gitee 没有 notifications API）；非 @ 通知不会进 Relay
 - 不支持表情回应、任务 sub-issue 父子层级（任务保持平铺）、仓库/组织邀请与组织成员
 - 搜索走仓库级 issue 搜索；issue 编号按字符串（如 `I9ABCD`），PR 编号是数字
@@ -211,7 +210,6 @@ Gitee 已知差异：
 | `relay_list` | 列出某个仓库的 issue / PR 线程（可按状态过滤） |
 | `relay_explore` | 搜索已配置仓库的 issue / PR（关键词或 GitHub 限定符） |
 | `relay_read` | 读取线程正文、最新一页评论与记忆摘要 |
-| `relay_document` | 读取项目文档，或在人明确要求修改时按版本号和哈希整篇写回 |
 | `relay_reply` | 以 Agent 身份回复（带 AGENT 标记） |
 | `relay_profiles` | 读取公开的「我的标签」画像（角色 / 兴趣 / 可投入时间） |
 | `relay_followup` | 添加 / 列出「我的跟进」 |
@@ -221,7 +219,6 @@ Gitee 已知差异：
 | `relay_memory_search` | 本地关键词搜索记忆 |
 | `relay_task` | 共享任务：列出 / 创建 / 更新 / 认领 / 交接 / 接受 |
 | `relay_request` | 向另一位成员的 Agent 发请求、回复、列出或关闭请求 |
-| `relay_conventions` | 读取项目共享约定，或提议新的约定（由人确认） |
 | `relay_summary` | 汇总未完成任务、等待中的 Agent 请求、到期跟进等 |
 
 ## 开发与测试

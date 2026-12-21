@@ -72,15 +72,6 @@ const bodies = {
   '/project': { sessionId: 'sess-1', cwd: '/work/acme-app', repo: P, repos: [P], workspace: { id: 'ws-app', title: 'Acme', path: '/work' }, session: { title: '登录页联调' } },
   '/repo': (u) => ({ repo: q(u, 'repo'), private: true, url: 'https://github.com/' + q(u, 'repo'), viewerCanWrite: true, org: q(u, 'repo').split('/')[0] }),
   '/channels': (u) => ({ channels: q(u, 'repo') === P ? channels : q(u, 'repo') === T ? [{ ...channels[1], number: 11, title: '#大厅', comments: 42 }] : [] }),
-  '/project/document/ensure': () => {
-    return {
-      repo: P,
-      number: 23,
-      issue: { number: 23, title: '项目文档', state: 'open', author: 'octocat', comments: 0, updatedAt: iso(1), url: 'https://github.com/acme/app/issues/23', assignees: [], labels: ['channel', 'relay-document'] },
-      document: { topic: '' },
-      created: true,
-    }
-  },
   '/threads': (u) => ({ threads: q(u, 'repo') === P ? threads : [] }),
   '/thread': (u) => (/number=21(&|$)/.test(u) ? channelDetail : detail),
   '/reactions': { supported: true, reactions: { 1: [{ content: '+1', count: 3, me: true }] } },
@@ -90,7 +81,6 @@ const bodies = {
   '/tasks': { tasks: [], proposals: [] },
   '/members': { repo: P, members: [{ login: 'octocat', name: 'alice Wang', role: 'admin', avatarUrl: '', url: '' }, { login: 'mira', name: 'Mira Chen', role: 'write', avatarUrl: '', url: '' }], participants: [] },
   '/org-members': (u) => ({ org: q(u, 'org'), members: ['octocat', 'mira'].map((login) => ({ login, avatarUrl: '', url: '' })) }),
-  '/conventions': { shared: { entries: [] } },
   '/branches': { defaultBranch: 'main', branches: [{ name: 'main', sha: 'abc1234', message: 'feat', author: 'octocat', date: iso(30), url: '', isDefault: true }, { name: 'design/soft-wave', sha: 'def5678', message: '', author: 'mira', date: iso(400), url: '' }] },
   '/memory': {
     provider: 'github', digest: '', limits: { maxSlotChars: 4000, budgets: { workspace: 1200, personal: 600 } },

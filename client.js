@@ -563,7 +563,7 @@ window.__ModuleLoader__.load({
       "需要你处理": "Needs you",
       "现在没有需要你处理的事。": "Nothing needs you right now.",
       "在右侧栏打开接力（对话与输入框保持可见）": "Open Relay in the right sidebar (chat and composer stay visible)",
-      "把 GitHub / Gitee 的 issue / PR 线程当作聊天频道，和当前对话并排看；跟进、成员、分支、记忆与 Agent 动态在同一面板内切换": "View GitHub / Gitee issues and PRs as chat channels beside the conversation; Inbox, Members, Branches, Memory and Agent Activity are in the same panel.",
+      "把 GitHub / Gitee 的 issue / PR 线程当作聊天频道，和当前对话并排看；收件箱、任务、成员、分支、记忆与 Agent 动态在同一面板内切换": "View GitHub / Gitee issues and PRs as chat channels beside the conversation; Inbox, Members, Branches, Memory and Agent Activity are in the same panel.",
       "Issue / PR": "Issues & PRs",
       "语言": "Language",
       "跟随系统": "System",
@@ -713,45 +713,23 @@ window.__ModuleLoader__.load({
       "更早的消息未加载": "Earlier messages not loaded",
       "该帖子已删除": "This post was deleted",
       "直接添加这个 owner/name": "Add this owner/name directly",
-      "招搭子：一起把「接力」做成 DSH 里的开源协作层": "Looking for partners: build Relay into the open collaboration layer for DSH",
       "连不上代码托管 —— 检查网络后再点重试。": "Can’t reach the code host — check your connection and try again.",
       "项目仓库": "Project repository",
-      "项目文档": "Project document",
       "{count} 条新消息": "{count} new messages",
-      "还没有内容": "No content yet",
-      "第 {revision} 版": "Version {revision}",
-      "历史记录 {count}": "History {count}",
       "收起历史": "Hide history",
       "版本历史": "Version history",
-      "还没有文档内容": "No document yet",
       "让 Agent 在新对话里读完项目，直接写回第一版。": "Have the Agent read the project in a new conversation and write v1 straight back.",
-      "让 Agent 起草首版": "Draft v1 with Agent",
-      "正在打开新对话…": "Opening a new conversation…",
-      "Agent 正在起草…": "Agent is drafting…",
       "当前 DSH 对话不可用": "DSH conversation navigation is unavailable",
-      "已由新对话写回第 {revision} 版": "Written back as version {revision} from the new conversation",
       "查看对话": "View conversation",
       "没有写回：{error}": "Not written back: {error}",
       "Agent 已结束": "The Agent finished",
-      "无法开始起草": "Could not start drafting",
-      "无法读取起草进度：": "Could not read drafting progress: ",
-      "起草任务创建失败": "Could not create the drafting job",
-      "这个项目文档已有一次起草在进行": "A draft is already running for this project document",
       "添加到对话": "Add to chat",
-      "已选中的文字": "Selected text",
-      "已选 {count} 字": "{count} characters selected",
-      "只带入前 4000 字": "Only the first 4,000 characters are included",
-      "当前 DSH 输入框不可用": "The current DSH composer is unavailable",
-      "带入 Agent 对话": "Bring into Agent chat",
-      "已带入当前 DSH 输入框": "Added to the current DSH composer",
-      "未能插入当前 DSH 输入框": "Could not insert into the current DSH composer",
       "话题": "Topic",
       "这个频道在讨论什么": "What is this channel about?",
       "打开接力侧栏": "Open Relay sidebar",
       "还没有登录 ": "Not signed in as ",
       "去设置里连接 ": "Connect in Settings to ",
       "知道了": "Got it",
-      "欢迎用接力：打开左侧的项目文档；选中一段文字就能带入 Agent，或让它起草第一版。": "Welcome to Relay: open the project document on the left; select any passage to bring it into Agent chat, or have the Agent draft the first version.",
       "接力跟着当前项目的 git 仓库走（GitHub / Gitee）。这个会话不在项目里 —— 打开你的项目会话，或在左侧「添加项目」/ 仓库下拉选一个仓库。": "Relay follows the current project’s git repository (GitHub / Gitee). This Session is not in a project — open your project Session, or pick a repository under “Add project” or the repository menu on the left.",
       " 个项目未读": " unread projects",
       "没有令牌？去 ": "No token? Go to ",
@@ -945,12 +923,6 @@ window.__ModuleLoader__.load({
       return String(input ?? '').replace(/^\s*#+\s*/, '').trim()
     }
 
-    /** The stored title is canonical Chinese; show it in the active locale without rewriting user data. */
-    function projectDocumentTitle(input) {
-      const title = channelName(input && typeof input === 'object' ? input.title : input)
-      return /^(?:项目文档|project document)$/i.test(title) ? tr('项目文档') : raw(title)
-    }
-
     /** The relay shell now carries the brand + title; chat shows no second title bar. */
     function paneChrome({ connected, viewer } = {}) {
       return { showTitleBar: false, identity: connected && viewer ? String(viewer) : '' }
@@ -1089,33 +1061,6 @@ window.__ModuleLoader__.load({
       } catch { return false }
     }
 
-    function documentRequestTarget(repo, number, meta = {}) {
-      const details = meta && typeof meta === 'object' ? meta : {}
-      const revision = Number(details.revision)
-      const hash = String(details.hash ?? '').trim()
-      if (!/^(?:(?:github|gitee):)?[\w.-]+\/[\w.-]+$/.test(String(repo ?? ''))
-        || !/^[A-Za-z0-9_-]{1,40}$/.test(String(number ?? ''))
-        || !Number.isSafeInteger(revision) || revision < 1
-        || !/^[a-f0-9]{64}$/i.test(hash)) return null
-      return { ref: repo + '#' + number, revision, hash }
-    }
-
-    function insertDocumentRequest(actions, repo, number, excerpt, meta = {}) {
-      const text = String(excerpt ?? '').replace(/\r\n?/g, '\n').trim()
-      const target = documentRequestTarget(repo, number, meta)
-      if (!actions || typeof actions.captureInsertion !== 'function' || typeof actions.insertText !== 'function'
-        || !target || !text || text.length > 4000) return false
-      const { ref, revision, hash } = target
-      const quoted = text.split('\n').map((line) => '> ' + line).join('\n')
-      const prompt = activeLang() === 'en'
-        ? `Use relay_document to read the project document at ${ref} (revision ${revision}, baseHash ${hash}).\nRead the full document first, then discuss this selected passage with me. If I explicitly ask for a change, use relay_document update with baseRevision and baseHash; do not overwrite on conflict.\n\n${quoted}`
-        : `请用 relay_document 读取 ${ref} 的项目文档（第 ${revision} 版，baseHash：${hash}）。\n先读完整文档，再和我讨论这段内容；如果我明确要求修改，请用 relay_document update 写回，并带上 baseRevision 和 baseHash，冲突时不要覆盖。\n\n${quoted}`
-      try {
-        const span = actions.captureInsertion()
-        return actions.insertText((span.start > 0 ? '\n' : '') + prompt, span)
-      } catch { return false }
-    }
-
     /**
      * Pinned-channel list toggle. Pure: takes the current list and a key,
      * returns the next list. Keys are `owner/repo#number`, scoped per repo so
@@ -1236,10 +1181,10 @@ window.__ModuleLoader__.load({
      */
     /**
      * Channel lists (project + Space) share one order: pinned first, then the
-     * project document, then by most recent activity, with archived last.
+     * most recent activity, with archived last.
      */
     function sortChannels(rows, isPinned, isArchived) {
-      const tier = (r) => (isArchived(r.number) ? 3 : isPinned(r.number) ? 0 : r.isDocument ? 1 : 2)
+      const tier = (r) => (isArchived(r.number) ? 3 : isPinned(r.number) ? 0 : 1)
       const when = (r) => Date.parse(r.updatedAt) || 0
       return rows.map((r, i) => [r, i])
         .sort((a, b) => tier(a[0]) - tier(b[0]) || when(b[0]) - when(a[0]) || a[1] - b[1])
@@ -1412,160 +1357,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * One-click project-document drafting lives outside the document view: the
-     * click opens a new conversation (which unmounts the old sidebar pane), so
-     * only the plugin-level controller can follow the job and bring the user
-     * back to the same document when it finishes.
-     */
-    function createDocumentDraftController({ ctx, api: callApi, jumpTo, openRelayView, storage, pollMs = 600 } = {}) {
-      const uiWorkspace = ctx?.uiWorkspace || ctx?.get?.('uiWorkspace')
-      const ls = storage !== undefined ? storage : (typeof localStorage !== 'undefined' ? localStorage : null)
-      const STORE_KEY = 'dsh-relay/document-drafts'
-      const active = new Map()
-      const results = new Map()
-      const listeners = new Map()
-      const timers = new Map()
-      const failures = new Map()
-      const starting = new Set()
-      let disposed = false
-      const keyOf = (repo, number) => String(repo ?? '').toLowerCase() + '#' + String(number ?? '')
-      const later = (fn, delay) => typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame(fn)
-        : setTimeout(fn, delay)
-      const persist = () => {
-        if (!ls) return
-        try { ls.setItem(STORE_KEY, JSON.stringify([...active.values()])) } catch { /* private mode / quota */ }
-      }
-      const current = (repo, number) => {
-        const key = keyOf(repo, number)
-        for (const job of active.values()) {
-          if (keyOf(job.repo, job.number) === key) return { ...job }
-        }
-        const result = results.get(key)
-        return result ? { ...result } : null
-      }
-      const emit = (repo, number) => {
-        const value = current(repo, number)
-        for (const fn of [...(listeners.get(keyOf(repo, number)) || [])]) {
-          try { fn(value) } catch { /* a listener must not stop the job */ }
-        }
-      }
-      const schedule = (jobId, delay = pollMs) => {
-        if (disposed) return
-        const timer = setTimeout(async () => {
-          timers.delete(jobId)
-          if (disposed || !active.has(jobId)) return
-          const job = active.get(jobId)
-          try {
-            const status = await callApi('/project/document/draft/status?jobId=' + encodeURIComponent(jobId))
-            if (disposed || !active.has(jobId)) return
-            if (!status || typeof status !== 'object' || !status.status) throw new Error('invalid draft status')
-            failures.delete(jobId)
-            if (status.status === 'running') { schedule(jobId); return }
-            finish({ ...job, ...status })
-          } catch (err) {
-            if (disposed || !active.has(jobId)) return
-            const failCount = (failures.get(jobId) || 0) + 1
-            failures.set(jobId, failCount)
-            if (failCount >= 4) finish({ ...job, status: 'failed', error: '无法读取起草进度：' + String(err?.message || err) })
-            else schedule(jobId, Math.min(pollMs * failCount, 2000))
-          }
-        }, Math.max(1, Number(delay) || pollMs))
-        timers.set(jobId, timer)
-      }
-      const returnToDocument = (job) => {
-        try { if (typeof jumpTo === 'function') jumpTo({ repo: job.repo, number: job.number }) } catch { /* navigation is best-effort */ }
-        try { uiWorkspace.openSession(job.ownerSessionId) } catch { return }
-        const mounted = ctx?.sidebarRight?.mounted
-        let tries = 0
-        const tick = () => {
-          if (disposed) return
-          let on
-          try { on = mounted?.getSnapshot?.() } catch { on = undefined }
-          if (!mounted || on === job.ownerSessionId || ++tries >= 120) {
-            try { if (typeof openRelayView === 'function') openRelayView('chat') } catch { /* layout may be changing */ }
-            return
-          }
-          later(tick, 16)
-        }
-        tick()
-      }
-      const finish = (job) => {
-        if (disposed || !job || !job.id) return
-        const prior = active.get(job.id) || job
-        active.delete(job.id)
-        const result = { ...prior, ...job, status: job.status === 'done' ? 'done' : 'failed' }
-        results.set(keyOf(result.repo, result.number), result)
-        persist()
-        emit(result.repo, result.number)
-        let on
-        try { on = ctx?.sidebarRight?.mounted?.getSnapshot?.() } catch { on = undefined }
-        if (on === result.sessionId) returnToDocument(result)
-      }
-      return {
-        start: async ({ ownerSessionId, repo, number, revision, hash } = {}) => {
-          if (!uiWorkspace || typeof uiWorkspace.openSession !== 'function') throw new Error('当前 DSH 对话不可用')
-          const key = keyOf(repo, number)
-          if (starting.has(key) || [...active.values()].some((job) => keyOf(job.repo, job.number) === key)) {
-            throw new Error('这个项目文档已有一次起草在进行')
-          }
-          starting.add(key)
-          try {
-            const job = await callApi('/project/document/draft', {
-              method: 'POST',
-              body: { sessionId: ownerSessionId, repo, number, baseRevision: revision, baseHash: hash },
-            })
-            if (!job || !job.id || !job.sessionId) throw new Error('起草任务创建失败')
-            const stored = { ...job, status: job.status || 'running' }
-            active.set(stored.id, stored)
-            results.set(key, stored)
-            failures.delete(stored.id)
-            persist()
-            emit(stored.repo, stored.number)
-            try { uiWorkspace.openSession(stored.sessionId) } catch { /* the job keeps running; its result still lands */ }
-            if (stored.status === 'running') schedule(stored.id)
-            else finish(stored)
-            return { ...stored }
-          } finally {
-            starting.delete(key)
-          }
-        },
-        current,
-        subscribe(repo, number, fn) {
-          const key = keyOf(repo, number)
-          if (!listeners.has(key)) listeners.set(key, new Set())
-          listeners.get(key).add(fn)
-          try { fn(current(repo, number)) } catch { /* initial render must continue */ }
-          return () => { listeners.get(key)?.delete(fn) }
-        },
-        openConversation(sessionId) {
-          if (sessionId && uiWorkspace && typeof uiWorkspace.openSession === 'function') uiWorkspace.openSession(sessionId)
-        },
-        restore() {
-          let rows = []
-          try { rows = JSON.parse(ls?.getItem(STORE_KEY) || '[]') } catch { rows = [] }
-          if (!Array.isArray(rows)) return 0
-          let count = 0
-          for (const row of rows) {
-            if (!row || typeof row !== 'object' || row.status !== 'running' || !row.id || !row.sessionId || !row.ownerSessionId) continue
-            const job = { ...row }
-            active.set(job.id, job)
-            results.set(keyOf(job.repo, job.number), job)
-            schedule(job.id)
-            count++
-          }
-          return count
-        },
-        dispose() {
-          disposed = true
-          for (const timer of timers.values()) {
-            try { clearTimeout(timer) } catch { /* ignore */ }
-          }
-          timers.clear()
-        },
-      }
-    }
-
     /** Fire-and-forget local usage counter (Host stores only action names + timestamps). */
     function track(action) {
       try {
@@ -2640,19 +2431,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-channels .rl-item { padding-left: 20px; }
 .rl-space-group .rl-space-channels .rl-item { padding-left: 32px; }
 .rl-project-children .rl-section .rl-item { padding-left: 36px; }
-/* The project document is the project's cover, not another row under Channels. */
-.rl-project-doc { appearance: none; display: flex; align-items: flex-start; gap: 8px; width: 100%; min-width: 0; min-height: 46px; margin: 0 0 4px; padding: 7px 10px 7px 24px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-ink); font-family: inherit; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), box-shadow var(--rl-dur) var(--rl-ease); }
-.rl-project-doc:hover { background: var(--rl-rail-control); }
-.rl-project-doc.is-active { background: var(--rl-rail-active); box-shadow: inset 2px 0 0 var(--rl-accent); }
-.rl-project-doc-icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 18px; color: var(--rl-muted); }
-.rl-project-doc.is-active .rl-project-doc-icon, .rl-project-doc.is-unread .rl-project-doc-icon { color: var(--rl-accent-ink); }
-.rl-project-doc-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.rl-project-doc-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rl-project-doc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1.35; }
-.rl-project-doc.is-unread .rl-project-doc-title { font-weight: 700; }
-.rl-project-doc-unread { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--rl-accent); }
-.rl-project-doc-revision { flex: 0 0 auto; color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rl-project-doc-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 400; line-height: 1.4; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 0 8px; padding: 8px; border-radius: var(--rl-r-action); background: var(--rl-bg); display: flex; flex-direction: column; gap: 6px; }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
@@ -2687,8 +2465,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-privacy-lock-header { margin-left: 0; opacity: .75; }
 .rl-channel-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rl-channel-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; }
-.rl-channel-doc-mark { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--rl-muted); }
-.rl-channel-doc-mark svg { display: block; }
 .rl-channel-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -2766,53 +2542,6 @@ a.rl-menu-item { text-decoration: none; }
 /* the issue body is the report itself: one tinted block at the top of the flow */
 .rl-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px var(--rl-gutter) 18px; scroll-behavior: smooth; }
 .rl-topic-body { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--rl-r-card); background: var(--rl-tint); font-size: var(--rl-fs-13-5); white-space: normal; overflow: visible; }
-
-/* Project document: the persistent Markdown at the top of its dedicated
-   channel. Selection is handed to the DSH composer; there is no edit form. */
-.rl-channel-doc { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0 0 12px; padding: 2px 0 16px; border-bottom: 1px solid var(--rl-rule); }
-.rl-doc-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; }
-.rl-doc-heading { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.rl-doc-heading > svg { flex: 0 0 auto; color: var(--rl-muted); }
-.rl-doc-title { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.35; }
-.rl-doc-version { color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 600; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rl-doc-history-toggle { flex: 0 0 auto; white-space: nowrap; }
-.rl-doc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.rl-doc-kind { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); font-weight: 700; line-height: 1; white-space: nowrap; }
-.rl-doc-kind.is-agent { background: var(--rl-tint); color: var(--rl-accent-ink); }
-.rl-doc-kind.is-human { background: var(--rl-surface-2); color: var(--rl-muted); }
-.rl-doc-body { width: 100%; max-width: 46em; min-width: 0; padding: 4px 1px 2px; color: var(--rl-ink); font-size: var(--rl-fs-13-5); line-height: 1.7; user-select: text; -webkit-user-select: text; }
-.rl-doc-body .rl-md-heading.rl-md-h1 { margin: 0 0 14px; font-size: var(--rl-fs-18); font-weight: 700; line-height: 1.25; }
-.rl-doc-body .rl-md-heading.rl-md-h2 { margin: 24px 0 8px; font-size: var(--rl-fs-15); font-weight: 700; line-height: 1.4; }
-.rl-doc-body .rl-md-heading.rl-md-h3 { margin: 18px 0 6px; font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.45; }
-.rl-doc-body .rl-md-heading.rl-md-h4 { margin: 16px 0 5px; font-size: var(--rl-fs-12-5); font-weight: 700; line-height: 1.45; color: var(--rl-muted); }
-.rl-doc-body .rl-md-heading:first-child { margin-top: 0; }
-.rl-doc-body .rl-md-p { margin: 0 0 11px; }
-.rl-doc-body .rl-md-p:last-child { margin-bottom: 0; }
-.rl-doc-body .rl-md-list { margin: 2px 0 12px; padding-left: 1.4em; }
-.rl-doc-body .rl-md-list li { margin: 3px 0; line-height: 1.7; }
-.rl-doc-body .rl-md-list li::marker { color: var(--rl-muted); }
-.rl-doc-body .rl-md-quote { margin: 10px 0 12px; padding: 2px 0 2px 12px; border-left: 2px solid var(--rl-rule-strong); border-radius: 0; background: transparent; color: var(--rl-muted); }
-.rl-doc-body .rl-codeblock { margin: 10px 0 12px; }
-.rl-doc-body .rl-md-hr { margin: 20px 0; }
-.rl-doc-empty { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 14px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-card); background: var(--rl-surface); }
-.rl-doc-empty-mark { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); }
-.rl-doc-empty-copy { min-width: 0; }
-.rl-doc-empty-title { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 650; line-height: 1.35; }
-.rl-doc-empty-hint { margin-top: 2px; color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; }
-.rl-doc-empty-note { margin-top: 4px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.45; }
-.rl-doc-empty-action { align-self: center; }
-.rl-doc-draft-error { color: var(--rl-danger-ink); }
-.rl-doc-draft-result { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--rl-r-row); background: var(--rl-surface-2); color: var(--rl-muted); font-size: var(--rl-fs-12); line-height: 1.5; }
-.rl-doc-draft-result.is-failed { background: var(--rl-danger-tint); color: var(--rl-danger-ink); }
-.rl-doc-draft-result-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.rl-doc-draft-result .rl-btn { flex: 0 0 auto; }
-.rl-doc-selection { position: fixed; z-index: 40; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-action); background: var(--rl-surface); box-shadow: var(--rl-shadow); }
-.rl-doc-history { display: flex; flex-direction: column; min-width: 0; border-top: 1px solid var(--rl-rule); }
-.rl-doc-history-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 2px; border-bottom: 1px solid var(--rl-rule); }
-.rl-doc-history-row:last-child { border-bottom: 0; }
-.rl-doc-history-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.45; }
-.rl-doc-history-revision { color: var(--rl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.rl-doc-history-summary { min-width: 0; color: var(--rl-muted); font-size: var(--rl-fs-11-5); line-height: 1.5; overflow-wrap: anywhere; }
 
 /* PR intent card: the one thing a human reads before merging — intent, size, action. */
 .rl-pr { margin: 0 0 14px; padding: 12px 14px 10px; border-radius: var(--rl-r-card); background: var(--rl-tint); display: flex; flex-direction: column; gap: 8px; }
@@ -2988,7 +2717,6 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 .rl-main.rl-welcome { align-items: center; justify-content: center; padding: 32px 24px; }
 .rl-welcome-empty { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; }
 .rl-welcome-line { color: var(--rl-muted); font-size: var(--rl-fs-12-5); }
-/* the team's conventions rest under the empty line as plain reading */
 /* a form is a page, not a card: same gutter, same measure, visible labels */
 .rl-form-screen { flex: 1; min-height: 0; overflow-y: auto; padding: 4px var(--rl-gutter) 24px; display: flex; flex-direction: column; gap: 20px; }
 .rl-form-head { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
@@ -3344,11 +3072,6 @@ a.rl-btn-mini { text-decoration: none; }
 @container rl (max-width: 520px) {
   .rl-project-context-path { display: none; }
   .rl-project-context-session { max-width: 120px; }
-  .rl-doc-head { align-items: flex-start; }
-  .rl-doc-empty { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
-  .rl-doc-empty-action { grid-column: 2; justify-self: start; }
-  .rl-doc-selection .rl-grow { display: none; }
-  .rl-doc-selection-note { flex-basis: 100%; }
 }
 @container rl (max-width: 380px) {
   .rl-project-context-session { display: none; }
@@ -3360,7 +3083,6 @@ a.rl-btn-mini { text-decoration: none; }
 @media (pointer: coarse) {
   .rl-sidebar .rl-inbox-entry,
   .rl-sidebar .rl-project-row,
-  .rl-sidebar .rl-project-doc,
   .rl-sidebar .rl-item,
   .rl-sidebar .rl-section-toggle,
   .rl-sidebar .rl-space-org-toggle,
@@ -3672,10 +3394,9 @@ a.rl-btn-mini { text-decoration: none; }
     const REPLY_PAGE = 10
     const PR_FILE_PAGE = 12
 
-    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, onDocumentRequest, onDocumentDraft, onOpenDocumentDraft, documentDraft, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
+    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
       const scrollRef = useRef(null)
       const draftRef = useRef(null)
-      const docBodyRef = useRef(null)
       const menuRef = useRef(null)
       const imageInputRef = useRef(null)
       const [reactions, setReactions] = useState({})
@@ -3728,10 +3449,6 @@ a.rl-btn-mini { text-decoration: none; }
       const [prFilesShown, setPrFilesShown] = useState({ key: '', count: PR_FILE_PAGE })
       const [newBelow, setNewBelow] = useState(0)  // count of messages that arrived while scrolled up (0 = hidden)
       const [mentionIndex, setMentionIndex] = useState(0)
-      const [docSelection, setDocSelection] = useState(null)
-      const [docHistoryOpen, setDocHistoryOpen] = useState(false)
-      const [docDraftOpening, setDocDraftOpening] = useState(false)
-      const [docDraftStartError, setDocDraftStartError] = useState('')
       const nearBottomRef = useRef(true)
       const lastThreadRef = useRef('')
       const lastCountRef = useRef(null)
@@ -3740,19 +3457,6 @@ a.rl-btn-mini { text-decoration: none; }
       const prNumber = detail && detail.thread && detail.thread.isPull && detail.number != null ? detail.number : null
       const threadKey = detail ? repoRefKeyForContext(repo) + '#' + detail.number : ''
       const prFilesKey = prNumber != null ? repoRefKeyForContext(repo) + '#' + prNumber : ''
-      const documentKey = detail?.channelDocument?.kind === 'project-document'
-        ? detail.channelDocument.revision + ':' + detail.channelDocument.hash
-        : ''
-      useEffect(() => {
-        setDocSelection(null)
-        setDocHistoryOpen(false)
-      }, [threadKey])
-      // A selection belongs to the revision it was made on. If an Agent or
-      // another person writes a newer version, do not quote old text under the
-      // new revision and hash.
-      useEffect(() => {
-        setDocSelection(null)
-      }, [threadKey, documentKey])
       useEffect(() => {
         if (prNumber == null) { setPrInfo(null); setPrOpen(false); setPrConfirm(false); setPrNote(''); return undefined }
         // Another PR is not this PR: never show its intent card while loading.
@@ -4117,13 +3821,8 @@ a.rl-btn-mini { text-decoration: none; }
         ))
       if (!detail) return h('div', { className: 'rl-main' }, backButton, h('div', { className: 'rl-empty' }, '选择一个频道'))
       const t = detail.thread
-      const channelDoc = channelActions && detail.channelDocument?.kind === 'project-document'
-        ? detail.channelDocument
-        : null
-      const channelTitle = channelDoc ? rawValue(projectDocumentTitle(t)) : channelName(t.title)
-      const channelTopic = channelActions && !channelDoc
-        ? String(t.body || '').replace(/\s+/g, ' ').trim()
-        : ''
+      const channelTitle = channelName(t.title)
+      const channelTopic = channelActions ? String(t.body || '').replace(/\s+/g, ' ').trim() : ''
       const sourceUrl = !channelActions && t.url
       const sourceProvider = repoProvider(repo, providerBase === 'https://gitee.com' ? 'gitee' : 'github')
       // A channel's tag takes its pastel from the name, the way an avatar does from its author.
@@ -4179,169 +3878,6 @@ a.rl-btn-mini { text-decoration: none; }
         setDraft(String(draft || '').replace(/@[A-Za-z0-9_.-]*$/, agentMentionBody(viewerLogin)))
         if (draftRef.current && typeof draftRef.current.focus === 'function') draftRef.current.focus()
       }
-
-      const captureDocumentSelection = (event) => {
-        let selection = null
-        try {
-          selection = typeof window !== 'undefined' && typeof window.getSelection === 'function'
-            ? window.getSelection()
-            : null
-        } catch { /* some embedded webviews deny selection access */ }
-        const full = String(selection?.toString?.() ?? '').replace(/\r\n?/g, '\n').trim()
-        if (!full) { setDocSelection(null); return }
-        const root = (event && event.currentTarget) || docBodyRef.current
-        const anchor = selection && selection.anchorNode
-        const focus = (selection && selection.focusNode) || anchor
-        const within = (node) => {
-          if (!root || !node || typeof root.contains !== 'function') return true
-          const element = node.nodeType === 1 ? node : node.parentNode
-          return Boolean(element && root.contains(element))
-        }
-        if (!within(anchor) || !within(focus)) return
-        const text = full.length > 4000 ? full.slice(0, 4000).trimEnd() : full
-        // Anchor a small toolbar next to the end of the selection (Codex-style).
-        let anchorBox = null
-        try {
-          const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null
-          const box = range && typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null
-          if (box && (box.width || box.height)) anchorBox = { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
-        } catch { /* positioning is optional */ }
-        setDocSelection({ text, totalChars: full.length, truncated: full.length > 4000, anchor: anchorBox })
-      }
-      const clearDocumentSelection = () => {
-        setDocSelection(null)
-        try {
-          if (typeof window !== 'undefined' && typeof window.getSelection === 'function') window.getSelection()?.removeAllRanges?.()
-        } catch { /* selection support is optional */ }
-      }
-      const bringDocumentSelectionToAgent = () => {
-        if (!channelDoc || !docSelection || typeof onDocumentRequest !== 'function') return
-        const inserted = onDocumentRequest(docSelection.text, {
-          revision: channelDoc.revision,
-          hash: channelDoc.hash,
-        })
-        if (inserted) clearDocumentSelection()
-        say(inserted ? '已带入当前 DSH 输入框' : '未能插入当前 DSH 输入框')
-      }
-      const startDocumentDraft = async () => {
-        if (!channelDoc || typeof onDocumentDraft !== 'function' || docDraftOpening) return
-        setDocDraftOpening(true)
-        setDocDraftStartError('')
-        try {
-          const out = await onDocumentDraft({
-            revision: channelDoc.revision,
-            hash: channelDoc.hash,
-          })
-          if (out && out.ok === false) setDocDraftStartError(String(out.error || '无法开始起草'))
-        } catch (err) {
-          setDocDraftStartError(String((err && err.message) || err))
-        } finally {
-          setDocDraftOpening(false)
-        }
-      }
-      const canDraftDocument = typeof onDocumentDraft === 'function'
-      const draftRunning = Boolean(documentDraft && documentDraft.status === 'running')
-      const draftBusy = draftRunning || docDraftOpening
-      const docHistoryRows = Array.isArray(channelDoc?.history) ? channelDoc.history.slice().reverse() : []
-      const channelDocSection = channelDoc ? h('section', {
-        className: 'rl-channel-doc', 'aria-label': tr('项目文档'),
-      },
-        h('div', { className: 'rl-doc-head' },
-          h('div', { className: 'rl-doc-meta' },
-            h('span', { className: 'rl-doc-version' }, tr('第 {revision} 版', { revision: channelDoc.revision })),
-            channelDoc.updatedBy ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
-            channelDoc.updatedBy ? h('span', null, raw('@' + channelDoc.updatedBy)) : null,
-            channelDoc.updatedAt ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
-            channelDoc.updatedAt ? h('time', { dateTime: channelDoc.updatedAt, title: when(channelDoc.updatedAt) }, relativeWhen(channelDoc.updatedAt)) : null,
-            channelDoc.updatedKind ? h('span', { className: 'rl-doc-kind ' + (channelDoc.updatedKind === 'agent' ? 'is-agent' : 'is-human') },
-              channelDoc.updatedKind === 'agent' ? 'Agent' : 'Human') : null,
-          ),
-          h('span', { className: 'rl-grow' }),
-          docHistoryRows.length ? h('button', {
-            type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini rl-doc-history-toggle',
-            'aria-expanded': docHistoryOpen ? 'true' : 'false',
-            onClick: () => setDocHistoryOpen((open) => !open),
-          }, docHistoryOpen ? '收起历史' : tr('历史记录 {count}', { count: docHistoryRows.length })) : null,
-        ),
-        channelDoc.body
-          ? h('div', {
-              ref: docBodyRef,
-              className: 'rl-doc-body rl-body-text rl-md',
-              onMouseUp: captureDocumentSelection,
-              onKeyUp: captureDocumentSelection,
-            }, renderMarkdown(channelDoc.body, 'doc-', { mention: mentionNode }))
-          : h('div', { className: 'rl-doc-empty' },
-              h('span', { className: 'rl-doc-empty-mark', 'aria-hidden': 'true' }, h(NoteIcon, { size: 16 })),
-              h('div', { className: 'rl-doc-empty-copy' },
-                h('div', { className: 'rl-doc-empty-title' }, '还没有文档内容'),
-                h('div', { className: 'rl-doc-empty-hint' }, '让 Agent 在新对话里读完项目，直接写回第一版。'),
-                canDraftDocument ? null : h('div', { className: 'rl-doc-empty-note', role: 'status' }, '当前 DSH 对话不可用'),
-                docDraftStartError ? h('div', { className: 'rl-doc-empty-note rl-doc-draft-error', role: 'alert' }, docDraftStartError) : null,
-              ),
-              h('button', {
-                type: 'button', className: 'rl-btn rl-btn-primary rl-doc-empty-action',
-                disabled: !canDraftDocument || draftBusy,
-                title: !canDraftDocument ? tr('当前 DSH 对话不可用') : draftBusy ? tr('Agent 正在起草…') : undefined,
-                onClick: startDocumentDraft,
-              }, h(SparkIcon, { size: 13 }),
-                docDraftOpening ? tr('正在打开新对话…') : draftRunning ? tr('Agent 正在起草…') : tr('让 Agent 起草首版')),
-            ),
-        documentDraft && documentDraft.status === 'done'
-          ? h('div', { className: 'rl-doc-draft-result is-done', role: 'status' },
-              h('span', { className: 'rl-doc-draft-result-text' }, tr('已由新对话写回第 {revision} 版', { revision: documentDraft.revision })),
-              documentDraft.sessionId && typeof onOpenDocumentDraft === 'function'
-                ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenDocumentDraft(documentDraft.sessionId) }, tr('查看对话'))
-                : null)
-          : documentDraft && documentDraft.status === 'failed'
-            ? h('div', { className: 'rl-doc-draft-result is-failed', role: 'alert' },
-                h('span', { className: 'rl-doc-draft-result-text' }, tr('没有写回：{error}', { error: documentDraft.error || tr('Agent 已结束') })),
-                documentDraft.sessionId && typeof onOpenDocumentDraft === 'function'
-                  ? h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: () => onOpenDocumentDraft(documentDraft.sessionId) }, tr('查看对话'))
-                  : null)
-            : null,
-        docSelection ? (() => {
-          const anchor = docSelection.anchor
-          const vw = typeof window !== 'undefined' ? (window.innerWidth || 0) : 0
-          const vh = typeof window !== 'undefined' ? (window.innerHeight || 0) : 0
-          let top = 8
-          if (anchor) {
-            const below = Number(anchor.bottom) + 8
-            const above = Number(anchor.top) - 44
-            top = Number.isFinite(below) ? below : above
-            if (vh && top + 36 > vh - 8) top = above
-            if (vh && Number.isFinite(top)) top = Math.min(top, vh - 44)
-            top = Math.max(8, Number.isFinite(top) ? top : 8)
-          }
-          const style = anchor
-            ? { left: Math.max(8, Math.min(anchor.left, Math.max(8, vw - 220))) + 'px', top: top + 'px' }
-            : undefined
-          return h('div', { className: 'rl-doc-selection', role: 'toolbar', 'aria-label': tr('已选中的文字'), style },
-            h('button', {
-              type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini rl-doc-add-to-chat',
-              disabled: typeof onDocumentRequest !== 'function',
-              title: typeof onDocumentRequest === 'function' ? undefined : '当前 DSH 输入框不可用',
-              onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
-              onClick: bringDocumentSelectionToAgent,
-            }, h(SparkIcon, { size: 13 }), '添加到对话'),
-            h('button', {
-              type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini',
-              onMouseDown: (event) => { if (event && typeof event.preventDefault === 'function') event.preventDefault() },
-              onClick: clearDocumentSelection,
-            }, '取消'),
-          )
-        })() : null,
-        docHistoryOpen && docHistoryRows.length ? h('div', { className: 'rl-doc-history', role: 'region', 'aria-label': tr('版本历史') },
-          docHistoryRows.map((row, index) => h('div', { key: String(row.revision ?? index) + ':' + index, className: 'rl-doc-history-row' },
-            h('div', { className: 'rl-doc-history-meta' },
-              h('span', { className: 'rl-doc-history-revision' }, tr('第 {revision} 版', { revision: row.revision })),
-              h('span', { className: 'rl-doc-kind ' + (row.kind === 'agent' ? 'is-agent' : 'is-human') }, row.kind === 'agent' ? 'Agent' : 'Human'),
-              row.by ? h('span', null, raw('@' + row.by)) : null,
-              row.at ? h('time', { dateTime: row.at, title: when(row.at) }, relativeWhen(row.at)) : null,
-            ),
-            row.summary ? h('div', { className: 'rl-doc-history-summary' }, raw(row.summary)) : null,
-          )),
-        ) : null,
-      ) : null
 
       // Group flat comments into Slack-like threads using replyTo (hidden marker).
       // A deleted parent is represented by an empty tombstone when replies still
@@ -4621,9 +4157,7 @@ a.rl-btn-mini { text-decoration: none; }
             // storage detail, so only issue/PR threads show "#12 · title".
             channelActions
               ? h('span', { className: 'rl-grow' },
-                channelDoc
-                  ? h('span', { className: 'rl-channel-tag', style: { background: channelTone[0], color: channelTone[1] } }, raw(String(rawValue(projectDocumentTitle(t)))))
-                  : h('span', { className: 'rl-channel-tag', style: { background: channelTone[0], color: channelTone[1] }, title: repoInfo && repoInfo.private === false ? '公开频道：所有人都能看到' : undefined }, raw(channelName(t.title))))
+                h('span', { className: 'rl-channel-tag', style: { background: channelTone[0], color: channelTone[1] }, title: repoInfo && repoInfo.private === false ? '公开频道：所有人都能看到' : undefined }, raw(channelName(t.title))))
               : h('span', { className: 'rl-grow' }, raw('#' + t.number + ' · ' + t.title)),
             // Visibility is a quiet glyph, not a word: a lock on a private channel,
             // explained on hover. 公开 is the default — the channel tag carries it as a tooltip.
@@ -4640,7 +4174,7 @@ a.rl-btn-mini { text-decoration: none; }
             repo && detail ? h('button', {
               type: 'button', className: 'rl-btn rl-btn-ghost rl-icon-btn',
               title: '在新窗口打开', 'aria-label': '在新窗口打开',
-              onClick: () => popoutStore.open({ repo, number: detail.number, title: channelDoc ? channelTitle : t.title }),
+              onClick: () => popoutStore.open({ repo, number: detail.number, title: rawValue(channelTitle) }),
             }, h(ExternalIcon)) : null,
             channelActions || issueActions || sourceUrl ? h('div', { className: 'rl-menu-wrap', ref: menuRef },
               h('button', {
@@ -4683,8 +4217,6 @@ a.rl-btn-mini { text-decoration: none; }
               ) : null,
             ) : null,
           ),
-          // Ordinary channels keep their topic under the name. A project
-          // document channel shows its Markdown in the reading flow instead.
           channelActions
             ? channelTopic ? h('div', { className: 'rl-topic', title: raw(channelTopic) }, raw(channelTopic)) : null
             : h('div', { className: 'rl-meta' }, (t.isPull ? 'PR' : 'Issue') + ' · @' + t.author + ' · ' + when(t.createdAt)),
@@ -4734,15 +4266,12 @@ a.rl-btn-mini { text-decoration: none; }
           channelActions.inviteNote ? h('div', { className: 'rl-invite-note', role: 'status' }, channelActions.inviteNote) : null,
         ) : null,
         h('div', { className: 'rl-scroll', ref: scrollRef, onScroll: onScrollMessages },
-          // Only a project's dedicated document channel leads with Markdown.
-          // Ordinary channels have a one-line topic and a comment timeline.
-          channelDocSection ? channelDocSection
-            : t.isPull ? prCard
+          t.isPull ? prCard
             : !channelActions && t.body ? h('div', { className: 'rl-topic rl-topic-body' },
                 h('div', { className: 'rl-body-text rl-md' }, renderMarkdown(t.body, 'topic-', { mention: mentionNode })),
               ) : null,
-          // An empty channel invites the first post below its topic/document.
-          channelActions && !channelDoc && !loading && roots.length === 0
+          // An empty channel invites the first post below its topic.
+          channelActions && !loading && roots.length === 0
             ? h('div', { className: 'rl-channel-intro' },
                 h('p', { className: 'rl-channel-intro-hint' }, '还没有帖子，来发第一条。'),
               )
@@ -4994,7 +4523,6 @@ a.rl-btn-mini { text-decoration: none; }
             key: (c.repo || '') + '#' + c.number, type: 'button',
             className: 'rl-item'
               + (isActive ? ' is-active' : '')
-              + (c.isDocument ? ' is-document' : '')
               + (c.unread ? ' is-unread' : '')
               + (c.subscribed === false ? ' is-unsubscribed' : '')
               + (c.archived ? ' is-archived' : ''),
@@ -5003,43 +4531,13 @@ a.rl-btn-mini { text-decoration: none; }
           },
             h('div', { className: 'rl-item-title' },
               h('span', { className: 'rl-grow rl-channel-id' },
-                // A channel's identity is its colour and its name — no # glyph (that belongs
-                // to issue numbers like #48). The dot is the channel's own colour, the same
-                // pastel that fills its tag in the header.
-                c.isDocument
-                  ? h('span', { className: 'rl-channel-doc-mark', 'aria-hidden': 'true' }, h(NoteIcon, { size: 13 }))
-                  : h('span', { className: 'rl-channel-dot', 'aria-hidden': 'true', style: { background: avatarTone(channelName(c.title))[1] } }),
-                h('span', { className: 'rl-channel-name' }, c.isDocument ? projectDocumentTitle(c) : raw(channelName(c.title))),
+                // A channel's identity is its colour and its name, without a # glyph.
+                h('span', { className: 'rl-channel-dot', 'aria-hidden': 'true', style: { background: avatarTone(channelName(c.title))[1] } }),
+                h('span', { className: 'rl-channel-name' }, raw(channelName(c.title))),
               ),
             ),
           )
         }),
-      )
-    }
-
-    /** One project, one persistent document: shown as the project's cover above Channels. */
-    function ProjectDocumentRow({ channel, active, onSelect }) {
-      const summary = String(channel.topic || '').trim()
-      const revision = Number(channel.documentRevision)
-      const title = projectDocumentTitle(channel)
-      const titleText = rawValue(title)
-      const tooltip = [titleText, summary, Number.isFinite(revision) && revision > 0 ? 'v' + revision : ''].filter(Boolean).join(' · ')
-      return h('button', {
-        type: 'button',
-        className: 'rl-project-doc'
-          + (active ? ' is-active' : '')
-          + (channel.unread ? ' is-unread' : ''),
-        'aria-current': active ? 'true' : undefined,
-        title: raw(tooltip),
-        onClick: () => onSelect(channel.number, channel),
-      },
-        h('span', { className: 'rl-project-doc-icon', 'aria-hidden': 'true' }, h(NoteIcon, { size: 15 })),
-        h('span', { className: 'rl-project-doc-copy' },
-          h('span', { className: 'rl-project-doc-head' },
-            h('span', { className: 'rl-project-doc-title' }, title),
-            channel.unread && !active ? h('span', { className: 'rl-project-doc-unread', title: '有未读', 'aria-label': '有未读' }) : null,
-          ),
-        ),
       )
     }
 
@@ -5080,9 +4578,8 @@ a.rl-btn-mini { text-decoration: none; }
     }
 
     function ChannelEditForm({ repo, detail, onDone, onCancel }) {
-      const isDocument = detail?.channelDocument?.kind === 'project-document'
       const [title, setTitle] = useState(channelName(detail.thread.title))
-      const [topic, setTopic] = useState(isDocument ? '' : String(detail.thread.body || ''))
+      const [topic, setTopic] = useState(String(detail.thread.body || ''))
       const [busy, setBusy] = useState(false)
       const [err, setErr] = useState('')
 
@@ -5093,7 +4590,7 @@ a.rl-btn-mini { text-decoration: none; }
         setBusy(true); setErr('')
         try {
           const body = { repo, number: detail.number, title: name }
-          if (!isDocument) body.topic = topic
+          body.topic = topic
           const r = await api('/channel/update', { method: 'POST', body })
           if (onDone) onDone(r.issue)
         } catch (e) {
@@ -5107,7 +4604,7 @@ a.rl-btn-mini { text-decoration: none; }
         title: '编辑频道',
         fields: [
           h(Field, { key: 'name', label: '频道名', control: h('input', { className: 'rl-input rl-input-title', 'aria-label': '频道名', value: title, onChange: (e) => setTitle(e.target.value) }) }),
-          isDocument ? null : h(Field, { key: 'topic', label: '话题', control: h('textarea', { className: 'rl-textarea rl-form-textarea', 'aria-label': '话题', value: topic, placeholder: '这个频道在讨论什么', onChange: (e) => setTopic(e.target.value) }) }),
+          h(Field, { key: 'topic', label: '话题', control: h('textarea', { className: 'rl-textarea rl-form-textarea', 'aria-label': '话题', value: topic, placeholder: '这个频道在讨论什么', onChange: (e) => setTopic(e.target.value) }) }),
         ],
         error: err ? h('div', { className: 'rl-form-error', role: 'alert' }, '保存失败：' + err) : null,
         actions: [
@@ -6425,7 +5922,7 @@ a.rl-btn-mini { text-decoration: none; }
         go('chat')
       }
       const viewPane = (v) => v === 'chat'
-        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, documentDrafts: props?.documentDrafts, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), onOpenView: go })
+        ? h(ChatPanel, { key: props?.sessionId, sessionId: props?.sessionId, inputActions: props?.inputActions, active: v === view, openSettings: () => go('settings'), openInbox: () => go('inbox'), onOpenView: go })
         : v === 'branches' ? h(BranchesPanel, { onBack: back, active: v === view })
           : v === 'members' ? h(MembersPanel, { onBack: back, active: v === view })
             : v === 'inbox' ? h(InboxPanel, { sessionId: props && props.sessionId, active: v === view, onOpenView: go, onBack: back, openThread })
@@ -6594,10 +6091,6 @@ a.rl-btn-mini { text-decoration: none; }
       const activeRef = useRef(true)
       activeRef.current = props?.active !== false
       const [status, setStatus] = useState({ phase: 'loading' })
-      // One-time welcome: after the first successful connection, say where to go.
-      // No extra hook here: some test harnesses slot hooks by flat traversal order.
-      const welcomeSeen = (() => { try { return localStorage.getItem('dsh-relay/welcome-seen-v2') === '1' } catch { return true } })()
-      const dismissWelcome = () => { try { localStorage.setItem('dsh-relay/welcome-seen-v2', '1') } catch { /* private mode */ } setStatus((s) => ({ ...s })) }
       const repoRefKey = (r) => repoRefKeyForContext(r, status.provider)
       // The user may step past the first-run wizard; the choice sticks so a
       // reload does not put the wall back. "连接账号" on the empty panel clears it.
@@ -6679,20 +6172,6 @@ a.rl-btn-mini { text-decoration: none; }
       const [detail, setDetail] = useState(null)
       const [detailLoading, setDetailLoading] = useState(false)
       const [detailError, setDetailError] = useState('')
-      const [documentDraft, setDocumentDraft] = useState(null)
-      const [documentDraftEpoch, setDocumentDraftEpoch] = useState(0)
-      useEffect(() => {
-        const drafts = props?.documentDrafts
-        setDocumentDraft(null)
-        if (!drafts || typeof drafts.subscribe !== 'function' || !repo || selected == null) return undefined
-        let first = true
-        return drafts.subscribe(repo, selected, (job) => {
-          setDocumentDraft(job || null)
-          if (!first && job && job.status !== 'running') setDocumentDraftEpoch((n) => n + 1)
-          first = false
-        })
-      }, [props?.documentDrafts, repo, selected])
-
       const [draft, setDraft] = useState('')
       const [sending, setSending] = useState(false)
       const [sendError, setSendError] = useState('')
@@ -6730,7 +6209,6 @@ a.rl-btn-mini { text-decoration: none; }
       const channelCacheRef = useRef(null)
       const threadCacheRef = useRef(null)
       const detailCacheRef = useRef(null)
-      const documentEnsureRef = useRef(new Set())
       const DETAIL_CACHE_KEY = 'dsh-relay/detail-cache-v2'
       if (channelCacheRef.current === null || threadCacheRef.current === null || detailCacheRef.current === null) {
         let saved = null
@@ -7082,48 +6560,6 @@ a.rl-btn-mini { text-decoration: none; }
         return () => { cancelled = true; clearInterval(timer) }
       }, [repo, status.phase])
 
-      // Existing projects predate the dedicated document channel. Ensure it
-      // once per repo whenever the panel opens; creation failures stay quiet
-      // and normal channels remain usable.
-      const channelsLoadedForRepo = Boolean(repo) && !channelsLoading && listsForRef.current.channels === repo
-      const projectDocumentRepo = Boolean(repo)
-        && isProjectChannelRepo(repo)
-        && !teamRepos.some((r) => repoRefKey(r) === repoRefKey(repo))
-        && (!status.chatRepo || repoRefKey(repo) !== repoRefKey(status.chatRepo))
-      const hasProjectDocument = channels.some((c) => c && c.isDocument === true)
-      useEffect(() => {
-        if (!projectDocumentRepo || !channelsLoadedForRepo || hasProjectDocument) return undefined
-        const key = repoRefKey(repo)
-        if (documentEnsureRef.current.has(key)) return undefined
-        documentEnsureRef.current.add(key)
-        let cancelled = false
-        api('/project/document/ensure', { method: 'POST', body: { repo } })
-          .then((out) => {
-            if (cancelled || repoRef.current !== repo) return null
-            if (out && out.issue) {
-              const row = {
-                ...out.issue,
-                repo,
-                isDocument: true,
-                topic: out.document?.topic || '',
-                documentRevision: out.document?.revision,
-              }
-              setChannels((prev) => [row, ...prev.filter((c) => String(c.number) !== String(row.number))])
-              return null
-            }
-            return api('/channels?repo=' + encodeURIComponent(repo))
-          })
-          .then((d) => {
-            if (cancelled || !d || repoRef.current !== repo) return
-            const list = d.channels || []
-            cacheChannels(repo, list)
-            listsForRef.current.channels = repo
-            setChannels(list)
-          })
-          .catch(() => { /* the project remains usable without its document channel */ })
-        return () => { cancelled = true }
-      }, [repo, projectDocumentRepo, channelsLoadedForRepo, hasProjectDocument])
-
       useEffect(() => {
         if (!repo) { setMembers([]); setRepoInfo(null); return undefined }
         let cancelled = false
@@ -7164,7 +6600,7 @@ a.rl-btn-mini { text-decoration: none; }
           load(false)
         }, 7000)
         return () => { cancelled = true; clearInterval(timer) }
-      }, [repo, selected, documentDraftEpoch])
+      }, [repo, selected])
 
       // Mirror every successful local mutation (send, subscribe, rename, …)
       // into the caches too. The listsForRef guard stops the previous repo's
@@ -7796,11 +7232,7 @@ a.rl-btn-mini { text-decoration: none; }
         const isArchivedKey = (num) => archived.includes(keyFor(num))
         const sorted = sortChannels(rows, isPinnedKey, isArchivedKey)
         const parts = partitionByArchive(sorted, isArchivedKey)
-        const document = parts.visible.find((c) => c.isDocument === true) || null
-        const visible = parts.visible.filter((c) => c.isDocument !== true)
-        // Archived is hidden from the sidebar, just like closed. The project
-        // document has its own cover row and never counts under Channels.
-        return { visible, document, unread: visible.filter((c) => c.unread).length }
+        return { visible: parts.visible, unread: parts.visible.filter((c) => c.unread).length }
       }
       const projectThreadView = (r) => {
         const keyFor = (num) => repoRefKey(r) + '#' + num
@@ -7998,11 +7430,6 @@ a.rl-btn-mini { text-decoration: none; }
           h('h3', { className: 'rl-section-title' }, label, badge),
         )
         return [
-          ch.document ? h(ProjectDocumentRow, {
-            key: 'document', channel: ch.document,
-            active: active && mode === 'channels' && selected === ch.document.number,
-            onSelect: (num) => { track('channel.open'); openProjectThread(r, num, 'channels') },
-          }) : null,
           h('section', { key: 'channels', className: 'rl-section rl-channel-section' },
             h('div', { className: 'rl-section-head' },
               sectionToggle('channels', channelsOpen, '频道', ch.unread ? h('span', { className: 'rl-team-unread', 'aria-label': ch.unread + ' 个未读频道', title: ch.unread + ' 个未读频道' }, ch.unread) : null),
@@ -8046,7 +7473,7 @@ a.rl-btn-mini { text-decoration: none; }
       const projectUnreadCount = (r) => {
         const chats = projectChannelView(r)
         const threads = projectThreadView(r)
-        return chats.unread + (chats.document?.unread ? 1 : 0) + threads.visible.filter((t) => t.unread).length
+        return chats.unread + threads.visible.filter((t) => t.unread).length
       }
 
       // Space invite: a GitHub organization invitation for one of the orgs in
@@ -8092,12 +7519,6 @@ a.rl-btn-mini { text-decoration: none; }
               ? h('button', { type: 'button', className: 'rl-btn rl-btn-primary rl-btn-mini', onClick: props.openSettings }, '去设置里连接 ' + provider)
               : null)
         })(),
-        // Always present (hidden when not applicable) so the tree shape does not
-        // shift siblings when it appears/disappears.
-        h('div', { className: 'rl-chat-hint rl-welcome-card', hidden: !(connected && !welcomeSeen && repo) },
-          h('span', { className: 'rl-grow' }, '欢迎用接力：打开左侧的项目文档；选中一段文字就能带入 Agent，或让它起草第一版。'),
-          h('button', { type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini', onClick: dismissWelcome }, '知道了'),
-        ),
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
           status.error,
           h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', onClick: () => setStatus((s) => ({ ...s, error: '' })) }, '关闭'),
@@ -8366,15 +7787,6 @@ a.rl-btn-mini { text-decoration: none; }
                       key: repo + '#' + selected,
                       onDraftReply: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
                         ? commentId => insertDraftRequest(props.inputActions, repo, selected, commentId) : null,
-                      onDocumentRequest: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
-                        ? (excerpt, meta) => insertDocumentRequest(props.inputActions, repo, selected, excerpt, meta) : null,
-                      onDocumentDraft: props?.documentDrafts && typeof props.documentDrafts.start === 'function'
-                        ? meta => props.documentDrafts.start({
-                            ownerSessionId: sessionId, repo, number: selected, revision: meta.revision, hash: meta.hash,
-                          }) : null,
-                      onOpenDocumentDraft: props?.documentDrafts && typeof props.documentDrafts.openConversation === 'function'
-                        ? sessionId => props.documentDrafts.openConversation(sessionId) : null,
-                      documentDraft,
                       onProposeTask: proposeTask,
                       detail, loading: detailLoading, error: detailError, draft, setDraft, sending, onSend: send, onWake: wake, wakeNote,
                       wakeOffer, onProjectChoice: answerProjectOffer, projectBusy,
@@ -9437,8 +8849,6 @@ a.rl-btn-mini { text-decoration: none; }
       conflictWakeNote,
       openLinkTitle,
       migrateStoragePrefix,
-      insertDocumentRequest,
-      createDocumentDraftController,
       threadActions,
       userCardFacts,
       messageMarks,
@@ -9501,18 +8911,6 @@ a.rl-btn-mini { text-decoration: none; }
           }
           schedule(retry)
         }
-        // A draft outlives this pane: opening the new conversation unmounts it.
-        // Restore unfinished jobs after a page reload and stop polling on unload.
-        const documentDrafts = createDocumentDraftController({
-          ctx,
-          api,
-          jumpTo: (target) => inboxJumpStore.set(target),
-          openRelayView,
-        })
-        ctx.effect(() => {
-          try { documentDrafts.restore() } catch { /* corrupt resume data never blocks the plugin */ }
-          return () => documentDrafts.dispose()
-        })
         // Alerts open the pane and ask for the inbox view inside it.
         ctx.effect(() => watchAlerts(() => openRelayView('inbox')))
         // Scoped stylesheet for this plugin's UI (tokens from the host theme).
@@ -9524,7 +8922,7 @@ a.rl-btn-mini { text-decoration: none; }
           document.head.appendChild(el)
           return () => { el.remove() }
         })
-        // One tab. Views (聊天 / 分支 / 成员 / 跟进 / 记忆 / 动态) are navigation inside it.
+        // One tab. Inbox, projects, tasks, members, branches, memory and activity live inside it.
         ctx.effect(() => ctx.sidebarRightTabs.register({
           id: TAB_ID,
           kind: TAB_KIND,
@@ -9533,13 +8931,12 @@ a.rl-btn-mini { text-decoration: none; }
             id: TAB_KIND,
             order: 50,
             title: () => tr('接力'),
-            description: () => tr('把 GitHub / Gitee 的 issue / PR 线程当作聊天频道，和当前对话并排看；跟进、成员、分支、记忆与 Agent 动态在同一面板内切换'),
+            description: () => tr('把 GitHub / Gitee 的 issue / PR 线程当作聊天频道，和当前对话并排看；收件箱、任务、成员、分支、记忆与 Agent 动态在同一面板内切换'),
           }],
         }))
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',
           key: TAB_ID,
-          inject: () => ({ documentDrafts }),
         }, RelayShell)))
         // Global 收件箱 row in DSH's left navigation, right below Automation
         // tasks: Plugins is order 0, Automation tasks 10, Inbox 20. The row

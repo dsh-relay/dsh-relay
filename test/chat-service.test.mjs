@@ -138,7 +138,7 @@ await t('listChannels lists chatRepo issues filtered by the channel label; creat
   assert.equal(ch.label, 'channel')
   assert.equal(ch.channels.length, 1)
   assert.equal(ch.channels[0].topic, 'BODY')
-  assert.equal(ch.channels[0].isDocument, false)
+  assert.equal('isDocument' in ch.channels[0], false)
   const listCall = calls.find((c) => c[0] === 'listThreads')
   assert.equal(listCall[1], 'acme/chat')
   assert.equal(listCall[2].labels, 'channel')

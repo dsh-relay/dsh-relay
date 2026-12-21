@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository.
 
 ## What this repository is
 
-**dsh-relay · 接力** — a DSH (DeepSeek Harness) plugin. Host: `index.js` + `lib/` (Node ESM, no build). Browser: `client.js` (React-style `h()` calls, no build step — loaded by DSH). It turns GitHub / Gitee issues and pull requests into Slack-like channels, and adds shared Tasks, Agent Requests, project conventions, memory, follow-ups and behaviour-based permissions.
+**dsh-relay · 接力** — a DSH (DeepSeek Harness) plugin. Host: `index.js` + `lib/` (Node ESM, no build). Browser: `client.js` (React-style `h()` calls, no build step — loaded by DSH). It turns GitHub / Gitee issues and pull requests into Slack-like channels, and adds shared Tasks, Agent Requests, memory, follow-ups and behaviour-based permissions.
 
 ## Read first
 
@@ -47,7 +47,7 @@ See the `gitee-issue` skill.
 
 - `index.js` — Host plugin entry: config, tools, commands, inbox, follow-ups, `/api` wiring
 - `client.js` — browser plugin: right-sidebar panel, views, forms
-- `lib/` — provider clients, chat service, tasks, requests, permissions, conventions, watchers, memory…
+- `lib/` — provider clients, chat service, tasks, requests, permissions, watchers, memory…
 - `test/` — Node test scripts
 - `docs/` — documentation
 

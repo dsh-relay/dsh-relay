@@ -275,7 +275,7 @@ await t('NewChannelForm: strips the leading #, posts title and topic, surfaces e
   assert(/创建失败：boom/.test(show(tree)), 'channel create failure surfaced')
 })
 
-await t('ChannelEditForm: edits an ordinary channel name and topic, and keeps document channels to rename only', async () => {
+await t('ChannelEditForm: edits an ordinary channel name and topic', async () => {
   let done = null, cancelled = 0
   const detail = { number: 11, thread: { title: '#产品', body: 'old topic' } }
   routes = { '/channel/update': (u, init) => ok({ issue: JSON.parse(init.body) }) }
@@ -294,21 +294,6 @@ await t('ChannelEditForm: edits an ordinary channel name and topic, and keeps do
   assert.deepEqual(post.body, { repo: 'acme/chat', number: 11, title: '产品2', topic: 'new topic' })
   assert.equal(done.title, '产品2')
   clickText(tree, /^取消$/); assert.equal(cancelled, 1)
-
-  calls.length = 0
-  const documentDetail = {
-    number: 12,
-    thread: { title: '#项目文档', body: '# 产品\n\n正文' },
-    channelDocument: { kind: 'project-document', revision: 3, hash: 'a'.repeat(64), body: '# 产品\n\n正文' },
-  }
-  tree = await mount(mod.ChannelEditForm, { ...props, detail: documentDetail })
-  assert.equal(findAll(tree, (n) => n.type === 'textarea').length, 0, 'project document body is not an ordinary topic field')
-  findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '频道名')[0].props.onChange({ target: { value: '项目说明' } })
-  tree = await settle(mod.ChannelEditForm, { ...props, detail: documentDetail })
-  clickText(tree, /^保存$/)
-  await settle(mod.ChannelEditForm, { ...props, detail: documentDetail })
-  const documentPost = calls.find((c) => c.u.endsWith('/channel/update') && c.method === 'POST')
-  assert.deepEqual(documentPost.body, { repo: 'acme/chat', number: 12, title: '项目说明' }, 'document channel save omits the Agent-owned body')
 
   routes['/channel/update'] = fail(403, 'not allowed')
   tree = await mount(mod.ChannelEditForm, props)

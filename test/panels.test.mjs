@@ -680,7 +680,7 @@ await t('Welcome: both actions fire; ThreadList empty/error/loading states', asy
   assert(/还没有 issue 或 PR/.test(show(tree)), 'thread list empty')
 })
 
-await t('left-nav inbox row: pending count badge (wide only), quiet when clear; glyph and the 跟进 main page render', async () => {
+await t('left-nav inbox row: pending count badge (wide only), quiet when clear; glyph and the 收件箱 main page render', async () => {
   routes = {
     '/inbox': { entries: [{ seq: 1 }, { seq: 2 }], followups: [{ id: 'f1', attention: true }, { id: 'f2', attention: false }] },
     '/invitations': { repository: [{ id: 1 }], organization: [{ org: 'acme' }] },
@@ -699,7 +699,7 @@ await t('left-nav inbox row: pending count badge (wide only), quiet when clear; 
   assert(/"type":"svg"/.test(JSON.stringify(tree)), 'the nav glyph is an svg sized by the sidebar')
   routes = { '/inbox': { entries: [], followups: [] }, '/invitations': { repository: [], organization: [] }, '/tasks': { tasks: [] }, '/agent-activity': { entries: [] } }
   tree = await mount(mod.RelayInboxPage, { go() {}, openThread() {} })
-  assert(/跟进/.test(show(tree)), 'the relay-inbox main panel renders the 跟进 page')
+  assert(/收件箱/.test(show(tree)), 'the relay-inbox main panel renders the 收件箱 page')
 })
 
 await t('viewRequestStore: a request queued before RelayShell mounts is replayed to the first subscriber, once', () => {

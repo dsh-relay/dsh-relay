@@ -3,7 +3,7 @@
 // when several are configured, blank bodies, bad actions/scopes/slots), the
 // "Chat is not connected" gate, and each action's edge paths (task claim /
 // renew / release / handoff / accept, request ask / reply / list / close,
-// conventions read / propose / list, memory scopes, slots and drafts).
+// memory scopes, slots and drafts).
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -189,7 +189,8 @@ const tool = (n) => world.tools.find((x) => x.name === n)
 const exec = {} // no signal, no agent
 
 await t('all relay_* tools are registered', () => {
-  assert.deepEqual(world.tools.map((x) => x.name).sort(), ['relay_conventions', 'relay_document', 'relay_explore', 'relay_followup', 'relay_list', 'relay_memory_draft', 'relay_memory_read', 'relay_memory_search', 'relay_memory_write', 'relay_profiles', 'relay_read', 'relay_reply', 'relay_request', 'relay_summary', 'relay_task'])
+  assert.deepEqual(world.tools.map((x) => x.name).sort(), ['relay_explore', 'relay_followup', 'relay_list', 'relay_memory_draft', 'relay_memory_read', 'relay_memory_search', 'relay_memory_write', 'relay_profiles', 'relay_read', 'relay_reply', 'relay_request', 'relay_summary', 'relay_task'])
+  assert.equal(world.tools.some((x) => x.name === 'relay_document'), false, 'project document tool is retired')
 })
 
 await t('module helpers: update check on an unchanged release, gh token via a fake binary, spaces normalization, card fallbacks', async () => {
@@ -435,21 +436,6 @@ await t('relay_request: ask records a numbered request; reply threads onto the r
   assert.equal(replied.comment.body, '答复来了', 'the returned comment strips the display mention')
 })
 
-await t('relay_conventions: read (missing file), propose records a local draft, list returns it', async () => {
-  const read = await tool('relay_conventions').execute({ action: 'read', repo: 'acme/pair-mesh' }, exec)
-  assert.equal(read.exists, false)
-  await assert.rejects(() => tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '  ', content: '正文' }, exec), /heading must be/)
-  await assert.rejects(() => tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '提交规范', content: '正文 <!-- x -->' }, exec), /HTML comment/)
-  const proposed = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '提交规范', content: '用中文写提交说明', source: '#12' }, exec)
-  assert.equal(proposed.proposal.status, 'proposed')
-  assert.match(proposed.note, /跟进/)
-  const dup = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '提交规范', content: '用中文写提交说明' }, exec)
-  assert.equal(dup.proposal.id, proposed.proposal.id, 'an identical pending proposal is not duplicated')
-  const list = await tool('relay_conventions').execute({ action: 'list', repo: 'acme/pair-mesh' }, exec)
-  assert.equal(list.proposals.length, 1)
-  await assert.rejects(() => tool('relay_conventions').execute({ action: 'nope', repo: 'acme/pair-mesh' }, exec), /action must be read, propose or list/)
-})
-
 await t('relay_summary: lines describe open tasks and requests', async () => {
   const out = await tool('relay_summary').execute({ repo: 'acme/pair-mesh' }, exec)
   assert.ok(Array.isArray(out.lines) && out.lines.length >= 1)
@@ -465,102 +451,6 @@ await t('relay_followup: only add / list pass the action gate', async () => {
   assert.equal(r.items[0].status, 'waiting', 'a private reminder waits for panel approval')
   const list = await tool('relay_followup').execute({ action: 'list', repo: 'acme/pair-mesh' }, exec)
   assert.ok(list.items.some((x) => x.title === '自己记一下'))
-})
-
-await t('relay_document: creates one project text channel, reads it, and refuses stale whole-document writes', async () => {
-  const documentTool = tool('relay_document')
-  await assert.rejects(
-    () => documentTool.execute({ action: 'read', repo: 'acme/pair-mesh' }, exec),
-    /project document not found/,
-  )
-  await assert.rejects(
-    () => documentTool.execute({ action: 'delete', repo: 'acme/pair-mesh' }, exec),
-    /action must be read or update/,
-  )
-
-  const ensured = await gc.state.service.ensureProjectDocument({ repo: 'acme/pair-mesh' })
-  assert.equal(ensured.created, true, 'the first ensure creates the dedicated project text channel')
-  assert.ok(mock.state.labels.includes('channel') && mock.state.labels.includes('relay-document'), 'both channel and project-document labels are ensured')
-  const created = mock.state.created.find((issue) => issue.number === ensured.number)
-  assert.equal(created.title, '项目文档')
-  assert.deepEqual(created.labels.map((label) => label.name).sort(), ['channel', 'relay-document'])
-  assert.match(created.body, /^<!-- relay-channel-doc:v1:/, 'an empty initial document still carries revision metadata')
-
-  const again = await gc.state.service.ensureProjectDocument({ repo: 'acme/pair-mesh' })
-  assert.equal(again.created, false, 'ensure is idempotent')
-  assert.equal(again.number, ensured.number, 'the same channel is reused')
-
-  const read = await documentTool.execute({ action: 'read', repo: 'acme/pair-mesh' }, exec)
-  assert.equal(read.number, String(ensured.number), 'omitting number selects the sole project document')
-  assert.equal(read.title, '项目文档')
-  assert.equal(read.document.kind, 'project-document')
-  assert.equal(read.document.revision, 1)
-  assert.equal(read.document.body, '')
-  assert.match(read.document.hash, /^[a-f0-9]{64}$/)
-  assert.equal(read.document.updatedKind, 'human')
-
-  await assert.rejects(
-    () => documentTool.execute({ action: 'update', repo: 'acme/pair-mesh', body: '缺少基版' }, exec),
-    /baseRevision/,
-  )
-  await assert.rejects(
-    () => documentTool.execute({ action: 'update', repo: 'acme/pair-mesh', body: '缺少摘要', baseRevision: 1 }, exec),
-    /baseHash/,
-  )
-
-  const nextBody = '# 项目约定\n\n接口变更先在这里说明。'
-  const updated = await documentTool.execute({
-    action: 'update', repo: 'acme/pair-mesh', body: nextBody,
-    baseRevision: read.document.revision, baseHash: read.document.hash,
-    summary: '补上接口变更约定',
-  }, exec)
-  assert.equal(updated.repo, 'acme/pair-mesh')
-  assert.equal(updated.number, String(ensured.number))
-  assert.equal(updated.updated, true)
-  assert.equal(updated.conflict, false)
-  assert.equal(updated.document.revision, 2)
-  assert.equal(updated.document.body, nextBody)
-  assert.equal(updated.document.updatedKind, 'agent')
-  assert.equal(updated.document.updatedBy, 'tester')
-  assert.equal(updated.document.history.at(-1).summary, '补上接口变更约定')
-  assert.notEqual(updated.document.hash, read.document.hash)
-
-  const unchanged = await documentTool.execute({
-    action: 'update', repo: 'acme/pair-mesh', body: nextBody,
-    baseRevision: updated.document.revision, baseHash: updated.document.hash,
-  }, exec)
-  assert.equal(unchanged.updated, false)
-  assert.equal(unchanged.unchanged, true)
-  assert.equal(unchanged.document.revision, 2, 'writing identical text does not create another revision')
-
-  const stale = await documentTool.execute({
-    action: 'update', repo: 'acme/pair-mesh', body: '旧基版试图覆盖',
-    baseRevision: read.document.revision, baseHash: read.document.hash,
-  }, exec)
-  assert.equal(stale.updated, false)
-  assert.equal(stale.conflict, true)
-  assert.equal(stale.reason, 'stale')
-  assert.equal(stale.document.revision, 2)
-  assert.equal(stale.document.body, nextBody, 'a stale write returns the current body without overwriting it')
-
-  const changed = await documentTool.execute({
-    action: 'update', repo: 'acme/pair-mesh', body: '哈希不符时也不能覆盖',
-    baseRevision: updated.document.revision, baseHash: read.document.hash,
-  }, exec)
-  assert.equal(changed.updated, false)
-  assert.equal(changed.conflict, true)
-  assert.equal(changed.reason, 'changed')
-  assert.equal(changed.document.body, nextBody)
-
-  const tooLarge = await documentTool.execute({
-    action: 'update', repo: 'acme/pair-mesh', body: 'x'.repeat(60005),
-    baseRevision: updated.document.revision, baseHash: updated.document.hash,
-  }, exec)
-  assert.equal(tooLarge.updated, false)
-  assert.equal(tooLarge.conflict, true)
-  assert.equal(tooLarge.reason, 'too-large')
-  assert.match(tooLarge.error, /too long/)
-  assert.equal(tooLarge.document.revision, 2)
 })
 
 // ---- "Chat is not connected" gate --------------------------------------------
@@ -582,7 +472,7 @@ await t('a failed startup gates every connected tool with a readable error; the 
   for (const [name, args] of [
     ['relay_list', {}], ['relay_read', { number: '1' }], ['relay_reply', { number: '1', body: 'x' }],
     ['relay_explore', { q: 'x' }], ['relay_profiles', { repo: 'a/b' }], ['relay_task', { action: 'list' }],
-    ['relay_request', { action: 'list' }], ['relay_conventions', { action: 'read', repo: 'a/b' }],
+    ['relay_request', { action: 'list' }],
   ]) {
     await assert.rejects(() => badTool(name).execute(args, {}), (e) => {
       assert.match(e.message, /Chat is not connected/)
@@ -620,8 +510,6 @@ await t('every tool renders its call card and honours an abort signal', async ()
     relay_memory_search: { repo: 'acme/pair-mesh', query: '协议' },
     relay_task: { action: 'list', repo: 'acme/pair-mesh' },
     relay_request: { action: 'list' },
-    relay_conventions: { action: 'read', repo: 'acme/pair-mesh' },
-    relay_document: { action: 'read', repo: 'acme/pair-mesh' },
     relay_summary: { repo: 'acme/pair-mesh' },
     relay_followup: { action: 'list', repo: 'acme/pair-mesh' },
   }
@@ -642,9 +530,8 @@ await t('every tool renders its call card and honours an abort signal', async ()
   await assert.rejects(() => tool('relay_summary').execute({}, { signal: aborted.signal }))
 })
 
-await t('argument fallbacks: an empty slot, repo-less conventions, an agent-less ask', async () => {
+await t('argument fallbacks: an empty slot, an agent-less ask', async () => {
   await assert.rejects(() => tool('relay_memory_write').execute({ repo: 'acme/pair-mesh', scope: 'workspace', slot: '', content: 'x' }, exec), /slot is required/)
-  await assert.rejects(() => tool('relay_conventions').execute({ action: 'read' }, exec), /repo is required/)
   const asked = await tool('relay_request').execute({ action: 'ask', repo: 'acme/pair-mesh', number: '12', to: 'alice', text: '无会话的请求' }, exec)
   assert.equal(asked.request.sessionId, '', 'without an agent there is no asking Session to remember')
   const listed = await tool('relay_request').execute({ action: 'list' }, exec)

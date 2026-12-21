@@ -44,7 +44,7 @@ const channelIssue = {
 }
 
 async function startMockGitHub() {
-  const state = { posts: [], issues: [], createdChannels: [], projectDocumentIssues: [], projectDocumentLabels: [], comments: [...commentsFor12], notifications: [{
+  const state = { posts: [], issues: [], createdChannels: [], comments: [...commentsFor12], notifications: [{
     id: 'n-1', reason: 'mention', updated_at: '2026-12-19T10:00:00Z',
     subject: { title: '后端通讯协议', url: 'https://api.github.com/repos/acme/pair-mesh/issues/12', type: 'Issue' },
     repository: { full_name: 'acme/pair-mesh' },
@@ -107,41 +107,6 @@ async function startMockGitHub() {
     }
     if (req.method === 'GET' && p === '/repos/acme/chat') return send(200, { full_name: 'acme/chat', private: false, html_url: 'https://github.com/acme/chat', permissions: { admin: false, push: false, pull: true } })
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues') return send(200, state.listOverride ? state.listOverride() : [threadIssue, prIssue, ...(state.created || [])])
-    if (req.method === 'GET' && p === '/repos/acme/new/issues') return send(200, state.projectDocumentIssues)
-    const newIssue = /^\/repos\/acme\/new\/issues\/(\d+)$/.exec(p)
-    if (newIssue) {
-      const issue = state.projectDocumentIssues.find((row) => String(row.number) === newIssue[1])
-      if (!issue) return send(404, { message: 'Not Found' })
-      if (req.method === 'GET') return send(200, issue)
-      if (req.method === 'PATCH') return readBodyLater((parsed) => {
-        Object.assign(issue, parsed, { updated_at: '2026-12-19T12:01:00Z' })
-        send(200, issue)
-      })
-    }
-    const newLabel = /^\/repos\/acme\/new\/labels\/([^/]+)$/.exec(p)
-    if (req.method === 'GET' && newLabel) {
-      const name = decodeURIComponent(newLabel[1])
-      return state.projectDocumentLabels.includes(name) ? send(200, { name }) : send(404, { message: 'Not Found' })
-    }
-    if (req.method === 'POST' && p === '/repos/acme/new/labels') {
-      return readBodyLater((b) => {
-        if (!state.projectDocumentLabels.includes(b.name)) state.projectDocumentLabels.push(b.name)
-        send(201, { name: b.name, color: b.color })
-      })
-    }
-    if (req.method === 'POST' && p === '/repos/acme/new/issues') {
-      return readBodyLater((parsed) => {
-        const number = 40 + state.projectDocumentIssues.length
-        const issue = {
-          id: 8000 + number, number, title: parsed.title, state: 'open', user: { login: 'tester' }, comments: 0,
-          created_at: '2026-12-19T12:00:00Z', updated_at: '2026-12-19T12:00:00Z',
-          html_url: `https://github.com/acme/new/issues/${number}`, body: parsed.body || '',
-          labels: (parsed.labels || []).map((name) => ({ name })), assignees: [],
-        }
-        state.projectDocumentIssues.push(issue)
-        send(201, issue)
-      })
-    }
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/labels/relay-task') return state.relayTaskLabel ? send(200, { name: 'relay-task' }) : send(404, { message: 'Not Found' })
     if (req.method === 'POST' && p === '/repos/acme/pair-mesh/labels') { state.relayTaskLabel = true; return readBodyLater((b) => send(201, { name: b.name, color: b.color })) }
     if (req.method === 'GET' && p === '/repos/acme/chat/issues') return send(200, [channelIssue])
@@ -220,13 +185,6 @@ async function startMockGitHub() {
       return
     }
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12') return send(200, threadIssue)
-    // contents API for the shared conventions file
-    if (req.method === 'GET' && p === '/repos/acme/pair-mesh/contents/.pair/CONVENTIONS.md') {
-      return state.conventions ? send(200, { type: 'file', sha: state.conventionsSha, content: Buffer.from(state.conventions).toString('base64') }) : send(404, { message: 'Not Found' })
-    }
-    if (req.method === 'PUT' && p === '/repos/acme/pair-mesh/contents/.pair/CONVENTIONS.md') {
-      return readBodyLater((b) => { state.conventions = Buffer.from(b.content, 'base64').toString('utf8'); state.conventionsSha = 'sha-' + (state.conventionsWrites = (state.conventionsWrites || 0) + 1); state.conventionsMessages = [...(state.conventionsMessages || []), b.message]; send(200, { content: { sha: state.conventionsSha }, commit: { sha: 'c' + state.conventionsWrites } }) })
-    }
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/pulls/3') return send(200, { state: 'closed', merged: true })
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12/comments') return send(200, [...state.comments].reverse())
     if (req.method === 'POST' && p === '/repos/acme/pair-mesh/issues') {
@@ -415,7 +373,7 @@ await t('startup connects as the viewer and parks the mention in the inbox', asy
 })
 
 await t('registers chat, personal follow-up and memory tools', () => {
-  assert.deepEqual(world.tools.map((x) => x.name).sort(), ['relay_conventions', 'relay_document', 'relay_explore', 'relay_followup', 'relay_list', 'relay_memory_draft', 'relay_memory_read', 'relay_memory_search', 'relay_memory_write', 'relay_profiles', 'relay_read', 'relay_reply', 'relay_request', 'relay_summary', 'relay_task'])
+  assert.deepEqual(world.tools.map((x) => x.name).sort(), ['relay_explore', 'relay_followup', 'relay_list', 'relay_memory_draft', 'relay_memory_read', 'relay_memory_search', 'relay_memory_write', 'relay_profiles', 'relay_read', 'relay_reply', 'relay_request', 'relay_summary', 'relay_task'])
   for (const tool of world.tools) {
     assert.equal(typeof tool.execute, 'function', tool.name)
     assert.ok(tool.output?.schema, tool.name)
@@ -1330,7 +1288,7 @@ await t('GET /channels lists labeled channel issues; POST /channel creates one w
   assert.equal(c.body.issue.number, 21)
   assert.equal(c.body.issue.title, '#产品')
   assert.deepEqual(mock.state.createdChannels.at(-1).labels, ['channel'])
-  assert.equal(mock.state.createdChannels.at(-1).body, '产品讨论', 'an ordinary channel stores its topic directly, without a document footer')
+  assert.equal(mock.state.createdChannels.at(-1).body, '产品讨论', 'an ordinary channel stores its topic directly')
 
   const me = await getJson('/me')
   assert.equal(me.body.chatRepo, 'acme/chat')
@@ -1468,9 +1426,6 @@ await t('POST /setup/repo appends to config.repos through the config editor', as
   assert.deepEqual(r.repos, ['a/b', 'acme/new'])
   assert.equal(edits[0].entry, 'entry-1')
   assert.deepEqual(edits[0].next.repos, ['a/b', 'acme/new'])
-  assert.equal(r.documentNumber, 40, 'adding a project creates its dedicated project document channel')
-  assert.deepEqual(mock.state.projectDocumentLabels.sort(), ['channel', 'relay-document'])
-  assert.deepEqual(mock.state.projectDocumentIssues[0].labels.map((label) => label.name).sort(), ['channel', 'relay-document'])
   // Dedupe: adding the same repo again does not duplicate.
   const r2 = await call('/setup/repo', { method: 'POST', body: { repo: 'a/b' } })
   assert.deepEqual(r2.repos, ['a/b'])
@@ -1479,7 +1434,7 @@ await t('POST /setup/repo appends to config.repos through the config editor', as
   assert.match(String(r3.error), /owner\/name/)
 })
 
-await t('POST /setup/repo/remove removes one entry from config.repos; validates, protects team repo and unknown entries', async () => {
+await t('POST /setup/repo/remove removes one entry from config.repos; validates, allows chatRepo and rejects unknown entries', async () => {
   // The plugin's `config` closure is what a second removal would read, so each
   // scenario gets its own applied world (a real configEditor edit restarts the
   // plugin with the new repos; this double just records the next config).
@@ -1511,11 +1466,11 @@ await t('POST /setup/repo/remove removes one entry from config.repos; validates,
   const rBad = await invalid.call('/setup/repo/remove', { method: 'POST', body: { repo: 'not a repo' } })
   assert.match(String(rBad.error), /owner\/name/)
   assert.equal(invalid.edits.length, 0, 'no editor call for invalid input')
-  // the team (chatRepo) repo cannot be removed from the project list
-  const team = await world(['a/b'])
+  // the chatRepo can be removed from the project list like any other project
+  const team = await world(['a/b', 'acme/team'])
   const rTeam = await team.call('/setup/repo/remove', { method: 'POST', body: { repo: 'acme/team' } })
-  assert.match(String(rTeam.error), /团队仓库不能从项目中移除/)
-  assert.equal(team.edits.length, 0, 'no editor call for the team repo')
+  assert.deepEqual(rTeam.repos, ['a/b'])
+  assert.equal(team.edits.length, 1, 'the editor removes the chatRepo entry')
 })
 
 await t('POST /setup/repo merges into the current config.repos, not the list this plugin loaded', async () => {
@@ -1762,48 +1717,6 @@ await t('collaboration: the dependency watcher baselines, then announces a depen
   } finally { mock.state.listOverride = origList }
 })
 
-await t('conventions: propose writes nothing; approve commits .pair/CONVENTIONS.md through the tracker; read reflects it; reject stays local', async () => {
-  const read0 = await tool('relay_conventions').execute({ action: 'read', repo: 'acme/pair-mesh' }, {})
-  assert.equal(read0.exists, false)
-  const proposed = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '时间字段', content: '统一使用 UTC。', source: '#12' }, {})
-  assert.equal(proposed.proposal.status, 'proposed'); assert.equal(proposed.proposal.by, 'tester')
-  assert.equal(mock.state.conventionsWrites, undefined, 'nothing committed yet')
-  const viaRoutes = await getJson('/conventions?repo=acme%2Fpair-mesh')
-  assert.equal(viaRoutes.body.proposals.length, 1); assert.equal(viaRoutes.body.shared.exists, false)
-  const approved = await postJson('/conventions/approve', { id: proposed.proposal.id })
-  assert.equal(approved.status, 200); assert.equal(approved.body.proposal.status, 'approved')
-  assert.equal(mock.state.conventionsWrites, 1, 'one commit'); assert.match(mock.state.conventionsMessages[0], /时间字段/)
-  const read1 = await tool('relay_conventions').execute({ action: 'read', repo: 'acme/pair-mesh' }, {})
-  assert.equal(read1.exists, true); assert.equal(read1.entries[0].heading, '时间字段'); assert.equal(read1.entries[0].by, 'tester')
-  const rejected = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '不要', content: 'x' }, {})
-  assert.equal((await postJson('/conventions/reject', { id: rejected.proposal.id })).body.proposal.status, 'rejected')
-  assert.equal(mock.state.conventionsWrites, 1, 'a rejected proposal never commits')
-  const reproposed = await tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '不要', content: 'x' }, {})
-  assert.equal(reproposed.proposal.status, 'proposed', 'identical content can be re-proposed after a rejection')
-  assert.equal((await postJson('/conventions/reject', { id: reproposed.proposal.id })).body.proposal.status, 'rejected')
-  await assert.rejects(() => tool('relay_conventions').execute({ action: 'propose', repo: 'acme/pair-mesh', heading: '', content: 'x' }, {}), /heading/)
-  assert.equal((await postJson('/conventions/approve', { id: 'nope' })).status, 400)
-})
-
-await t('an Agent Request wake carries the shared conventions so the answering Agent works from the team rules', async () => {
-  mock.state.comments.push({ id: 8001, user: { login: 'xiaoli' }, body: '@tester 接口定了吗？\n\n<!-- relay-request ' + JSON.stringify({ id: 'rfeedface00', kind: 'ask', from: 'xiaoli', to: 'tester', at: Date.now() }) + ' -->', created_at: new Date().toISOString(), html_url: 'u' })
-  const steered = []
-  const agent = { id: 'sess-conv', session: { header: {} }, steer: (m) => steered.push(m) }
-  for (const fn of world.handlers.get('agent/created') ?? []) fn({ agent })
-  const before = gc.inbox.size
-  await gc.onEvent({ repo: 'acme/pair-mesh', number: 12, title: 'x', reason: 'mention', type: 'Issue', url: '', updatedAt: '' })
-  // Incoming request markers are untrusted: they park for human admission.
-  const parked = gc.inbox.list().find((e) => e.reason === 'request' && e.requestId === 'rfeedface00')
-  assert.ok(parked, 'the request is parked in the inbox instead of waking the Agent automatically')
-  assert.equal(steered.length, 0, 'no automatic delivery before the human admits it')
-  gc.inbox.take(parked.seq)
-  const accepted = await gc.deliverEvent(parked, agent.id)
-  assert.ok(!accepted.error, 'delivery after human admission succeeds')
-  const delivered = steered.map((m) => m.content.map((c) => c.text).join('')).join('\n')
-  assert.match(delivered, /项目共享约定/, 'shared conventions section present')
-  assert.match(delivered, /时间字段/, 'and it carries the approved convention')
-})
-
 await t('read-only sandbox: a Session woken by a request is refused state-changing tools; a human message lifts it', async () => {
   // Capture the guard the plugin registers by applying a fresh ctx whose tools.guard records.
   const w = makeCtx()
@@ -1880,78 +1793,6 @@ await t('a thread wake opens one conversation per thread and reuses it', async (
     assert.equal(created.length, 2, 'a different thread gets its own conversation')
     assert.notEqual(other.sessionId, created[0].id)
   } finally { world.ctx.get = oldGet }
-})
-
-await t('one-click project-document drafting opens one ordinary conversation and tracks the Agent writeback', async () => {
-  const isolated = await startMockGitHub()
-  const created = []
-  const prompts = []
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rl-doc-draft-'))
-  const w = makeCtx()
-  const sessionController = {
-    async create(request) {
-      const sessionId = 'sess-doc-' + (created.length + 1)
-      created.push({ sessionId, request })
-      w.agentMap.set(sessionId, { id: sessionId, session: { header: { cwd: request.cwd || '' } } })
-      return { sessionId }
-    },
-    async prompt(request) {
-      prompts.push(request)
-      return { accepted: true }
-    },
-  }
-  w.ctx.get = (k) => k === 'sessionController' ? sessionController : undefined
-  const owner = { id: 'sess-owner', session: { header: { cwd: os.tmpdir() } } }
-  w.agentMap.set(owner.id, owner)
-  try {
-    apply(w.ctx, {
-      repos: ['acme/new'], token: 'test-token', apiBase: isolated.url, pollSeconds: 3600, httpApi: true,
-      memoryFile: path.join(temp, 'memory.json'), memoryFilesDir: path.join(temp, 'memory'),
-    })
-    await w.ctx.relay.state.ready
-    const ensured = await w.ctx.relay.state.service.ensureProjectDocument({ repo: 'acme/new' })
-    const base = ensured.document
-    assert.equal(base.revision, 1)
-    assert.equal(base.body, '')
-
-    const route = w.routes.find((r) => r.path === '/api/relay')
-    const call = async (p, init) => { const { req, res } = mockReqRes(p, init); await route.handler(req, res); return res }
-    const input = { sessionId: owner.id, repo: 'acme/new', number: ensured.number, baseRevision: base.revision, baseHash: base.hash }
-    const startedRes = await call('/project/document/draft', { method: 'POST', body: input })
-    assert.equal(startedRes.status, 200, JSON.stringify(startedRes.__body))
-    const started = startedRes.__body
-    assert.equal(started.sessionId, 'sess-doc-1')
-    assert.equal(started.status, 'running')
-    assert.equal(created.length, 1, 'a new ordinary conversation is created')
-    assert.equal(created[0].request.workspaceId, undefined)
-    assert.equal(created[0].request.cwd, os.tmpdir(), 'the new conversation works in the owning DSH project directory')
-    assert.equal(created[0].request.parentSession, undefined)
-    assert.equal(prompts.length, 1, 'its first prompt is delivered immediately')
-    assert.equal(prompts[0].sessionId, 'sess-doc-1')
-    assert.equal(prompts[0].mode, 'queue')
-    const prompt = prompts[0].content[0].text
-    for (const fragment of ['relay-project-document', 'acme/new#' + ensured.number, 'baseRevision=1', base.hash, '明确授权', '不要重试', os.tmpdir()]) {
-      assert.ok(prompt.includes(fragment), 'prompt includes ' + fragment)
-    }
-
-    const duplicate = await call('/project/document/draft', { method: 'POST', body: input })
-    assert.equal(duplicate.status, 409, 'the same empty document has only one running draft')
-    assert.equal(created.length, 1, 'no second conversation for a double click')
-
-    const updated = await w.ctx.relay.state.service.updateProjectDocument({
-      repo: 'acme/new', number: ensured.number, baseRevision: base.revision, baseHash: base.hash,
-      body: '# 项目\n\n基于代码和文档写出的第一版。', summary: '起草项目文档首版',
-    })
-    assert.equal(updated.updated, true)
-    for (const fn of w.handlers.get('agent/status') ?? []) fn({ agent: { id: 'sess-doc-1' }, status: 'idle' })
-    assert.ok(await waitFor(() => w.ctx.relay.documentDraftGet(started.id)?.status === 'done'), 'idle settles the job as done')
-    const done = w.ctx.relay.documentDraftGet(started.id)
-    assert.equal(done.revision, 2)
-  } finally {
-    for (const dispose of w.effects) if (typeof dispose === 'function') { try { dispose() } catch { /* ignore */ } }
-    await new Promise((resolve) => isolated.server.close(resolve))
-    fs.rmSync(temp, { recursive: true, force: true })
-  }
 })
 
 await t('POST /inbox/accept delivers a parked mention into the thread conversation, not the panel Session', async () => {

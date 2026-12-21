@@ -185,9 +185,9 @@ assert_(/me\/new/.test(text), 'repository picker appears right after connecting'
   const c = find(t, (n) => n.type === 'button' && (n.children ?? []).includes('连接账号'))
   assert_(c, 'it offers a 连接账号 button')
   c.props.onClick(); assert_(connects === 1, 'the button re-opens the wizard')
-  const i = find(t, (n) => n.type === 'button' && (n.children ?? []).includes('打开跟进'))
-  assert_(i, 'follow-ups stay reachable while disconnected')
-  i.props.onClick(); assert_(inbox === 1, 'follow-ups button works')
+  const i = find(t, (n) => n.type === 'button' && (n.children ?? []).includes('打开收件箱'))
+  assert_(i, 'inbox stays reachable while disconnected')
+  i.props.onClick(); assert_(inbox === 1, 'inbox button works')
 }
 
 console.log(`setup wizard: ${passed} passed${process.exitCode ? ' (with failures)' : ''}`)

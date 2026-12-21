@@ -48,7 +48,7 @@ async function startMock() {
       created_at: '2026-12-19T09:59:00Z', html_url: 'https://github.com/acme/pair-mesh/issues/12#issuecomment-501',
     }],
     otherComments: new Map(), giteeIssues: [], giteeComments: [], giteePolls: 0,
-    labels: ['relay-task'], failDocument: false,
+    labels: ['relay-task'],
   }
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
@@ -63,9 +63,6 @@ async function startMock() {
     if (req.method === 'GET' && p === '/repos/acme/ui/issues/1/comments') return send(200, [])
     if (req.method === 'GET' && p === '/repos/acme/chat/issues') return send(200, [])
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues') {
-      if (state.failDocument && String(u.searchParams.get('labels') || '').includes('relay-document')) {
-        return send(503, { message: 'document service unavailable' })
-      }
       return send(200, [threadIssue, expiredTaskIssue, ...state.created])
     }
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12') return send(200, threadIssue)
@@ -519,11 +516,8 @@ await t('createProjectForRepo: clones the clean URL with GIT_ASKPASS, resets ori
   })
   assert.equal(r.ok, true)
   assert.equal(r.workspaceId, 'ws-9')
-  const documentIssue = mock.state.created.find((issue) => issue.labels.some((label) => label.name === 'relay-document'))
-  assert.ok(documentIssue, 'creating a project also creates its dedicated project document channel')
-  assert.equal(r.documentNumber, documentIssue.number)
-  assert.equal(documentIssue.title, '项目文档')
-  assert.deepEqual(documentIssue.labels.map((label) => label.name).sort(), ['channel', 'relay-document'])
+  assert.deepEqual(mock.state.created, [], 'creating a project does not create a project document issue')
+  assert.equal('documentNumber' in r, false)
   assert.deepEqual(created, [target])
   assert.equal(gitCalls[0][2], 'https://github.com/acme/pair-mesh.git', 'the clone URL is the clean one')
   assert.ok(!gitCalls.flat().join(' ').includes('test-token'), 'the token never appears in git argv')
@@ -533,13 +527,10 @@ await t('createProjectForRepo: clones the clean URL with GIT_ASKPASS, resets ori
   assert.match(gitCalls[1].join(' '), /set-url origin https:\/\/github\.com\/acme\/pair-mesh\.git/, 'origin is reset to the clean URL')
   await assert.rejects(() => gc.createProjectForRepo('not-a-repo'), /invalid repository/)
   services.workspaceRegistry = { list: () => [{ id: 'ws-1', path: checkout, title: 'proj' }], create: async () => { throw new Error('should not create again') } }
-  mock.state.failDocument = true
   const existing = await gc.createProjectForRepo('acme/pair-mesh', {
     runGit: async () => { throw new Error('should not clone again') },
   })
   assert.equal(existing.already, true, 'a repo whose workspace exists is not cloned again')
-  assert.match(existing.documentWarning, /document service unavailable/, 'a document-channel failure does not block opening an existing project')
-  mock.state.failDocument = false
   delete services.workspaceRegistry
 })
 
@@ -653,7 +644,7 @@ await t('setup wizard: a stored token reconnects the provider; errors are readab
   assert.equal(gc.state.viewer.login, 'tester', 'the Host reconnected')
 })
 
-await t('setup wizard: addRepo appends to config via the editor; removeRepo guards chat + unknown repos', async () => {
+await t('setup wizard: addRepo appends to config via the editor; removeRepo rejects unknown repos', async () => {
   let saved
   services.configEditor = { edit: async (entry, fn) => { saved = fn({ repos: ['acme/pair-mesh'] }) } }
   const added = await drive(handler, '/setup/repo', { method: 'POST', body: { repo: 'gitee:acme/api' } })
@@ -666,7 +657,7 @@ await t('setup wizard: addRepo appends to config via the editor; removeRepo guar
   assert.match(badFormat.__body.error, /owner\/name/)
   const chatRepoRemove = await drive(handler, '/setup/repo/remove', { method: 'POST', body: { repo: 'acme/chat' } })
   assert.equal(chatRepoRemove.status, 400)
-  assert.match(chatRepoRemove.__body.error, /团队仓库不能从项目中移除/)
+  assert.match(chatRepoRemove.__body.error, /不在项目列表中/)
   const unknownRemove = await drive(handler, '/setup/repo/remove', { method: 'POST', body: { repo: 'acme/ghost' } })
   assert.equal(unknownRemove.status, 400)
   assert.match(unknownRemove.__body.error, /不在项目列表中/)
@@ -711,7 +702,7 @@ await t('panel routes: wake gate and inbox accept / dismiss / seen', async () =>
   assert.equal(dismiss.__body.ok, true)
 })
 
-await t('panel routes: setup/status, invitations, org members, profiles, tasks, conventions, permissions, usage', async () => {
+await t('panel routes: setup/status, invitations, org members, profiles, tasks, permissions, usage', async () => {
   const status = await drive(handler, '/setup/status')
   assert.equal(status.__body.connected, true)
   assert.equal(status.__body.github, true)
@@ -731,13 +722,6 @@ await t('panel routes: setup/status, invitations, org members, profiles, tasks, 
   assert.equal(claimMissing.status, 400)
   const rel = await drive(handler, '/tasks/release', { method: 'POST', body: { repo: 'acme/pair-mesh', number: '20' } })
   assert.equal(rel.status, 400, 'releasing someone else\'s claim is refused')
-  const propose = await drive(handler, '/conventions/propose', { method: 'POST', body: { repo: 'acme/pair-mesh', heading: '评审', content: '两人评审后合并' } })
-  assert.equal(propose.status, 200)
-  const conventions = await drive(handler, '/conventions?repo=acme%2Fpair-mesh')
-  assert.equal(conventions.__body.shared.exists, false)
-  assert.equal(conventions.__body.proposals.length, 1)
-  const approve = await drive(handler, '/conventions/approve', { method: 'POST', body: { id: 'unknown' } })
-  assert.equal(approve.status, 400)
   const perms = await drive(handler, '/permissions')
   assert.equal(perms.__body.behaviours.length, 7)
   const grant = await drive(handler, '/permissions/grant', { method: 'POST', body: { behaviour: 'code.modify', ttlSeconds: 60 } })
@@ -1287,29 +1271,6 @@ await t('deliverEvent: reply without author, channel memory note, title-less wak
   world.handlers.get('agent/turn-stopping').forEach((h) => h({ agent: { id: agent.id } }))
 })
 
-await t('conventions: provider client shape decides read/write behaviour; digest failures are contained', async () => {
-  const prevClient = gc.state.clients.github
-  try {
-    // a client without readFile answers "no conventions"; without writeFile approve refuses
-    gc.state.clients.github = {}
-    const none = await gc.conventions.read('acme/pair-mesh')
-    assert.equal(none.exists, false, 'a client without readFile reads no conventions')
-    const prop1 = await gc.conventions.propose({ heading: '临时约定', body: '过渡期的约定', repo: 'acme/pair-mesh', by: 'tester' })
-    await assert.rejects(() => gc.conventions.approve(prop1.id, { by: 'tester' }), /cannot write files/)
-    // a throwing readFile is contained by the wake digest
-    gc.state.clients.github = { ...prevClient, readFile: async () => { throw new Error('contents down') }, writeFile: async () => ({ sha: 's2' }) }
-    const r = await gc.deliverEvent({ repo: 'acme/pair-mesh', number: 12, reason: 'comment', title: threadIssue.title }, agent.id)
-    assert.ok(r.messageId, 'the wake survived the conventions digest failure')
-    // a working readFile + writeFile completes the approval
-    const text = '# proj conventions\n<!-- relay-conventions v1 -->\n'
-    gc.state.clients.github = { ...prevClient, readFile: async () => ({ text, sha: 's1' }), writeFile: async () => ({ sha: 's2' }) }
-    const prop2 = await gc.conventions.propose({ heading: '成文约定', body: '会被批准的约定', repo: 'acme/pair-mesh', by: 'tester' })
-    const approved = await gc.conventions.approve(prop2.id, { by: 'tester' })
-    assert.equal(approved.status, 'approved')
-  } finally { gc.state.clients.github = prevClient }
-  await gc.conventions.reject((await gc.conventions.propose({ heading: '丢弃', body: '不会被批准', repo: 'acme/pair-mesh', by: 'tester' })).id)
-})
-
 await t('memory init: shape and project guards; cancel tolerates a bad repo', async () => {
   await assert.rejects(() => gc.memoryInitStart({ sessionId: agent.id, repo: 'acme/other' }), /只能初始化当前 Session 所属项目的记忆/)
   const noCwd = steerRecorder('sess-nocwd2', undefined)
@@ -1562,10 +1523,10 @@ await t('setup routes: absent token/repo bodies and hostile editor payloads', as
   services.configEditor = { edit: async (entry, fn) => { saved = fn({ repos: ['acme/chat'], chatRepo: 'acme/chat' }) } }
   const chatRemove = await drive(handler, '/setup/repo/remove', { method: 'POST', body: { repo: 'acme/chat' } })
   assert.equal(chatRemove.status, 400)
-  assert.match(chatRemove.__body.error, /团队仓库不能从项目中移除/, 'the editor-level chatRepo guard fires too')
+  assert.match(chatRemove.__body.error, /不在项目列表中/, 'chatRepo outside the project list is rejected like any unknown repo')
   services.configEditor = { edit: async (entry, fn) => { saved = fn(null) } }
   const chatRemove2 = await drive(handler, '/setup/repo/remove', { method: 'POST', body: { repo: 'acme/chat' } })
-  assert.equal(chatRemove2.status, 400, 'the config-level guard still refuses the chat repo')
+  assert.equal(chatRemove2.status, 400, 'a repo absent from config.repos stays rejected')
   delete services.configEditor
 })
 

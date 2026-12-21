@@ -163,8 +163,8 @@ assert(!/rl-project-row is-active/.test(flat), 'the chat repo is never duplicate
 assert(/rl-inbox-entry/.test(flat), 'the Agent inbox sits outside the project tree')
 { const iProjects = flat.indexOf('"rl-projects"'), iGuilds = flat.indexOf('"rl-guilds"'), iTeam = flat.indexOf('"rl-team is-active"')
   assert(iProjects !== -1 && iGuilds !== -1 && iTeam !== -1 && iProjects < iGuilds && iGuilds < iTeam, 'projects sit above the community Spaces') }
-assert(/公会/.test(guildBlock(flat)), 'the group is titled 公会')
-// The rail opens with [Relay mark] 接力 + one low-frequency people action.
+assert(/Space/.test(guildBlock(flat)), 'the unnamed group is titled Space')
+// The rail opens with [Relay mark] 接力.
 // Projects and Spaces then share one compact head structure: [toggle] [title] [+].
 {
   const brandline = blockBetween(flat, '"rl-sidebar-brandline"', '"rl-inbox-entry')
@@ -173,12 +173,12 @@ assert(/公会/.test(guildBlock(flat)), 'the group is titled 公会')
   // `rl-projects-head` class, so a bare substring search would find it first.
   const projHead = (() => { const i = flat.indexOf('"rl-projects-head"'); const end = flat.indexOf('rl-project-row', i); return flat.slice(i, end === -1 ? i + 1600 : end) })()
   assert(/rl-team-mark/.test(brandline) && /接力/.test(brandline), 'the Relay mark and wordmark lead the rail')
-  assert(/rl-sidebar-partner/.test(brandline) && /找搭子/.test(brandline), 'the low-weight partner action shares the brand line')
+  assert(!/找搭子/.test(flat), 'the static find-a-partner entry is gone')
   assert(!/rl-team-mark/.test(teamHead), 'the Space head no longer repeats the Relay mark')
   assert(!/"rl-sidebar-brand"/.test(flat), 'no separate legacy brand row')
   assert(/rl-section-toggle/.test(teamHead) && /rl-section-toggle/.test(projHead), 'both heads carry a toggle')
   assert(!/rl-identity/.test(teamHead), 'the Space head no longer repeats the identity (Settings → Accounts shows it)')
-  assert(/aria-label":"公会操作"/.test(teamHead) && /aria-label":"添加项目"/.test(projHead), 'both heads end with a + of their own') }
+  assert(/aria-label":"Space 操作"/.test(teamHead) && /aria-label":"添加项目"/.test(projHead), 'both heads end with a + of their own') }
 assert(/大厅/.test(guildBlock(flat)), 'team channels are listed in the Space group (chat repo == active repo here)')
 
 // Navigation belongs to the host tab strip: the chat header has no overflow
@@ -214,7 +214,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
     }
     return fetch0(url, init)
   }
-  let btn = findNode(expand(tree), (n) => n.type === 'button' && n.props?.['aria-label'] === '公会操作')
+  let btn = findNode(expand(tree), (n) => n.type === 'button' && n.props?.['aria-label'] === 'Space 操作')
   assert(!!btn, 'the Space head has one + menu')
   btn.props.onClick()
   for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 40)); tree = render() }
@@ -245,7 +245,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
   assert(!/rl-space-invite/.test(f), 'clicking 收起 collapses the Space invite form')
 
   // Re-open from the Space + menu, then click outside the form: it collapses.
-  btn = findNode(expand(tree), (n) => n.type === 'button' && n.props?.['aria-label'] === '公会操作')
+  btn = findNode(expand(tree), (n) => n.type === 'button' && n.props?.['aria-label'] === 'Space 操作')
   btn.props.onClick()
   for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 40)); tree = render() }
   const inviteAgain = findNode(expand(tree), (n) => n.type === 'button' && n.props?.role === 'menuitem' && JSON.stringify(n.children ?? []).includes('邀请进公会'))
@@ -309,7 +309,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
   { const tb = t; let toggle = null
     ;(function find(n) { if (n == null || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(find); return }
       // Two groups share the toggle class (团队 and 项目); pick the one whose title is 团队.
-      if (n.type === 'button' && /rl-section-toggle/.test(String(n.props?.className)) && JSON.stringify(n.children ?? []).includes('公会')) { toggle = n; return }
+      if (n.type === 'button' && /rl-section-toggle/.test(String(n.props?.className)) && JSON.stringify(n.children ?? []).includes('Space')) { toggle = n; return }
       for (const c of n.children ?? []) find(c) })(tb)
     assert(toggle, 'the team toggle exists')
     toggle.props.onClick()
@@ -321,7 +321,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
     assert(/aria-expanded":"false"/.test(folded), 'toggle reports collapsed')
   // Unfold so the row is clickable again.
   { let tg2 = null; (function find(n) { if (n == null || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(find); return }
-      if (n.type === 'button' && /rl-section-toggle/.test(String(n.props?.className)) && JSON.stringify(n.children ?? []).includes('公会')) { tg2 = n; return }
+      if (n.type === 'button' && /rl-section-toggle/.test(String(n.props?.className)) && JSON.stringify(n.children ?? []).includes('Space')) { tg2 = n; return }
       for (const c of n.children ?? []) find(c) })(t)
     tg2.props.onClick()
     for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 40)); t = render() } }
@@ -424,7 +424,7 @@ assert(!/rl-identity/.test(flat), 'the sidebar no longer carries the signed-in i
   assert(f.includes('"团队"') && f.includes('"社区"'), 'both Space names are rendered')
   assert((f.match(/rl-space-channels/g) || []).length >= 2, 'both Spaces show their channel list')
   assert(/#大厅/.test(f) && /#后端/.test(f), 'channels from both Spaces are listed')
-  assert((f.match(/aria-label":"公会操作"/g) || []).length === 2, 'each Space has its own + menu')
+  assert((f.match(/aria-label":"Space 操作"/g) || []).length === 2, 'each Space has its own + menu')
   // Fold the second Space only: its channels go, the first Space is untouched.
   const toggles = []
   ;(function find(n) { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(find); return }

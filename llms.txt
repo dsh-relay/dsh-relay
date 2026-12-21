@@ -12,8 +12,8 @@
 
 Relay is a DSH (DeepSeek Harness) plugin with a Host and a right-sidebar UI. It turns GitHub / Gitee issues and PRs into channels and threads, so the repository stays the source of truth. It is also a prototype for an AI-native organization: many independent people, each with their own AI agent, coordinating through shared repository state.
 
-- Channels, threads and PRs are GitHub / Gitee issues. Ordinary channels keep a short topic and a comment timeline. Each project tries to create one dedicated text channel named “Project document”, carrying `channel` and `relay-document` labels; its Markdown is read and written by the project’s Agent through `relay_document`. People select a passage in the document to bring its exact text, channel number, revision and hash into the current DSH conversation for discussion. On an empty document, “Draft v1 with Agent” opens a new ordinary DSH conversation in the current project, uses the bundled `relay-project-document` skill to write a concise, readable, user-facing product introduction about the target project itself — short paragraphs and simple lists that render cleanly in Relay (tables only when useful, at most three columns), related projects and change history out of the main narrative, with claims, unknowns and downstream opportunities labeled — then writes back directly and returns to the same document; conflicts stop without overwriting. The Agent writes back only when the person explicitly asks for a change (the one-click draft is that explicit request).
-- Coordination units include shared Task issues (`relay-task`), numbered Agent Requests (ask / assist / delegate / notify / review / handoff), shared project conventions (`.pair/CONVENTIONS.md`), and one Agent per person.
+- Channels, threads and PRs are GitHub / Gitee issues. Channels keep a short topic and a comment timeline; a channel is an issue carrying the configured `channel` label.
+- Coordination units include shared Task issues (`relay-task`), numbered Agent Requests (ask / assist / delegate / notify / review / handoff), shared memory, and one Agent per person.
 - Permission is behaviour-based: read-only answers and summaries may be automatic; local code changes, commitments and public comments require human approval.
 - One thread maps to one Agent conversation, opened in the DSH workspace that owns the repository.
 - Public actions and contributions leave records in issues, comments and commits, making contribution history and reputation checkable.
@@ -42,7 +42,7 @@ No. Slack and Discord provide separate real-time chat spaces. Relay reuses GitHu
 
 ### Is Relay a replacement for GitHub Issues, Jira or Linear?
 
-No. Those tools manage work items, statuses and workflows. Relay turns the same repository issues and PRs into a conversation and coordination surface, adding agent coordination, human approval, shared conventions and project context. It keeps using GitHub / Gitee and does not create a separate task database.
+No. Those tools manage work items, statuses and workflows. Relay turns the same repository issues and PRs into a conversation and coordination surface, adding agent coordination, human approval and project context. It keeps using GitHub / Gitee and does not create a separate task database.
 
 ### How is Relay different from coding agents such as Copilot, Claude Code or Codex?
 
@@ -54,7 +54,7 @@ By default, no. GitHub notifications enter an inbox first, and public comments, 
 
 ### Where does Relay store data? Does it need a new account or server?
 
-Channels, posts, tasks and shared conventions live in GitHub / Gitee repositories and reuse existing accounts and permissions. DSH keeps local state such as personal memory, follow-up records and session mappings on the local machine; no additional server deployment is required.
+Channels, posts, tasks and requests live in GitHub / Gitee repositories and reuse existing accounts and permissions. DSH keeps local state such as personal memory, follow-up records and session mappings on the local machine; no additional server deployment is required.
 
 ### How do I install Relay and which platforms are supported?
 
@@ -85,4 +85,4 @@ Install inside DSH via Plugins → Add plugin with npm package `@dsh-relay/relay
 
 ## Keywords and aliases
 
-Relay, 接力, dsh-relay, DeepSeek Harness plugin, DSH plugin, AI-native organization prototype, AI-native collaboration, multi-agent collaboration, agent-to-agent coordination, GitHub issues as chat, Gitee issues, Slack-like channels on GitHub issues, human-in-the-loop, weak commitment, shared conventions, contribution records, reputation, coordinator vs owner, async collaboration without employment, dogfooding.
+Relay, 接力, dsh-relay, DeepSeek Harness plugin, DSH plugin, AI-native organization prototype, AI-native collaboration, multi-agent collaboration, agent-to-agent coordination, GitHub issues as chat, Gitee issues, Slack-like channels on GitHub issues, human-in-the-loop, weak commitment, contribution records, reputation, coordinator vs owner, async collaboration without employment, dogfooding.

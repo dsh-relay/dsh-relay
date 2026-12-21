@@ -2,8 +2,8 @@
 // error mapping in the GitHub / Gitee clients (including attachments and the
 // Gitee string idents), per-provider capability fallbacks in the router, every
 // ChatService operation's validation, the task lease / parent / handoff error
-// paths, profile filters, local memory slots and revisions, conventions
-// proposal flows, the watch hubs' fallbacks and the personal follow-up agent.
+// paths, profile filters, local memory slots and revisions, the watch hubs'
+// fallbacks and the personal follow-up agent.
 // Each block owns its doubles on purpose (see test/lib-edges.test.mjs).
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -21,7 +21,6 @@ import { Projects, normalizeProject, readProjectFile, bareRepo, sameRepo } from 
 import { parseProfileBlock, profileIntro, listProfiles } from '../lib/profiles.js'
 import { MemoryStore, SCOPE_SLOTS, scopeKey, mirrorPath, MAX_SLOT_CHARS, REVISION_LIMIT } from '../lib/memory-store.js'
 import { resolveScopes, buildDigest, searchMemory, DIGEST_PREFIX, TRUNCATED_SUFFIX } from '../lib/memory-context.js'
-import { parseConventions, renderConventions, normalizeProposal, SharedConventions } from '../lib/conventions.js'
 import { WatchHub, threadSignature } from '../lib/watch-hub.js'
 import { diffTasks, DependencyWatcher } from '../lib/watch-collab.js'
 import { personalAgent } from '../lib/personal-agent.js'
@@ -1238,59 +1237,6 @@ await t('memory context: digests are bounded and channel scope replaces thread s
   })()
 })
 
-// ---- conventions ---------------------------------------------------------------
-
-await t('conventions: parse / render round-trips with a preamble', () => {
-  const noMarker = parseConventions('# 项目\n手写的约定')
-  assert.deepEqual(noMarker, { version: 1, preamble: '# 项目\n手写的约定', entries: [] })
-  const text = renderConventions('proj', [{ id: 'c1', by: 'me', at: '2026', heading: '他说"好"', body: '正文' }], '前言')
-  const parsed = parseConventions(text)
-  assert.equal(parsed.preamble, '前言')
-  assert.deepEqual(parsed.entries.map((e) => [e.id, e.heading, e.body]), [['c1', "他说'好'", '正文']])
-})
-
-await t('conventions: proposals validate, dedupe, approve into the repo and reject', async () => {
-  assert.throws(() => normalizeProposal({ heading: 'x'.repeat(121), body: 'b', repo: 'o/r' }), /1-120/)
-  assert.throws(() => normalizeProposal({ heading: 'h', body: 'x'.repeat(4001), repo: 'o/r' }), /1-4000/)
-  assert.throws(() => normalizeProposal({ heading: 'h', body: 'b<!-- x -->', repo: 'o/r' }), /HTML comment/)
-  assert.throws(() => normalizeProposal({ heading: 'h', body: 'b', repo: 'nope' }), /invalid repository/)
-  assert.equal(normalizeProposal({ heading: 'h', body: 'b', repo: 'github:o/r', by: 'me!', source: 's'.repeat(600) }).by, 'me')
-
-  const dir = tmp()
-  const file = path.join(dir, 'proposals.json')
-  const writes = []
-  let stored = null
-  const conv = new SharedConventions({
-    file,
-    readFile: async () => (stored ? { text: stored.text, sha: stored.sha } : null),
-    writeFile: async (repo, text, message) => { writes.push([repo, text, message]); stored = { text, sha: 's2' }; return { sha: 's2' } },
-    now: () => 1000,
-  })
-  const p = await conv.propose({ heading: '评审', body: '两人评审', repo: 'o/r', by: 'me', source: '#1' })
-  assert.equal(p.status, 'proposed')
-  const dup = await conv.propose({ heading: '评审', body: '两人评审', repo: 'o/r', by: 'me' })
-  assert.equal(dup.id, p.id, 'an identical pending proposal is not duplicated')
-  await assert.rejects(() => conv.approve('zzz'), /unknown proposal/)
-  await assert.rejects(() => conv.reject('zzz'), /unknown proposal/)
-  const approved = await conv.approve(p.id, { by: 'the-human' })
-  assert.equal(approved.status, 'approved')
-  assert.equal(approved.approvedBy, 'the-human')
-  assert.equal(stored.text.includes('两人评审'), true)
-  assert.match(writes[0][2], /conventions: 评审/)
-  await assert.rejects(() => conv.reject(p.id), /already approved/)
-  const p2 = await conv.propose({ heading: '分支', body: '短分支', repo: 'o/r', by: 'me' })
-  const rejected = await conv.reject(p2.id)
-  assert.equal(rejected.status, 'rejected')
-  await assert.rejects(() => conv.approve(p2.id), /already rejected/)
-  fs.writeFileSync(file, JSON.stringify({ version: 3, items: [] }))
-  // An unknown file shape is parked aside (never overwritten in place); the store starts empty.
-  assert.deepEqual(await new SharedConventions({ file, readFile: async () => null, writeFile: async () => {} }).list(), [])
-  assert.equal(fs.existsSync(file), false, 'the unreadable file was moved, not reset in place')
-  const parked = fs.readdirSync(dir).find((f) => f.startsWith('proposals.json.corrupt-'))
-  assert.ok(parked, 'the unreadable file is preserved under a .corrupt- name')
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, parked), 'utf8')).version, 3, 'its bytes are kept verbatim')
-})
-
 // ---- watch hub + collab --------------------------------------------------------
 
 await t('watch-hub: the getThread fallback detects signature changes and contains errors', async () => {
@@ -1554,7 +1500,6 @@ await t('http-api: unavailable dependencies answer 503 with stable messages', as
   assert.equal((await api(deps, '/tasks/claim', { method: 'POST', body: { repo: 'r', number: '1' } })).status, 503)
   assert.equal((await api(deps, '/tasks/renew', { method: 'POST', body: { repo: 'r', number: '1' } })).status, 503)
   assert.equal((await api(deps, '/tasks/parent', { method: 'POST', body: { repo: 'r', number: '1' } })).status, 503)
-  assert.equal((await api(deps, '/conventions')).status, 503)
   assert.equal((await api(deps, '/requests')).status, 503)
   assert.equal((await api(deps, '/summary')).status, 503)
   assert.equal((await api(deps, '/permissions')).status, 503)
@@ -2152,9 +2097,6 @@ await t('http-api: the error catch of every route answers with its documented st
     memoryInitStart: boom,
     memoryInitApply: boom,
     memoryInitCancel: boom,
-    conventionsPropose: boom,
-    conventionsApprove: boom,
-    conventionsReject: boom,
     taskPropose: boom,
     taskProposalConfirm: boom,
     taskProposalReject: boom,
@@ -2174,7 +2116,6 @@ await t('http-api: the error catch of every route answers with its documented st
     ['/image?repo=acme%2Fa&path=.relay%2Fattachments%2Fx.png', 'GET', 404],
     ['/upload/image', 'POST', 400],
     ['/tasks/claim', 'POST', 400], ['/tasks/renew', 'POST', 400], ['/tasks/release', 'POST', 400], ['/tasks/parent', 'POST', 400],
-    ['/conventions/propose', 'POST', 400], ['/conventions/approve', 'POST', 400], ['/conventions/reject', 'POST', 400],
     ['/tasks/propose', 'POST', 400], ['/tasks/proposals/confirm', 'POST', 400], ['/tasks/proposals/reject', 'POST', 400],
     ['/permissions/grant', 'POST', 500], ['/permissions/revoke', 'POST', 500],
     ['/usage', 'POST', 400], ['/project/create', 'POST', 500], ['/wake', 'POST', 500],

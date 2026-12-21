@@ -16,7 +16,7 @@
 // script then asks for --update-baseline so the bar stays where it is.
 //
 // Some literals are not interface copy and never get an English entry: text
-// the client carries as data (a mirrored recruiting post) and pieces of a
+// the client carries as data and pieces of a
 // prompt it assembles for the Agent at run time. Those are listed under
 // `content` in the baseline file; --update-baseline keeps that list, minus
 // entries that have disappeared from the source.

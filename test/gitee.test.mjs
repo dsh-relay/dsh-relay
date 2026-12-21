@@ -287,15 +287,15 @@ await t('contents: readFile decodes base64 (object or array payload); directorie
 
 await t('writeFile creates via POST without sha and updates via PUT with sha (base64 form), returning content/commit sha', async () => {
   const { client, calls } = makeGitee(() => json({ content: { sha: 's2' }, commit: { sha: 'c2' } }))
-  const created = await client.writeFile('o/r', '.pair/CONVENTIONS.md', 'hello', 'add file')
+  const created = await client.writeFile('o/r', '.relay/notes.md', 'hello', 'add file')
   assert.deepEqual(created, { sha: 's2', commit: 'c2' })
   assert.equal(calls[0].init.method, 'POST')
-  assert.equal(calls[0].path, '/repos/o/r/contents/.pair/CONVENTIONS.md')
+  assert.equal(calls[0].path, '/repos/o/r/contents/.relay/notes.md')
   const p0 = new URLSearchParams(calls[0].init.body)
   assert.equal(p0.get('message'), 'add file')
   assert.equal(Buffer.from(p0.get('content'), 'base64').toString('utf8'), 'hello')
   assert.equal(p0.get('sha'), null)
-  const updated = await client.writeFile('o/r', '.pair/CONVENTIONS.md', 'hello2', 'update', 'oldsha')
+  const updated = await client.writeFile('o/r', '.relay/notes.md', 'hello2', 'update', 'oldsha')
   assert.deepEqual(updated, { sha: 's2', commit: 'c2' })
   assert.equal(calls[1].init.method, 'PUT')
   const p1 = new URLSearchParams(calls[1].init.body)

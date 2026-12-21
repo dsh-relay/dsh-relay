@@ -112,8 +112,7 @@ await t('registers exactly ONE right-sidebar tab (接力): the views are navigat
   assert.equal(bodies.length, 1, `one pane body, got ${bodies.map((r) => r.opts.key).join(', ')}`)
   assert.equal(bodies[0].opts.key, '@dsh-relay/relay')
   assert.equal(typeof bodies[0].component, 'function')
-  const injected = bodies[0].opts.inject()
-  assert.equal(typeof injected.documentDrafts.start, 'function', 'the pane receives the plugin-level draft controller')
+  assert.equal(bodies[0].opts.inject, undefined, 'retired document drafting is not injected into the pane')
   // The only main-panel occupant is the inbox page keyed relay-inbox (the
   // global 收件箱 nav row); the conversation panel itself is untouched.
   assert.deepEqual(c.regs.filter((r) => r.opts.name === 'main').map((r) => r.opts.key), ['relay-inbox'])
@@ -372,14 +371,6 @@ await t('renderMarkdown keeps heading levels, table cells and horizontal rules d
 
   const rule = JSON.stringify(mod.renderMarkdown('above\n\n---\n\nbelow', 'r'))
   assert.ok(rule.includes('"type":"hr"') && rule.includes('rl-md-hr'), 'a thematic break renders as a horizontal rule')
-})
-
-await t('document typography sets a clear reading hierarchy and responsive tables', () => {
-  assert.match(mod.CSS, /\.rl-doc-body\s*\{[^}]*max-width:\s*46em;[^}]*line-height:\s*1\.7;/s, 'the project document has a readable measure and line height')
-  assert.match(mod.CSS, /\.rl-doc-body \.rl-md-heading\.rl-md-h1\s*\{[^}]*font-size:\s*var\(--rl-fs-18\)/s, 'the document title is larger than section headings')
-  assert.match(mod.CSS, /\.rl-doc-body \.rl-md-heading\.rl-md-h2\s*\{[^}]*margin:\s*24px 0 8px;[^}]*font-size:\s*var\(--rl-fs-15\)/s, 'sections get clear breathing room')
-  assert.match(mod.CSS, /\.rl-doc-body \.rl-md-list li\s*\{[^}]*margin:\s*3px 0;/s, 'document list items are not packed together')
-  assert.match(mod.CSS, /\.rl-md-table-wrap\s*\{[^}]*overflow-x:\s*auto;/s, 'wide tables scroll inside the pane instead of breaking the layout')
 })
 
 // ---- relative time (pure) -------------------------------------------------
@@ -950,7 +941,7 @@ await t('repoStore: back() prefers the chat panel\'s registered handler', () => 
 await t('repoStatus: the team is an anchor in its own right, not a deviation, with the way back to the project', () => {
   const s = mod.repoStatus({ repo: 'acme/team', repoSource: 'team', projectRepo: 'x/y', chatRepo: 'acme/team' })
   assert.equal(s.tone, 'anchor', 'team reads as an anchor, not 已切换')
-  assert.equal(s.label, '公会')
+  assert.equal(s.label, 'Space')
   assert.equal(s.showBack, true, 'offers the way back to the project')
   assert.equal(s.backTo, 'x/y')
   assert.match(s.backLabel, /回到当前项目/)

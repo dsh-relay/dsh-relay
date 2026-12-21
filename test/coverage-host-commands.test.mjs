@@ -44,7 +44,6 @@ const mock = await new Promise((resolve) => {
     if (req.method === 'GET' && p === '/user') return send(200, { id: 123, login: 'tester', name: 'Tester' })
     if (req.method === 'GET' && p === '/notifications') return send(200, [])
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh') return send(200, { id: 9001, full_name: 'acme/pair-mesh', private: true, html_url: 'https://github.com/acme/pair-mesh', permissions: { push: true } })
-    if (req.method === 'GET' && p === '/repos/acme/pair-mesh/contents/.pair/CONVENTIONS.md') return send(500, { message: 'conventions backend down' })
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues') return send(200, [threadIssue])
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12') return send(200, threadIssue)
     if (req.method === 'GET' && p === '/repos/acme/pair-mesh/issues/12/comments') return send(200, mockState.thread12 ?? [mockState.latest12].filter(Boolean))
@@ -115,7 +114,7 @@ const steeredA = []
 assert.ok(cmd('relay') && cmd('relay-doctor'), 'the two commands are registered on ctx.commands')
 
 await t('bundled skills are registered from the plugin directory with their frontmatter', () => {
-  assert.deepEqual(world.skills.map((s) => s.name).sort(), ['gitee-issue', 'github-issue', 'relay', 'relay-project-document'])
+  assert.deepEqual(world.skills.map((s) => s.name).sort(), ['gitee-issue', 'github-issue', 'relay'])
   for (const s of world.skills) {
     assert.equal(s.source, 'bundled', s.name)
     assert.ok(s.description.length > 20, s.name + ' has the frontmatter description')
@@ -616,11 +615,11 @@ await t('repo reads: search, branches (newest first, clamped), pulls, collaborat
   ]))
   assert.deepEqual((await gh.listCollaborators('o/r')).map((u) => u.role), ['maintain', 'admin', 'write', 'read'])
 
-  ghRoutes.set('PUT gh.api/repos/o/r/contents/.pair/CONVENTIONS.md', () => json({ content: { sha: 's9' }, commit: { sha: 'c9' } }))
-  assert.deepEqual(await gh.writeFile('o/r', '.pair/CONVENTIONS.md', '规则', 'docs'), { sha: 's9', commit: 'c9' })
-  assert.deepEqual(await gh.writeFile('o/r', '.pair/CONVENTIONS.md'), { sha: 's9', commit: 'c9' }, 'an omitted body writes the empty file')
-  ghRoutes.set('PUT gh.api/repos/o/r/contents/.pair/CONVENTIONS.md', () => json({ message: 'denied' }, {}, 403))
-  await assert.rejects(() => gh.writeFile('o/r', '.pair/CONVENTIONS.md', 'x', 'm', 'sha0'), (e) => e instanceof GitHubError && e.status === 403)
+  ghRoutes.set('PUT gh.api/repos/o/r/contents/.relay/notes.md', () => json({ content: { sha: 's9' }, commit: { sha: 'c9' } }))
+  assert.deepEqual(await gh.writeFile('o/r', '.relay/notes.md', '规则', 'docs'), { sha: 's9', commit: 'c9' })
+  assert.deepEqual(await gh.writeFile('o/r', '.relay/notes.md'), { sha: 's9', commit: 'c9' }, 'an omitted body writes the empty file')
+  ghRoutes.set('PUT gh.api/repos/o/r/contents/.relay/notes.md', () => json({ message: 'denied' }, {}, 403))
+  await assert.rejects(() => gh.writeFile('o/r', '.relay/notes.md', 'x', 'm', 'sha0'), (e) => e instanceof GitHubError && e.status === 403)
 
   ghRoutes.set('GET gh.api/repos/o/r/labels/relay-task', () => json({ name: 'relay-task' }))
   await gh.ensureLabel('o/r', 'relay-task')
@@ -919,8 +918,6 @@ await t('degraded dependencies answer with their own status codes, not a crash',
     ['/tasks/claim', { method: 'POST', body: { repo: 'o/r', number: 1 } }, 400, (d) => { d.taskClaim = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
     ['/tasks/release', { method: 'POST', body: { repo: 'o/r', number: 1 } }, 400, (d) => { d.taskRelease = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
     ['/tasks/parent', { method: 'POST', body: { repo: 'o/r', number: 1, parent: '' } }, 400, (d) => { d.taskSetParent = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
-    ['/conventions/propose', { method: 'POST', body: { heading: 'h', content: 'c' } }, 400, (d) => { d.conventionsPropose = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
-    ['/conventions/approve', { method: 'POST', body: { id: 'p1' } }, 400, (d) => { d.conventionsApprove = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
     ['/tasks/propose', { method: 'POST', body: {} }, 400, (d) => { d.taskPropose = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
     ['/tasks/proposals/confirm', { method: 'POST', body: { id: 'p1' } }, 400, (d) => { d.taskProposalConfirm = async () => { throw boom } }, (r) => assert.equal(r.json.error, 'storage unavailable')],
     ['/permissions/revoke', { method: 'POST', body: { behaviour: 'code.modify' } }, 400, (d) => { d.permissionRevoke = async () => { throw new Error('unknown behaviour code.modify') } }, (r) => assert.equal(r.json.error, 'unknown behaviour code.modify')],
