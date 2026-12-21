@@ -1374,20 +1374,13 @@ window.__ModuleLoader__.load({
       return fallback === 'gitee' ? 'gitee' : 'github'
     }
 
-    // Identical GETs fired in one render (e.g. /repo six times) share one
-    // request. Slow-changing lookups are also memoised briefly; any write
-    // clears them.
+    // Identical GETs fired in one render (e.g. /repo six times) share one request.
     const apiGetInflight = new Map()
-    const apiGetCache = new Map()
-    const API_GET_TTL = 15000
-    const API_CACHEABLE = /^\/(?:repo\?|members\?|conventions\?|reactions\?|invitations$|me$|setup\/status$)/
+    const API_GET_DEDUPE = /^\/(?:repo\?|members\?|conventions\?|invitations$|me$|setup\/status$)/
     async function api(path, { method = 'GET', body } = {}) {
       if (method === 'GET') {
-        if (API_CACHEABLE.test(path)) {
-          const hit = apiGetCache.get(path)
-          if (hit && Date.now() - hit.at < API_GET_TTL) return hit.data
-        }
-        const inflight = apiGetInflight.get(path)
+        const dedupe = API_GET_DEDUPE.test(path)
+        const inflight = dedupe ? apiGetInflight.get(path) : null
         if (inflight) return inflight
         const p = (async () => {
           const res = await fetch(API + path, { method, credentials: 'same-origin' })
@@ -1399,11 +1392,13 @@ window.__ModuleLoader__.load({
             err.status = res.status
             throw err
           }
-          if (API_CACHEABLE.test(path)) apiGetCache.set(path, { at: Date.now(), data })
           return data
         })()
-        apiGetInflight.set(path, p)
-        try { return await p } finally { apiGetInflight.delete(path) }
+        if (dedupe) {
+          apiGetInflight.set(path, p)
+          try { return await p } finally { apiGetInflight.delete(path) }
+        }
+        return p
       }
       const res = await fetch(API + path, {
         method,
@@ -1419,7 +1414,6 @@ window.__ModuleLoader__.load({
         err.status = res.status
         throw err
       }
-      apiGetCache.clear()
       return data
     }
 
