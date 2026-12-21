@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import test from 'node:test'
-import { createApiHandler, readJsonBody } from '../lib/http-api.js'
+import { createApiHandler, readJsonBody, READY_WAIT_MS } from '../lib/http-api.js'
 import { Inbox } from '../lib/inbox.js'
 
 function mockReqRes(path, { method = 'GET', body, headers = {} } = {}) {
@@ -83,6 +83,38 @@ test('GET /me prefers the live viewers map and falls back to the service, then t
   const d = await drive(base({ getService: () => ({ viewer() { throw new Error('token expired') } }), getChatConfig: () => ({}) }), '/me')
   assert.equal(d.__body.connected, false)
   assert.equal(d.__body.error, 'token expired')
+})
+
+test('GET /me waits for startup, bounded, instead of answering "not connected" while the viewer is still being looked up', async () => {
+  // asked during startup: the answer waits, then carries what startup found
+  let finish = () => {}
+  const starting = new Promise((r) => { finish = r })
+  let cfg = { chatRepo: '', channelLabel: 'channel', provider: 'github', viewers: {} }
+  const pending = drive(base({ whenReady: () => starting.then(() => null), getChatConfig: () => cfg }), '/me')
+  let answered = false
+  pending.then(() => { answered = true })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(answered, false, 'no answer while startup runs')
+  cfg = { chatRepo: '', channelLabel: 'channel', provider: 'github', viewers: { github: { login: 'me' } } }
+  finish()
+  const res = await pending
+  assert.equal(res.__body.connected, true)
+  assert.equal(res.__body.viewer.login, 'me')
+  // startup failed: its own error is the reason
+  const failed = await drive(base({ whenReady: () => 'no provider credentials', getChatConfig: () => ({ chatRepo: '', channelLabel: 'channel', provider: 'github', viewers: {} }) }), '/me')
+  assert.equal(failed.__body.connected, false)
+  assert.equal(failed.__body.error, 'no provider credentials')
+  assert.equal(failed.__body.starting, undefined)
+  // still running when the wait runs out: not connected, and marked as still starting
+  const slow = await drive(base({ whenReady: () => new Promise(() => {}), readyWaitMs: 20, getChatConfig: () => ({ chatRepo: '', channelLabel: 'channel', provider: 'github', viewers: {} }) }), '/me')
+  assert.equal(slow.__body.connected, false)
+  assert.equal(slow.__body.starting, true)
+  assert.match(slow.__body.error, /no connected provider/)
+  // whenReady itself rejects: answered at once, not connected, not "starting"
+  const thrown = await drive(base({ whenReady: () => Promise.reject(new Error('boom')), getChatConfig: () => ({ chatRepo: '', channelLabel: 'channel', provider: 'github', viewers: {} }) }), '/me')
+  assert.equal(thrown.__body.connected, false)
+  assert.equal(thrown.__body.starting, undefined)
+  assert.equal(READY_WAIT_MS, 10_000)
 })
 
 test('simple GET reads pass the query through and echo the service result', async () => {

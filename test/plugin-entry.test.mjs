@@ -706,6 +706,37 @@ await t('two separate hosts approve, ask and answer through the GitHub REST adap
   }
 })
 
+await t('a panel that asks /me while startup is still looking up the viewer waits, then gets the connected answer', async () => {
+  const w = makeCtx()
+  let release = () => {}
+  const gate = new Promise((r) => { release = r })
+  const server = http.createServer(async (req, res) => {
+    const send = (data) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(data)) }
+    const route = req.url.split('?')[0]
+    if (route === '/user') { await gate; return send({ login: 'slowpoke', id: 7 }) }
+    if (route === '/notifications') return send([])
+    res.writeHead(404); res.end()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    apply(w.ctx, { repos: [], apiBase: `http://127.0.0.1:${server.address().port}`, token: 'slow', pollSeconds: 3600,
+      memoryFile: path.join(memoryDir, 'slow', 'memory.json'), memoryFilesDir: path.join(memoryDir, 'slow', 'files') })
+    const { req, res } = mockReqRes('/me')
+    let answered = false
+    const pending = w.routes[0].handler(req, res).then(() => { answered = true })
+    await new Promise((r) => setTimeout(r, 40))
+    assert.equal(answered, false, 'no answer while the viewer lookup is in flight')
+    release()
+    await pending
+    assert.equal(res.status, 200)
+    assert.equal(res.__body.connected, true, 'answered connected once startup finished: ' + JSON.stringify(res.__body).slice(0, 200))
+    assert.equal(res.__body.viewer.login, 'slowpoke')
+  } finally {
+    for (const dispose of w.effects) if (typeof dispose === 'function') await dispose()
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
+
 await t('GET /me, /threads, /thread, /inbox return panel data', async () => {
   const me = await getJson('/me')
   assert.equal(me.status, 200)

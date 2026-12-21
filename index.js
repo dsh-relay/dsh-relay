@@ -2366,6 +2366,9 @@ export function apply(ctx, config) {
         if (!state.service) throw new Error(state.error ?? 'Chat is still starting')
         return state.service.uploadImage({ repo, ...file })
       },
+      // /me waits for this: startup looks the viewer up, and a panel that is
+      // told "not connected" during that time never asks again.
+      whenReady: () => (state.ready || Promise.resolve()).then(() => state.error || null),
       getChatConfig: () => ({
         chatRepo: String(config.chatRepo ?? '').trim(),
         // Ordered, de-duplicated, chatRepo first; blank entries dropped.
