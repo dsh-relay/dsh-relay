@@ -7631,10 +7631,15 @@ a.rl-btn-mini { text-decoration: none; }
       }
       const baseCounts = {}
       for (const r of workspaceList) { const b = repoBase(r).toLowerCase(); baseCounts[b] = (baseCounts[b] || 0) + 1 }
+      // Same basename on GitHub and Gitee = two different projects: say which is which.
+      const baseProviders = {}
+      for (const r of workspaceList) { const b = repoBase(r).toLowerCase(); (baseProviders[b] ||= new Set()).add(repoProvider(r, status.provider)) }
       const projectLabel = (r) => {
         const bare = String(r || '').replace(/^(?:github|gitee):/i, '')
         const base = bare.split('/').pop() || bare
-        return baseCounts[base.toLowerCase()] > 1 ? bare : base
+        if (baseCounts[base.toLowerCase()] > 1) return bare
+        if ((baseProviders[base.toLowerCase()] || new Set()).size > 1) return (repoProvider(r, status.provider) === 'gitee' ? 'Gitee' : 'GitHub') + ' · ' + base
+        return base
       }
       const localSuggestions = onlineLocalRepos.filter((item) => item && item.repo && !isTeamRef(item.repo) && !workspaceList.includes(item.repo))
       const accountImportable = (accountRepos || []).filter((r) => r && r.ref && !r.configured && !isTeamRef(r.ref))
