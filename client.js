@@ -2911,6 +2911,7 @@ a.rl-btn-mini { text-decoration: none; }
 .rl-chat-repo-strip .rl-repo-strip > .rl-col { flex-direction: row; align-items: center; gap: 8px; overflow: hidden; }
 .rl-chat-repo-strip .rl-repo-name, .rl-chat-repo-strip .rl-repo-src { flex: 0 1 auto; min-width: 0; }
 .rl-chat-repo-strip .rl-repo-back { flex: 0 0 auto; margin-left: auto; }
+.rl-chat-hint { margin: 0 var(--rl-gutter) 6px; padding: 6px 10px; border-radius: var(--rl-r-card); background: var(--rl-tint); color: var(--rl-ink); font-size: var(--rl-fs-12-5); line-height: 1.5; }
 .rl-chat-error { padding: 8px var(--rl-gutter) 0; }
 .rl-pr-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border-radius: var(--rl-r-row); background: var(--rl-surface-2); }
 .rl-pr-confirm-text { flex: 1 1 180px; min-width: 0; color: var(--rl-ink); font-size: var(--rl-fs-12-5); line-height: 1.45; }
@@ -7156,6 +7157,11 @@ a.rl-btn-mini { text-decoration: none; }
 
       return h('div', { className: 'rl-root' },
         h(ProjectContextLine, { context, activeRepo: repo, number: selected, provider: status.provider }),
+        // A Session outside any project has no git remote to follow: say so, and
+        // point at the two ways to get a repo (open the project, or pick one).
+        !hasWorkspace && repoSource !== 'manual' ? h('div', { className: 'rl-chat-hint' },
+          '接力跟着当前项目的 git 仓库走（GitHub / Gitee）。这个会话不在项目里 —— 打开你的项目会话，或在左侧「添加项目」/ 仓库下拉选一个仓库。',
+        ) : null,
         strip.tone === 'deviated' ? h('div', { className: 'rl-chat-repo-strip' }, h(RepoStatusStrip, { ...strip, repo, onBack: backToProject })) : null,
         status.error ? h('div', { className: 'rl-chat-error' }, h('div', { className: 'rl-notice rl-error', role: 'alert' },
           status.error,
