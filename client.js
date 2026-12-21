@@ -1660,7 +1660,42 @@ window.__ModuleLoader__.load({
       return out
     }
 
-    /** Block-level Markdown: fenced code, quotes, lists, headings, paragraphs. */
+    /** Split one GFM table row; pipes inside code spans or escaped stay in the cell. */
+    function markdownTableCells(line) {
+      const source = String(line ?? '').trim()
+      if (!source.includes('|')) return []
+      const cells = []
+      let cell = ''
+      let inCode = false
+      for (let index = 0; index < source.length; index++) {
+        const ch = source[index]
+        if (ch === '`') { inCode = !inCode; cell += ch; continue }
+        if (ch === '\\' && !inCode && source[index + 1] === '|') { cell += '|'; index++; continue }
+        if (ch === '|' && !inCode) { cells.push(cell.trim()); cell = ''; continue }
+        cell += ch
+      }
+      cells.push(cell.trim())
+      if (source.startsWith('|')) cells.shift()
+      if (source.endsWith('|') && !source.endsWith('\\|')) cells.pop()
+      return cells
+    }
+    function markdownTableAlign(cell) {
+      const value = String(cell ?? '').trim()
+      if (!/^:?-{3,}:?$/.test(value)) return null
+      const left = value.startsWith(':')
+      const right = value.endsWith(':')
+      return left && right ? 'center' : right ? 'right' : left ? 'left' : ''
+    }
+    function markdownTableStart(lines, index) {
+      if (index + 1 >= lines.length || !lines[index].includes('|')) return null
+      const header = markdownTableCells(lines[index])
+      const divider = markdownTableCells(lines[index + 1])
+      if (header.length < 2 || divider.length !== header.length) return null
+      const align = divider.map(markdownTableAlign)
+      return align.every((value) => value !== null) ? { header, align } : null
+    }
+
+    /** Block-level Markdown: fenced code, quotes, rules, tables, lists, headings, paragraphs. */
     function renderMarkdown(text, prefix = 'md', { mention } = {}) {
       const src = String(text ?? '').replace(/\r\n?/g, '\n')
       const lines = src.split('\n')
@@ -1684,6 +1719,37 @@ window.__ModuleLoader__.load({
             quote.map((l, idx) => hUser('div', { key: idx }, renderInline(l, prefix + 'q' + bk + '-' + idx, mention)))))
           continue
         }
+        if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+          out.push(hUser('hr', { key: prefix + 'hr' + bk++, className: 'rl-md-hr' }))
+          i++
+          continue
+        }
+        const table = markdownTableStart(lines, i)
+        if (table) {
+          const tableKey = prefix + 'table' + bk++
+          const tableRows = []
+          i += 2
+          while (i < lines.length && lines[i].trim() && lines[i].includes('|')
+            && !/^\s*(```|>|[-*+]\s+|\d+\.\s+|#{1,4}\s+)/.test(lines[i])) {
+            const cells = markdownTableCells(lines[i])
+            if (!cells.length) break
+            while (cells.length < table.header.length) cells.push('')
+            tableRows.push(cells.slice(0, table.header.length))
+            i++
+          }
+          const alignProps = (column) => table.align[column] ? { style: { textAlign: table.align[column] } } : {}
+          const head = hUser('tr', null, table.header.map((cell, column) => hUser('th', {
+            key: tableKey + 'h' + column, scope: 'col', ...alignProps(column),
+          }, renderInline(cell, tableKey + 'h' + column, mention))))
+          const body = tableRows.map((cells, row) => hUser('tr', { key: tableKey + 'r' + row },
+            cells.map((cell, column) => hUser('td', {
+              key: tableKey + 'r' + row + 'c' + column, ...alignProps(column),
+            }, renderInline(cell, tableKey + 'r' + row + 'c' + column, mention)))))
+          out.push(hUser('div', { key: tableKey, className: 'rl-md-table-wrap' }, hUser('table', { className: 'rl-md-table' },
+            hUser('thead', null, head),
+            body.length ? hUser('tbody', null, body) : null)))
+          continue
+        }
         if (/^\s*[-*+]\s+/.test(line)) {
           const items = []
           while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++ }
@@ -1698,16 +1764,23 @@ window.__ModuleLoader__.load({
             items.map((it, idx) => hUser('li', { key: idx }, renderInline(it, prefix + 'o' + bk + '-' + idx, mention)))))
           continue
         }
-        if (/^\s*#{1,4}\s+/.test(line)) {
-          const txt = line.replace(/^\s*#{1,4}\s+/, '')
-          out.push(hUser('div', { key: prefix + 'h' + bk++, className: 'rl-md-heading' }, renderInline(txt, prefix + 'h' + bk, mention)))
+        const heading = /^\s*(#{1,4})\s+(.*)$/.exec(line)
+        if (heading) {
+          const level = heading[1].length
+          const headingKey = prefix + 'h' + bk++
+          out.push(hUser('div', {
+            key: headingKey, className: 'rl-md-heading rl-md-h' + level,
+            role: 'heading', 'aria-level': level,
+          }, renderInline(heading[2], headingKey, mention)))
           i++
           continue
         }
         if (!line.trim()) { i++; continue }
         const para = []
         while (i < lines.length && lines[i].trim()
-          && !/^\s*(```|>|[-*+]\s+|\d+\.\s+|#{1,4}\s+)/.test(lines[i])) { para.push(lines[i]); i++ }
+          && !/^\s*(```|>|[-*+]\s+|\d+\.\s+|#{1,4}\s+)/.test(lines[i])
+          && !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i])
+          && !markdownTableStart(lines, i)) { para.push(lines[i]); i++ }
         if (para.length === 0) { out.push(lines[i]); i++; continue }
         const children = []
         para.forEach((l, idx) => {
@@ -2699,8 +2772,20 @@ a.rl-menu-item { text-decoration: none; }
 .rl-doc-kind { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); font-weight: 700; line-height: 1; white-space: nowrap; }
 .rl-doc-kind.is-agent { background: var(--rl-tint); color: var(--rl-accent-ink); }
 .rl-doc-kind.is-human { background: var(--rl-surface-2); color: var(--rl-muted); }
-.rl-doc-body { min-width: 0; padding: 2px 1px 0; color: var(--rl-ink); font-size: var(--rl-fs-13-5); line-height: 1.65; user-select: text; -webkit-user-select: text; }
+.rl-doc-body { width: 100%; max-width: 46em; min-width: 0; padding: 4px 1px 2px; color: var(--rl-ink); font-size: var(--rl-fs-13-5); line-height: 1.7; user-select: text; -webkit-user-select: text; }
+.rl-doc-body .rl-md-heading.rl-md-h1 { margin: 0 0 14px; font-size: var(--rl-fs-18); font-weight: 700; line-height: 1.25; }
+.rl-doc-body .rl-md-heading.rl-md-h2 { margin: 24px 0 8px; font-size: var(--rl-fs-15); font-weight: 700; line-height: 1.4; }
+.rl-doc-body .rl-md-heading.rl-md-h3 { margin: 18px 0 6px; font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.45; }
+.rl-doc-body .rl-md-heading.rl-md-h4 { margin: 16px 0 5px; font-size: var(--rl-fs-12-5); font-weight: 700; line-height: 1.45; color: var(--rl-muted); }
 .rl-doc-body .rl-md-heading:first-child { margin-top: 0; }
+.rl-doc-body .rl-md-p { margin: 0 0 11px; }
+.rl-doc-body .rl-md-p:last-child { margin-bottom: 0; }
+.rl-doc-body .rl-md-list { margin: 2px 0 12px; padding-left: 1.4em; }
+.rl-doc-body .rl-md-list li { margin: 3px 0; line-height: 1.7; }
+.rl-doc-body .rl-md-list li::marker { color: var(--rl-muted); }
+.rl-doc-body .rl-md-quote { margin: 10px 0 12px; padding: 2px 0 2px 12px; border-left: 2px solid var(--rl-rule-strong); border-radius: 0; background: transparent; color: var(--rl-muted); }
+.rl-doc-body .rl-codeblock { margin: 10px 0 12px; }
+.rl-doc-body .rl-md-hr { margin: 20px 0; }
 .rl-doc-empty { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 14px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-card); background: var(--rl-surface); }
 .rl-doc-empty-mark { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); }
 .rl-doc-empty-copy { min-width: 0; }
@@ -3201,6 +3286,12 @@ button.rl-inbox-main { appearance: none; padding: 0; border: 0; background: tran
 .rl-md-list { margin: 4px 0; padding-left: 20px; }
 .rl-md-list li { margin: 2px 0; }
 .rl-md-heading { margin: 8px 0 2px; font-size: var(--rl-fs-15); font-weight: 700; line-height: 1.35; }
+.rl-md-table-wrap { margin: 10px 0 12px; max-width: 100%; overflow-x: auto; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-row); }
+.rl-md-table { width: 100%; min-width: 36em; border-collapse: collapse; font-size: var(--rl-fs-12-5); line-height: 1.5; }
+.rl-md-table th, .rl-md-table td { padding: 7px 10px; border-bottom: 1px solid var(--rl-rule); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.rl-md-table th { background: var(--rl-surface-2); color: var(--rl-muted); font-weight: 600; }
+.rl-md-table tbody tr:last-child td { border-bottom: 0; }
+.rl-md-hr { margin: 16px 0; border: 0; border-top: 1px solid var(--rl-rule); }
 
 /* =====================================================================
    Floating: menus, user card
@@ -4209,8 +4300,18 @@ a.rl-btn-mini { text-decoration: none; }
         docSelection ? (() => {
           const anchor = docSelection.anchor
           const vw = typeof window !== 'undefined' ? (window.innerWidth || 0) : 0
+          const vh = typeof window !== 'undefined' ? (window.innerHeight || 0) : 0
+          let top = 8
+          if (anchor) {
+            const below = Number(anchor.bottom) + 8
+            const above = Number(anchor.top) - 44
+            top = Number.isFinite(below) ? below : above
+            if (vh && top + 36 > vh - 8) top = above
+            if (vh && Number.isFinite(top)) top = Math.min(top, vh - 44)
+            top = Math.max(8, Number.isFinite(top) ? top : 8)
+          }
           const style = anchor
-            ? { left: Math.max(8, Math.min(anchor.left, Math.max(8, vw - 220))) + 'px', top: Math.max(8, anchor.top - 40) + 'px' }
+            ? { left: Math.max(8, Math.min(anchor.left, Math.max(8, vw - 220))) + 'px', top: top + 'px' }
             : undefined
           return h('div', { className: 'rl-doc-selection', role: 'toolbar', 'aria-label': tr('已选中的文字'), style },
             h('button', {
@@ -6710,14 +6811,20 @@ a.rl-btn-mini { text-decoration: none; }
         try {
           const map = detailCacheRef.current
           const keys = Object.keys(map)
-          if (keys.length > 30) {
+          if (keys.length > 12) {
             keys.sort((a, b) => (map[a].__cachedAt || 0) - (map[b].__cachedAt || 0))
-            for (const k of keys.slice(0, keys.length - 30)) delete map[k]
+            for (const k of keys.slice(0, keys.length - 12)) delete map[k]
           }
           localStorage.setItem(DETAIL_CACHE_KEY, JSON.stringify(map))
         } catch { /* storage full or private mode */ }
       }
-      const cacheDetail = (r, n, d) => { if (r && n != null && d) { detailCacheRef.current[ck(r) + '#' + n] = { ...d, __cachedAt: Date.now() }; persistDetailCache() } }
+      const cacheDetail = (r, n, d) => {
+        if (!r || n == null || !d) return
+        // Slim down what goes to localStorage: the newest 30 comments only.
+        const comments = Array.isArray(d.comments) && d.comments.length > 30 ? d.comments.slice(-30) : d.comments
+        detailCacheRef.current[ck(r) + '#' + n] = { ...d, comments, __cachedAt: Date.now() }
+        persistDetailCache()
+      }
       const [threadRepo, setThreadRepo] = useState('')
       const [channels, setChannels] = useState([])
       const [channelsLoading, setChannelsLoading] = useState(false)
@@ -7086,7 +7193,9 @@ a.rl-btn-mini { text-decoration: none; }
       useEffect(() => {
         if (!repo || selected == null) { setDetail(null); return undefined }
         let cancelled = false
-        const cached = detailCacheRef.current[ck(repo) + '#' + selected]
+        let cached = detailCacheRef.current[ck(repo) + '#' + selected]
+        // Cached thread bodies older than a day are treated as cold.
+        if (cached && cached.__cachedAt && Date.now() - cached.__cachedAt > 86400000) cached = null
         if (cached) setDetail(cached)
         const load = async (initial) => {
           if (initial) { setDetailLoading(!cached); setDetailError('') }
@@ -7099,7 +7208,17 @@ a.rl-btn-mini { text-decoration: none; }
           }
         }
         load(true)
-        const timer = setInterval(() => { if (activeRef.current) load(false) }, 7000)
+        // The SSE effect below refreshes on change; when it is alive this timer
+        // is only a slow safety net. Hidden documents do not poll at all.
+        let ticks = 0
+        const timer = setInterval(() => {
+          if (!activeRef.current) return
+          if (typeof document !== 'undefined' && document.hidden) return
+          ticks += 1
+          const sseLive = typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.relaySse === '1'
+          if (sseLive && ticks % 5 !== 0) return
+          load(false)
+        }, 7000)
         return () => { cancelled = true; clearInterval(timer) }
       }, [repo, selected, documentDraftEpoch])
 
@@ -7127,6 +7246,9 @@ a.rl-btn-mini { text-decoration: none; }
         } catch {
           return undefined
         }
+        if (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset) document.documentElement.dataset.relaySse = '1'
+        const onVisibility = () => { if (typeof document !== 'undefined' && !document.hidden) onThread() }
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', onVisibility)
         const onThread = () => {
           if (!activeRef.current) return
           api('/thread?repo=' + encodeURIComponent(repo) + '&number=' + selected)
@@ -7153,7 +7275,11 @@ a.rl-btn-mini { text-decoration: none; }
           }
         }
         if (es && typeof es.addEventListener === 'function') es.addEventListener('thread', onThread)
-        return () => { try { es.close() } catch { /* ignore */ } }
+        return () => {
+          try { es.close() } catch { /* ignore */ }
+          if (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset) delete document.documentElement.dataset.relaySse
+          if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') document.removeEventListener('visibilitychange', onVisibility)
+        }
       }, [repo, selected])
 
       const selectThread = useCallback((num, repoForLast) => {
