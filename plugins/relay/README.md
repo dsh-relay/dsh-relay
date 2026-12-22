@@ -30,8 +30,8 @@ Codex 的侧栏是当前会话里的 side panel 标签页，不是 DSH 那种固
 
 其他边界：
 
-- Codex 插件里的 MCP 进程按会话启动。没有打开收件箱、也没有调用工具时不会连接仓库；连接生效后，每 30 秒检查跟进到点、每分钟检查任务租约过期和依赖变化，`relay_followup list` / `relay_summary` 时还会补查。
-- 桌面通知默认关闭。在面板「设置」里开启后，MCP 进程启动时就会连接并轮询 GitHub / Gitee 通知，按通知偏好调用系统通知工具（macOS 的 `terminal-notifier` 或 `osascript`、Linux 的 `notify-send`），并支持免打扰时段。Codex 关闭时不会后台运行。
+- Codex 插件里的 MCP 进程按会话启动。桌面通知默认开启，MCP 进程启动时就会连接并轮询 GitHub / Gitee 通知；在面板「设置」里关掉桌面通知后，没打开收件箱、也没有调用工具时不会连接仓库。连接生效后，每 30 秒检查跟进到点、每分钟检查任务租约过期和依赖变化，`relay_followup list` / `relay_summary` 时还会补查。
+- 桌面通知默认开启（系统有可用通知工具时），按通知偏好调用系统通知工具（macOS 的 `terminal-notifier` 或 `osascript`、Linux 的 `notify-send`），支持免打扰时段，可在面板「设置」里关闭。Codex 关闭时不会后台运行；没有可用通知工具的系统会自动跳过。
 - Codex 左侧栏里「接力收件箱」图标本身不能显示真实未读数；真实待处理数量显示在收件箱页面内。
 - 本地状态放在 `~/.codex/relay/`，不复用 `~/.dsh/relay/` 的可写文件，避免两个 Host 同时写同一份 JSON。
 - 没有 npm 依赖，也不需要构建。
@@ -53,7 +53,7 @@ codex plugin add relay@dsh-relay
 
 看收到消息：在 Codex 左侧栏点 **More → Customize sidebar**，固定「接力收件箱」，以后直接点它打开；页面打开时会立刻拉一次 GitHub / Gitee 通知，之后每 20 秒自动检查。打开频道和线程：点 Codex 对话区域右上角的 **Toggle side panel**（两个小圆圈和两条短横线），再点右侧面板顶部的 **+**，选「接力 Relay」。Codex 左侧栏的 **Plugins** 只是安装管理页。当前会话还没加载新版时，也可以在任意新会话里发送「打开接力收件箱」或「打开接力面板」。
 
-在带 GitHub / Gitee remote 的项目会话里打开 Relay，当前项目会自动映射到对应仓库，不用先配置 `repos`：面板左侧项目树会直接出现它，顶部有「自动识别」标记，首次打开还会有一行提示说明已识别到哪个仓库。还没连接账号时，项目树里仍会保留这个仓库；主区、页脚和项目选择器都会给出连接入口，点击后直接展开对应的令牌表单。
+在带 GitHub / Gitee remote 的项目会话里打开 Relay，当前项目会自动映射到对应仓库，不用先配置 `repos`：面板左侧项目树会直接出现它，首次打开还会有一行提示说明已识别到哪个仓库。还没连接账号时，项目树里仍会保留这个仓库；主区、页脚和项目选择器都会给出连接入口，点击后直接展开对应的令牌表单。
 
 首次设置由内置的 `relay-setup` 技能接手：先看 `relay_setup action=status`，再用 `relay_setup action=project_context` 确认当前项目自动映射到哪个仓库；只有当前项目没有 remote、或用户还要接入别的仓库和备用 `chatRepo` 时，才写入配置，最后打开收件箱或右侧面板。
 
@@ -96,12 +96,12 @@ codex plugin add relay@dsh-relay
 
 `repos` 和 `chatRepo` 只是额外项目列表和没有项目上下文时的兜底；当前项目里的 GitHub / Gitee 仓库会自动识别，不要求先写进 `repos`。其他 `relay_setup` 动作：`repos` 列出账号可见仓库；`local_repos` 扫描 `workspaceRoots` 里的本地 Git 检出；`clone_repo` 把仓库克隆到第一个可用的工作区根目录并加入项目；`add_repo` / `remove_repo` 增删本地项目列表（移除只改本地配置，不删除仓库、Issue 或记忆）。
 
-常用配置字段：`repos`、`chatRepo`、`provider`、`channelLabel`、`spaces`、`followupProjects`、`workspaceRoots`、`workspaceScanDepth`、`taskLeaseMinutes`（默认 1440）、`dependencyWatchMinutes`（默认 5）、`pollSeconds`、`cacheSeconds`、`notifyReasons`、`apiBase`、`token`、`giteeToken`。
+常用配置字段：`repos`、`chatRepo`、`provider`、`channelLabel`、`spaces`、`followupProjects`、`workspaceRoots`、`workspaceScanDepth`、`taskLeaseMinutes`（默认 1440）、`dependencyWatchMinutes`（默认 5）、`pollSeconds`（默认 15；GitHub 最低 10，Gitee 最低 30）、`cacheSeconds`、`notifyReasons`、`apiBase`、`token`、`giteeToken`。
 
 凭据读取顺序：
 
 - GitHub：`config.token`，其次 `GITHUB_TOKEN`，最后 `gh auth token`；
-- Gitee：`config.giteeToken`，其次 `GITEE_TOKEN`。
+- Gitee：`config.giteeToken`，其次 `GITEE_TOKEN`，再其次 `~/.dsh/.credentials.yaml` 里已保存的 `refs.GITEE_TOKEN`。
 
 配置文件默认是 `~/.codex/relay/config.json`，权限 `0600`。`relay_setup` 只报告凭据来源，不返回 token 值。
 
@@ -136,7 +136,7 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 
 右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。
 
-- **侧栏**：最上面是带待处理计数的「收件箱」；下面是「项目」分组，按仓库展开「频道 / Issue / Pull Requests」三个可折叠分区（频道名不显示 `#`，前面用粉彩圆点区分）；当前项目里的 GitHub / Gitee 仓库会自动出现在这里，顶部项目上下文条带「自动识别」标记。每个项目右侧的 `⋯` 菜单有「分支 / 成员 / 记忆 / Agent 动态 / 归档项目 / 移除项目」；归档后的项目不占列表，收在项目树底部的「已归档 · N」里，展开点「恢复」即可。当前会话自动识别的项目会保留在列表里，不提供归档。再下面是 Space（外层的团队分组）和它下面的公会（GitHub / Gitee 组织）频道，可用于折叠、看未读、新建频道和邀请进公会；底部是当前账号和「设置」。宽窗口左栏固定 252px，窄于 720px 时收成单栏，详情页左上角出现返回箭头。
+- **侧栏**：最上面是带待处理计数的「收件箱」；下面是「项目」分组，按仓库展开「频道 / Issue / Pull Requests」三个可折叠分区（频道名不显示 `#`，前面用粉彩圆点区分）；当前项目里的 GitHub / Gitee 仓库会自动出现在这里。每个项目右侧的 `⋯` 菜单有「分支 / 成员 / 记忆 / Agent 动态 / 归档项目 / 移除项目」；归档后的项目不占列表，收在项目树底部的「已归档 · N」里，展开点「恢复」即可。当前会话自动识别的项目会保留在列表里，不提供归档。再下面是 Space（外层的团队分组）和它下面的公会（GitHub / Gitee 组织）频道，可用于折叠、看未读、新建频道和邀请进公会；底部是当前账号和「设置」。宽窗口左栏固定 252px，窄于 720px 时收成单栏，详情页左上角出现返回箭头。
 - **项目选择器**：顶部「添加项目」可从账号可见仓库、本机 `workspaceRoots` 扫描到的 Git 检出里选，也可以把仓库克隆到工作区根目录；当前工作区上下文里的仓库排在前面，当前项目自动识别到的仓库标为「当前项目」。搜索、选择、移除都在面板里完成。
 - **频道与线程**：点开频道，顶部是话题和评论时间线；普通 Issue / PR 标题写成 `#N · 标题`，正文在正文块里；底部输入框可直接发公开评论，`⌘Enter` 发送。同一个人在 5 分钟内的连续消息合并头像和名字。
 - **消息操作与输入框工具栏**：消息操作（复制链接、引用、提及；线程里有待答复的 Agent Request 时还会出现「作为请求答复」）在 hover / 键盘聚焦时出现；输入框底部有提及、加粗、行内代码、引用按钮，作用在当前选区或光标位置；草稿在切换仓库或线程时清空。

@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile)
 const HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
 export const DEFAULT_NOTIFICATION_PREFS = Object.freeze({
-  enabled: false,
+  enabled: true,
   quiet: false,
   start: '22:00',
   end: '08:00',

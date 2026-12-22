@@ -2,7 +2,7 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import readline from 'node:readline'
@@ -281,6 +281,11 @@ function checkPlugin(name, pluginDir) {
 
 async function inspectMcp(pluginDir, version) {
   const temporary = await mkdtemp(join(tmpdir(), 'relay-validate-'))
+  await writeFile(join(temporary, 'notifications.json'), JSON.stringify({
+    version: 1,
+    prefs: { enabled: false, quiet: false, start: '22:00', end: '08:00' },
+    seen: [],
+  }))
   const env = { ...process.env, CODEX_RELAY_CONFIG: join(temporary, 'config.json'), CODEX_RELAY_NO_GH: '1' }
   delete env.GITHUB_TOKEN
   delete env.GITEE_TOKEN

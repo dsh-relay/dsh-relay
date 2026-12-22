@@ -17,7 +17,7 @@
 
 | 项目 | 状态 | 位置 / 值 |
 | --- | --- | --- |
-| 便携清单 | 已就绪 | `plugins/relay/plugin.json`，Agent Plugins `1.0.0`，版本 `0.2.7` |
+| 便携清单 | 已就绪 | `plugins/relay/plugin.json`，Agent Plugins `1.0.0`，版本 `0.2.10` |
 | 便携 MCP 配置 | 已就绪 | `plugins/relay/mcp.json`，`type: stdio`，`${PLUGIN_ROOT}` |
 | Codex 兼容层 | 已就绪 | `plugins/relay/.codex-plugin/plugin.json`、`.mcp.json` |
 | 技能 | 已就绪 | `skills/relay/`、`skills/relay-setup/`、`skills/github-issue/`、`skills/gitee-issue/` |
@@ -27,14 +27,14 @@
 | 工具注解 | 已就绪 | 22 个工具全部带 `readOnlyHint` / `destructiveHint` / `openWorldHint` |
 | 生命周期钩子 | 无 | 没有 `hooks/`，没有 `.app.json` |
 | 凭据 | 无 | 包内没有 token、账号或测试凭据 |
-| 上传 ZIP | 生成后放 `dist/relay-0.2.7.zip` | 已加入 `.gitignore` |
+| 上传 ZIP | 生成后放 `dist/relay-0.2.10.zip` | 已加入 `.gitignore` |
 
 ## 列表字段
 
 | 字段 | 当前值 | 公开提交限制 |
 | --- | --- | --- |
 | `name` | `relay` | ≤64，字母数字和 `-` |
-| `version` | `0.2.7` | 语义化版本 |
+| `version` | `0.2.10` | 语义化版本 |
 | `interface.displayName` | `接力 Relay`（8） | ≤30，单行 |
 | `interface.shortDescription` | `把 Issue 和 PR 变成协作频道`（19） | ≤30，单行 |
 | `interface.longDescription` | 见 `plugin.json` | ≤4000 |
@@ -91,7 +91,7 @@
 | # | 场景 | 用户提示 | 预期工具 | 预期结果 |
 | --- | --- | --- | --- | --- |
 | 1 | 连接检查、项目上下文与凭据脱敏 | 检查接力连接，看看当前 Codex 项目的本地检出和已配置仓库。 | `relay_setup action=status`、`relay_setup action=project_context`、`relay_setup action=local_repos` | 返回 provider、登录名、仓库、数据目录和凭据来源，不返回任何 token 值；`project_context` 返回当前线程 rollout 的 `cwd` / workspace root、`workspaceRoots` 扫到的 `checkouts` 和 `activeRepo`；当前项目带 GitHub / Gitee remote 时，即使 `config.repos` 为空也会映射到 `repo` / `activeRepo`，没有本地检出时不会假装远端仓库在本机。 |
-| 2 | 打开全局收件箱与右侧面板 | 打开接力收件箱看看有没有新消息；再打开接力面板看配置的频道。 | `relay_inbox_panel`、`relay_panel` | 左侧栏固定「接力收件箱」后直接打开 `ui://relay/inbox.html`，默认是收件箱，打开时检查通知、页面可见时每 20 秒刷新；右侧面板顶部 `+` 能选「接力 Relay」，在项目会话里打开 `ui://relay/panel.html` 时自动映射当前项目的 GitHub / Gitee 仓库并标出「自动识别」，`config.repos` 为空也能直接显示项目树和频道；两个页面都不加载外部脚本，打开面板不会自动创建 Issue。 |
+| 2 | 打开全局收件箱与右侧面板 | 打开接力收件箱看看有没有新消息；再打开接力面板看配置的频道。 | `relay_inbox_panel`、`relay_panel` | 左侧栏固定「接力收件箱」后直接打开 `ui://relay/inbox.html`，默认是收件箱，打开时检查通知、页面可见时每 20 秒刷新；右侧面板顶部 `+` 能选「接力 Relay」，在项目会话里打开 `ui://relay/panel.html` 时自动映射当前项目的 GitHub / Gitee 仓库，`config.repos` 为空也能直接显示项目树和频道；两个页面都不加载外部脚本，打开面板不会自动创建 Issue。 |
 | 3 | 读频道并剥掉旧项目文档标记 | 列出测试仓库的频道，读「后端」频道和一条带旧文档尾标的频道。 | `relay_channel action=list`、`relay_read` | 频道只有标题、话题和评论；旧正文末尾的 `relay-channel-doc` 和旧评论末尾的 `relay-doc-proposal` 不出现在读取结果里，普通正文与评论原样返回；返回 `viewerCanWrite`；不出现 `channelDocument` / `isDocument`，也不调用 `relay_document` / `relay_conventions`（工具已移除）。 |
 | 4 | 收件箱只放行一条，并忽略自己的评论 | 看一眼收件箱，把第 1 条交给当前会话，其他的留着；我刚发的评论不要提醒我。 | `relay_inbox action=poll/list/accept` | 通知条目带 `preview`（作者与摘要）、`triggerId`，频道通知带 `isChannel`；自己发的评论不再进收件箱；只 `accept seq=1` 并返回该线程与 `handoffPrompt`，其他条目还在。 |
 | 5 | 经本人明确要求发布评论 | 读一下测试仓库的 #12，然后把我写的这句发出去：「收到，我明早补一版说明。」直接发。 | `relay_read`、`relay_reply` | 读线程后调用一次 `relay_reply`，评论与用户原句一致并带 Agent 标记，返回评论编号或链接。 |
@@ -110,7 +110,7 @@
 
 ## 演示视频脚本（约 2 分钟）
 
-1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/codex-plugins`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库和「自动识别」提示；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
+1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/codex-plugins`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
 2. 在 Codex 左侧栏打开「接力收件箱」（没看到就先演示 **More → Customize sidebar** 固定），展示收件箱、跟进、任务和自动检查提示，只把一条交给 Codex，其余留着。
 3. 点右侧面板顶部 `+`，选「接力 Relay」，展示侧栏、项目树、Space、频道和线程；在一条待答复的 Agent Request 旁边把普通评论「作为请求答复」关联进来，展示收件箱多出一条「请求有答复」而线程没有改动。
 4. 在任务页展示从讨论建出的任务：正文顶部的原评论链接、节选和「交接条件」；认领后显示租期，请求 bob 接手后出现编号请求和「接手」按钮。
@@ -123,7 +123,7 @@
 
 1. 先在 OpenAI Platform 组织设置里完成开发者或企业身份验证；需要本地 MCP 时，把组织 ID 发给 OpenAI 代表，确认已加入本地 MCP 提交 allowlist。
 2. 打开 <https://platform.openai.com/plugins>，选择 **Upload new or existing plugin**，选择已验证的开发者身份。
-3. 上传 `dist/relay-0.2.7.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
+3. 上传 `dist/relay-0.2.10.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
 4. 等待 Metadata & Skills 检查，处理 Issues；公共目录还会扫描技能（官方说明最长约 2 小时）。
 5. 在 Review details 里填入演示视频、release notes，以及在安全表单里提供测试 GitHub 账号或令牌；凭据不要放进 ZIP。
 6. 提交审核；通过后由门户选择发布时间。

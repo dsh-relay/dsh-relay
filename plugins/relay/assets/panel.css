@@ -239,7 +239,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-context-path::before, .rl-project-context-session::before { content: "·"; margin-right: 6px; color: var(--rl-muted); }
 .rl-project-context-tail { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .rl-project-context-thread { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.4; }
-.rl-project-context-auto { flex: 0 0 auto; padding: 2px 6px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; }
 .rl-project-context-scope { flex: 0 0 auto; padding: 2px 6px; border-radius: var(--rl-r-action); background: var(--rl-rail); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; }
 .rl-project-context-scope.is-external { background: var(--rl-surface-2); color: var(--rl-ink); box-shadow: inset 0 0 0 1px var(--rl-rule-strong); }
 
@@ -324,7 +323,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
 .rl-space-invite-channel .rl-input { flex: 1 1 auto; min-width: 0; }
 .rl-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-project-auto-tag { flex: 0 0 auto; padding: 1px 5px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .rl-project-children { display: flex; flex-direction: column; gap: 2px; margin: 1px 0 8px; }
 .rl-project-archived-toggle { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; }
 .rl-project-archived-list { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; }

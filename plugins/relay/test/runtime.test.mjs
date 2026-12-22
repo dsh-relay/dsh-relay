@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -8,9 +9,18 @@ import test from 'node:test'
 import { RelayRuntime } from '../src/runtime.js'
 import { startMockGitHub } from './mock-github.mjs'
 
+async function disableNotifications(directory) {
+  await writeFile(join(directory, 'notifications.json'), JSON.stringify({
+    version: 1,
+    prefs: { enabled: false, quiet: false, start: '22:00', end: '08:00' },
+    seen: [],
+  }))
+}
+
 async function fixture(t, withGitHub = false) {
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-'))
-  const runtime = new RelayRuntime({ configPath: join(directory, 'config.json'), env: { CODEX_RELAY_NO_GH: '1' } })
+  await disableNotifications(directory)
+  const runtime = new RelayRuntime({ configPath: join(directory, 'config.json'), home: directory, env: { CODEX_RELAY_NO_GH: '1' } })
   let mock = null
   t.after(async () => {
     await runtime.close().catch(() => {})
@@ -31,6 +41,30 @@ async function fixture(t, withGitHub = false) {
     return { runtime, mock }
   }
   return { runtime }
+}
+
+async function startMockGitee(expectedToken) {
+  const requests = []
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost')
+    requests.push(url)
+    const send = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    if (url.pathname === '/user') {
+      if (url.searchParams.get('access_token') !== expectedToken) return send(401, { message: 'bad token' })
+      return send(200, { login: 'gitee-user', name: 'Gitee User' })
+    }
+    return send(200, [])
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  return {
+    url: `http://127.0.0.1:${port}`,
+    requests,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  }
 }
 
 test('connects with Relay config, lists channels and reads a thread', async (t) => {
@@ -56,8 +90,76 @@ test('connects with Relay config, lists channels and reads a thread', async (t) 
   assert.equal(read.comments[0].author, 'bob')
 })
 
+test('Gitee falls back to the token saved in the DSH credential store', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-gitee-'))
+  await disableNotifications(directory)
+  const dshHome = join(directory, '.dsh')
+  await mkdir(dshHome, { recursive: true })
+  await writeFile(join(dshHome, '.credentials.yaml'), [
+    'version: 1',
+    'records:',
+    '  unrelated:',
+    '    kind: placeholder',
+    'refs:',
+    "  GITEE_TOKEN: 'dsh-shared-token'",
+    '  OTHER: ignored',
+    '',
+  ].join('\n'))
+  const mock = await startMockGitee('dsh-shared-token')
+  const runtime = new RelayRuntime({
+    configPath: join(directory, 'config.json'),
+    home: directory,
+    env: { CODEX_RELAY_NO_GH: '1' },
+  })
+  t.after(async () => {
+    await runtime.close().catch(() => {})
+    await mock.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  const status = await runtime.setup({
+    action: 'configure',
+    config: { provider: 'gitee', repos: ['gitee:acme/demo'], apiBase: mock.url, cacheSeconds: 0 },
+  })
+  assert.equal(status.connections.gitee.login, 'gitee-user')
+  assert.equal(status.credentialSources.gitee, 'DSH credentials')
+  assert.equal(status.config.giteeToken, undefined)
+  assert.ok(mock.requests.some((url) => url.pathname === '/user' && url.searchParams.get('access_token') === 'dsh-shared-token'))
+})
+
+test('explicit Gitee config token takes precedence over the DSH credential store', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-gitee-config-'))
+  await disableNotifications(directory)
+  const dshHome = join(directory, '.dsh')
+  await mkdir(dshHome, { recursive: true })
+  await writeFile(join(dshHome, '.credentials.yaml'), 'refs:\n  GITEE_TOKEN: dsh-shared-token\n')
+  const mock = await startMockGitee('config-token')
+  const runtime = new RelayRuntime({
+    configPath: join(directory, 'config.json'),
+    home: directory,
+    env: { CODEX_RELAY_NO_GH: '1' },
+  })
+  t.after(async () => {
+    await runtime.close().catch(() => {})
+    await mock.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  const status = await runtime.setup({
+    action: 'configure',
+    config: {
+      provider: 'gitee', repos: ['gitee:acme/demo'], apiBase: mock.url,
+      giteeToken: 'config-token', cacheSeconds: 0,
+    },
+  })
+  assert.equal(status.connections.gitee.login, 'gitee-user')
+  assert.equal(status.credentialSources.gitee, 'config')
+  assert.ok(mock.requests.some((url) => url.pathname === '/user' && url.searchParams.get('access_token') === 'config-token'))
+})
+
 test('a GitHub remote in the current project maps automatically without config.repos', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-project-'))
+  await disableNotifications(directory)
   const mock = await startMockGitHub()
   const threadId = '11111111-2222-4333-8444-555555555555'
   const codexHome = join(directory, 'codex-home')
@@ -73,6 +175,7 @@ test('a GitHub remote in the current project maps automatically without config.r
   }) + '\n')
   const runtime = new RelayRuntime({
     configPath: join(directory, 'config.json'),
+    home: directory,
     codexHome,
     env: { CODEX_RELAY_NO_GH: '1' },
   })
@@ -145,6 +248,44 @@ test('memory slots and search stay local and revisioned', async (t) => {
   const target = runtime.memoryTarget({ scope: 'workspace', repo: 'acme/demo' })
   assert.equal(runtime.memoryStore.getSlot(target.key, 'requirements').revisions[0].content, '不新增依赖')
   assert.equal((await runtime.memoryRead({ scope: 'workspace', repo: 'gitee:acme/demo' })).context.length, 0)
+})
+
+test('project-memory initialization survives separate MCP processes and a new conversation thread', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-memory-init-'))
+  const configPath = join(directory, 'config.json')
+  const codexHome = join(directory, 'codex-home')
+  const panelRuntime = new RelayRuntime({ configPath, codexHome, home: directory, env: { CODEX_RELAY_NO_GH: '1' } })
+  const agentRuntime = new RelayRuntime({ configPath, codexHome, home: directory, env: { CODEX_RELAY_NO_GH: '1' } })
+  t.after(async () => {
+    await panelRuntime.close().catch(() => {})
+    await agentRuntime.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  const panelThread = '11111111-2222-4333-8444-555555555555'
+  const agentThread = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+  const started = await panelRuntime.memoryInitStart({ repo: 'acme/demo' }, { threadId: panelThread })
+  assert.equal(started.status, 'pending')
+  assert.match(started.prompt, /relay_memory_draft/)
+
+  const submitted = await agentRuntime.memoryInitSubmit({
+    repo: 'acme/demo',
+    requirements: '不新增依赖',
+    conventions: '先写行为测试',
+  }, { threadId: agentThread })
+  assert.deepEqual(submitted.slots.sort(), ['conventions', 'requirements'])
+
+  const visibleToPanel = await panelRuntime.memoryInitGet({ repo: 'acme/demo' }, { threadId: panelThread })
+  assert.equal(visibleToPanel.status, 'ready')
+  assert.equal(visibleToPanel.slots.requirements, '不新增依赖')
+
+  const applied = await panelRuntime.memoryInitApply({
+    repo: 'acme/demo',
+    slots: { requirements: '不新增运行时依赖', conventions: '先写行为测试' },
+  }, { threadId: panelThread })
+  assert.deepEqual(applied.applied.sort(), ['conventions', 'requirements'])
+  assert.equal((await panelRuntime.memoryInitGet({ repo: 'acme/demo' }, { threadId: panelThread })).status, 'idle')
+  assert.match((await panelRuntime.memoryRead({ scope: 'workspace', repo: 'acme/demo' })).digest, /不新增运行时依赖/)
 })
 
 test('follow-up previews require a second explicit approval step', async (t) => {

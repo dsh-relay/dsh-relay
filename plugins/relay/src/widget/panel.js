@@ -3747,7 +3747,6 @@
             <button class="rl-project-row${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}${dropping ? ' is-drop-target' : ''}" type="button" data-repo="${escapeHtml(repo)}" data-project-toggle="${escapeHtml(repo)}" draggable="true" aria-expanded="${open ? 'true' : 'false'}" title="${escapeHtml(providerLabel(repo) + ' · ' + repoLabel(repo))}">
               <span class="rl-project-caret${open ? ' is-open' : ''}" aria-hidden="true">${Icons.chevron(12)}</span>
               <span class="rl-project-name">${escapeHtml(label)}</span>
-              ${autoMapped ? '<span class="rl-project-auto-tag" title="从当前项目的 git remote 自动识别">自动识别</span>' : ''}
               ${!open && unread ? `<span class="rl-team-unread rl-project-unread" aria-label="${unread} 个未读" title="${unread} 个项目未读">${unread > 99 ? '99+' : unread}</span>` : ''}
             </button>
             <div class="rl-menu-wrap rl-project-menu-wrap${menuOpen ? ' is-open' : ''}">
@@ -5439,7 +5438,7 @@
     const credentialSources = status.credentialSources || {};
     const defaultProvider = state.data?.provider === 'gitee' ? 'gitee' : 'github';
     const notifications = settings.notifications || {};
-    const prefs = { enabled: false, quiet: false, start: '22:00', end: '08:00', ...(notifications.prefs || {}) };
+    const prefs = { enabled: true, quiet: false, start: '22:00', end: '08:00', ...(notifications.prefs || {}) };
     const supported = Boolean(notifications.support?.supported);
     const actions = Array.isArray(settings.usage?.actions) ? settings.usage.actions.slice(0, 12) : [];
     const maxCount = actions.length ? Number(actions[0].count) || 1 : 1;
@@ -5857,9 +5856,6 @@
       projectRepo: projectAnchor(context),
       chatRepo: defaultChatRepo(context),
     });
-    const autoAnchor = context.source === 'thread' ? projectAnchor(context) : '';
-    const autoMapped = Boolean(autoAnchor) && state.repoSource === 'project'
-      && sameRepoRef(state.repo, autoAnchor);
     const projectLine = `<div class="rl-project-context" role="status" aria-label="项目上下文" title="${escapeHtml(title)}">
       <div class="rl-project-context-main">
         <span class="rl-project-context-icon" aria-hidden="true">${Icons.note(14)}</span>
@@ -5869,7 +5865,6 @@
       </div>
       ${(repoTail || scopeLabel) ? `<div class="rl-project-context-tail">
         ${repoTail ? `<span class="rl-project-context-thread" title="${escapeHtml(repoTail)}">${escapeHtml(repoTail)}</span>` : ''}
-        ${autoMapped ? '<span class="rl-project-context-auto" title="从当前项目的 git remote 或本地检出自动识别">自动识别</span>' : ''}
         ${scopeLabel ? `<span class="rl-project-context-scope ${internal ? '' : 'is-external'}">${escapeHtml(scopeLabel)}</span>` : ''}
       </div>` : ''}
     </div>`;

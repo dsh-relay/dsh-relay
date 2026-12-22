@@ -10,11 +10,26 @@ import { startMockGitHub } from './mock-github.mjs'
 
 const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+async function disableNotifications(directory) {
+  await writeFile(join(directory, 'notifications.json'), JSON.stringify({
+    version: 1,
+    prefs: { enabled: false, quiet: false, start: '22:00', end: '08:00' },
+    seen: [],
+  }))
+}
+
 test('MCP server exposes the Relay toolset and can use offline memory', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-mcp-'))
+  await disableNotifications(directory)
   t.after(() => rm(directory, { recursive: true, force: true }))
   const child = spawn(process.execPath, [join(pluginRoot, 'mcp', 'server.mjs')], {
-    env: { ...process.env, CODEX_RELAY_CONFIG: join(directory, 'config.json'), CODEX_RELAY_NO_GH: '1' },
+    env: {
+      ...process.env,
+      HOME: directory,
+      DSH_HOME: join(directory, '.dsh'),
+      CODEX_RELAY_CONFIG: join(directory, 'config.json'),
+      CODEX_RELAY_NO_GH: '1',
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   t.after(() => child.kill())
@@ -151,6 +166,7 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
   const mock = await startMockGitHub()
   t.after(() => mock.close())
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-mcp-docs-'))
+  await disableNotifications(directory)
   t.after(() => rm(directory, { recursive: true, force: true }))
   const configPath = join(directory, 'config.json')
   await writeFile(configPath, JSON.stringify({
@@ -162,7 +178,13 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
     cacheSeconds: 0,
   }))
   const child = spawn(process.execPath, [join(pluginRoot, 'mcp', 'server.mjs')], {
-    env: { ...process.env, CODEX_RELAY_CONFIG: configPath, CODEX_RELAY_NO_GH: '1' },
+    env: {
+      ...process.env,
+      HOME: directory,
+      DSH_HOME: join(directory, '.dsh'),
+      CODEX_RELAY_CONFIG: configPath,
+      CODEX_RELAY_NO_GH: '1',
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   t.after(() => child.kill())
@@ -187,7 +209,7 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
   }
 
   const initialized = await request('initialize', { protocolVersion: '2025-03-26' })
-  assert.equal(initialized.result.serverInfo.version, '0.2.7')
+  assert.equal(initialized.result.serverInfo.version, '0.2.10')
   const issueCount = mock.state.issues.size
   const panel = await call('relay_panel', {})
   await call('relay_inbox_panel', {})
@@ -219,6 +241,7 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
 test('MCP project_context maps the calling thread GitHub remote with empty repos', async (t) => {
   const mock = await startMockGitHub()
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-mcp-project-'))
+  await disableNotifications(directory)
   const threadId = '11111111-2222-4333-8444-555555555555'
   const codexHome = join(directory, 'codex-home')
   const checkout = join(directory, 'workspace', 'demo')
@@ -242,6 +265,8 @@ test('MCP project_context maps the calling thread GitHub remote with empty repos
   const child = spawn(process.execPath, [join(pluginRoot, 'mcp', 'server.mjs')], {
     env: {
       ...process.env,
+      HOME: directory,
+      DSH_HOME: join(directory, '.dsh'),
       CODEX_RELAY_CONFIG: configPath,
       CODEX_RELAY_STATE_DIR: directory,
       CODEX_HOME: codexHome,

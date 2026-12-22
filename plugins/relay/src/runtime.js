@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -60,6 +60,47 @@ const MAX_MEMORY_SLOTS_CHARS = 4000
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 const asString = (value) => typeof value === 'string' ? value.trim() : ''
+
+function credentialScalar(raw) {
+  const value = String(raw ?? '').trim()
+  if (!value) return ''
+  if (value.startsWith("'") && value.endsWith("'")) {
+    return value.slice(1, -1).replace(/''/g, "'").trim()
+  }
+  if (value.startsWith('"') && value.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(value)
+      return typeof parsed === 'string' ? parsed.trim() : ''
+    } catch {
+      return ''
+    }
+  }
+  const commentAt = value.search(/\s+#/)
+  return (commentAt >= 0 ? value.slice(0, commentAt) : value).trim()
+}
+
+async function readDshCredential(home = homedir(), env = process.env, name = 'GITEE_TOKEN') {
+  const dshHome = asString(env.DSH_HOME) || join(home, '.dsh')
+  let text
+  try {
+    text = await readFile(join(dshHome, '.credentials.yaml'), 'utf8')
+  } catch {
+    return ''
+  }
+  let inRefs = false
+  for (const line of text.split(/\r?\n/)) {
+    if (!inRefs) {
+      if (/^refs:\s*(?:#.*)?$/.test(line)) inRefs = true
+      continue
+    }
+    if (/^\S/.test(line)) break
+    const match = /^  ([A-Za-z0-9_.-]+):\s*(.*?)\s*$/.exec(line)
+    if (!match || match[1] !== name) continue
+    const value = credentialScalar(match[2])
+    return value.startsWith('{') || value.startsWith('[') ? '' : value
+  }
+  return ''
+}
 
 function repoShape(raw) {
   const value = String(raw ?? '').trim().replace(/^(?:github|gitee):/i, '')
@@ -247,6 +288,7 @@ export class RelayRuntime {
     this.service = null
     this.connectionError = ''
     this.connectionPromise = null
+    this.credentialSources = { github: 'missing', gitee: 'missing' }
     this.initialized = null
     this.persistTail = Promise.resolve()
     this.timer = null
@@ -271,7 +313,6 @@ export class RelayRuntime {
     this.activity = new AgentActivity()
     this.permissions = new Permissions()
     this.tokens = { github: '', gitee: '' }
-    this.memoryInits = new Map()
     this.background = new Set()
   }
 
@@ -428,9 +469,11 @@ export class RelayRuntime {
   }
 
   notificationsInfo() {
+    const support = this.publicNotificationSupport()
+    const stored = this.notifications?.prefs() || { enabled: true, quiet: false, start: '22:00', end: '08:00' }
     return {
-      prefs: this.notifications?.prefs() || { enabled: false, quiet: false, start: '22:00', end: '08:00' },
-      support: this.publicNotificationSupport(),
+      prefs: { ...stored, enabled: Boolean(stored.enabled && support.supported) },
+      support,
     }
   }
 
@@ -545,6 +588,7 @@ export class RelayRuntime {
       this.clients = {}
       this.viewers = {}
       this.tokens = { github: '', gitee: '' }
+      this.credentialSources = { github: 'missing', gitee: 'missing' }
       this.router = null
       this.service = null
       this.watcher = null
@@ -554,9 +598,17 @@ export class RelayRuntime {
     this.connectionPromise = (async () => {
       const defaultProvider = this.config.provider === 'gitee' ? 'gitee' : 'github'
       const clients = {}
-      let githubToken = asString(this.config.token || this.env.GITHUB_TOKEN)
+      let githubToken = asString(this.config.token)
+      let githubSource = githubToken ? 'config' : ''
       if (!githubToken) {
-        try { githubToken = await readGhToken(this.env) } catch { /* GitHub can stay offline */ }
+        githubToken = asString(this.env.GITHUB_TOKEN)
+        if (githubToken) githubSource = 'GITHUB_TOKEN'
+      }
+      if (!githubToken) {
+        try {
+          githubToken = await readGhToken(this.env)
+          if (githubToken) githubSource = 'gh CLI'
+        } catch { /* GitHub can stay offline */ }
       }
       if (githubToken) {
         clients.github = createClient({
@@ -565,7 +617,16 @@ export class RelayRuntime {
           apiBase: defaultProvider === 'github' && this.config.apiBase ? this.config.apiBase : undefined,
         })
       }
-      const giteeToken = asString(this.config.giteeToken || this.env.GITEE_TOKEN)
+      let giteeToken = asString(this.config.giteeToken)
+      let giteeSource = giteeToken ? 'config' : ''
+      if (!giteeToken) {
+        giteeToken = asString(this.env.GITEE_TOKEN)
+        if (giteeToken) giteeSource = 'GITEE_TOKEN'
+      }
+      if (!giteeToken) {
+        giteeToken = await readDshCredential(this.home, this.env, 'GITEE_TOKEN')
+        if (giteeToken) giteeSource = 'DSH credentials'
+      }
       if (giteeToken) {
         clients.gitee = createClient({
           provider: 'gitee',
@@ -574,6 +635,10 @@ export class RelayRuntime {
         })
       }
       this.tokens = { github: githubToken || '', gitee: giteeToken || '' }
+      this.credentialSources = {
+        github: githubSource || 'missing',
+        gitee: giteeSource || 'missing',
+      }
       this.clients = clients
       if (!Object.keys(clients).length) {
         this.connectionError = '还没有连接 GitHub 或 Gitee。请在面板「设置」里填写令牌；GitHub 也可以先在本机运行 gh auth login。'
@@ -953,8 +1018,8 @@ export class RelayRuntime {
         connections: accounts,
         connectionError: this.connectionError,
         credentialSources: {
-          github: asString(this.config.token) ? 'config' : asString(this.env.GITHUB_TOKEN) ? 'GITHUB_TOKEN' : Object.keys(this.clients).includes('github') ? 'gh CLI' : 'missing',
-          gitee: asString(this.config.giteeToken) ? 'config' : asString(this.env.GITEE_TOKEN) ? 'GITEE_TOKEN' : 'missing',
+          github: this.credentialSources?.github || 'missing',
+          gitee: this.credentialSources?.gitee || 'missing',
         },
         localFiles: {
           memory: this.memoryStore.file,
@@ -1323,11 +1388,68 @@ export class RelayRuntime {
     }
   }
 
+  memoryInitFile(key) {
+    const name = createHash('sha256').update(key).digest('hex') + '.json'
+    return join(this.dataDir, 'memory-inits', name)
+  }
+
+  async readMemoryInitRecord(key) {
+    try {
+      const record = await readJSON(this.memoryInitFile(key), null)
+      if (!record || record.key !== key || !['pending', 'ready', 'error'].includes(record.status)) return null
+      return record
+    } catch {
+      return null
+    }
+  }
+
+  async writeMemoryInitRecord(key, record) {
+    await atomicJSON(this.memoryInitFile(key), record)
+  }
+
+  async deleteMemoryInitRecord(key) {
+    try {
+      await unlink(this.memoryInitFile(key))
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+  }
+
+  async latestPendingMemoryInit(repo, excludeKey = '') {
+    let names = []
+    try {
+      names = await readdir(join(this.dataDir, 'memory-inits'))
+    } catch (error) {
+      if (error?.code === 'ENOENT') return null
+      throw error
+    }
+    let latest = null
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      let record
+      try {
+        record = JSON.parse(await readFile(join(this.dataDir, 'memory-inits', name), 'utf8'))
+      } catch {
+        continue
+      }
+      if (!record || record.status !== 'pending' || !record.key || record.key === excludeKey) continue
+      try {
+        if (this.repoKeyOf(record.repo) !== this.repoKeyOf(repo)) continue
+      } catch {
+        continue
+      }
+      if (!latest || Number(record.startedAt || 0) > Number(latest.startedAt || 0)) latest = record
+    }
+    return latest
+  }
+
   /**
    * Project-memory initialization: the human starts it in the panel for the
    * current Codex thread; the Agent writes one draft through
-   * relay_memory_draft; the human edits and applies it. Pending records live
-   * in memory only and expire after three minutes.
+   * relay_memory_draft; the human edits and applies it. Codex can route the
+   * panel and model calls through different MCP processes, so the pending
+   * record lives in the local Relay data directory and expires after three
+   * minutes.
    */
   async memoryInitStart(args = {}, context = {}) {
     await this.init()
@@ -1341,12 +1463,12 @@ export class RelayRuntime {
       throw new Error('只能初始化当前项目所属仓库的记忆')
     }
     const key = memoryInitKey(threadId, target.repo)
-    const existing = this.memoryInits.get(key)
+    const existing = await this.readMemoryInitRecord(key)
     const startedAt = this.now()
     if (existing && existing.status === 'pending' && startedAt - existing.startedAt <= MEMORY_INIT_TIMEOUT_MS) {
       return { status: 'pending', startedAt: existing.startedAt }
     }
-    this.memoryInits.set(key, { status: 'pending', startedAt, repo: target.repo, threadId })
+    await this.writeMemoryInitRecord(key, { key, status: 'pending', startedAt, repo: target.repo, threadId })
     return {
       status: 'pending',
       startedAt,
@@ -1354,7 +1476,7 @@ export class RelayRuntime {
     }
   }
 
-  memoryInitGet(args = {}, context = {}) {
+  async memoryInitGet(args = {}, context = {}) {
     const threadId = asString(context?.threadId || context?.meta?.threadId || context?.meta?.thread_id)
     const rawRepo = asString(args.repo)
     if (!threadId || !rawRepo) return { status: 'idle' }
@@ -1364,7 +1486,7 @@ export class RelayRuntime {
     } catch {
       return { status: 'idle' }
     }
-    const cur = this.memoryInits.get(memoryInitKey(threadId, target.repo))
+    const cur = await this.readMemoryInitRecord(memoryInitKey(threadId, target.repo))
     if (!cur) return { status: 'idle' }
     if (cur.status === 'pending' && this.now() - cur.startedAt > MEMORY_INIT_TIMEOUT_MS) {
       return { status: 'timeout', startedAt: cur.startedAt }
@@ -1384,14 +1506,21 @@ export class RelayRuntime {
     const rawRepo = asString(args.repo)
     if (!rawRepo) throw new Error('repo is required')
     const target = this.memoryTarget({ repo: rawRepo, scope: 'workspace' })
-    const key = memoryInitKey(threadId, target.repo)
-    const cur = this.memoryInits.get(key)
+    const exactKey = memoryInitKey(threadId, target.repo)
+    let cur = await this.readMemoryInitRecord(exactKey)
+    if (!cur) cur = await this.latestPendingMemoryInit(target.repo, exactKey)
     if (!cur || cur.status !== 'pending' || this.now() - cur.startedAt > MEMORY_INIT_TIMEOUT_MS) {
       throw new Error('no pending project-memory initialization for this thread')
     }
     const slots = cleanMemoryInitSlots(args)
     if (!Object.keys(slots).length) throw new Error('draft has no non-empty workspace slots')
-    this.memoryInits.set(key, { ...cur, status: 'ready', draft: slots, readyAt: this.now() })
+    await this.writeMemoryInitRecord(cur.key, {
+      ...cur,
+      status: 'ready',
+      draft: slots,
+      readyAt: this.now(),
+      submittedThreadId: threadId,
+    })
     return { ok: true, status: 'ready', slots: Object.keys(slots), repo: target.repo }
   }
 
@@ -1402,7 +1531,7 @@ export class RelayRuntime {
     if (!threadId || !rawRepo) throw new Error('threadId and repo are required')
     const target = this.memoryTarget({ repo: rawRepo, scope: 'workspace' })
     const key = memoryInitKey(threadId, target.repo)
-    const cur = this.memoryInits.get(key)
+    const cur = await this.readMemoryInitRecord(key)
     if (!cur || cur.status !== 'ready') throw new Error('no ready project-memory draft for this thread')
     const provided = args.slots ? args.slots : (cur.draft || {})
     const input = cleanMemoryInitSlots(provided)
@@ -1419,23 +1548,23 @@ export class RelayRuntime {
       await this.memoryStore.write({ key: target.key, slot, content, by: 'human' })
       applied.push(slot)
     }
-    this.memoryInits.delete(key)
+    await this.deleteMemoryInitRecord(key)
     return { ok: true, applied, skipped, slots: this.memoryStore.listScope(target.key) }
   }
 
-  memoryInitCancel(args = {}, context = {}) {
+  async memoryInitCancel(args = {}, context = {}) {
     const threadId = asString(context?.threadId || context?.meta?.threadId || context?.meta?.thread_id)
     const rawRepo = asString(args.repo)
     if (threadId && rawRepo) {
       try {
         const target = this.memoryTarget({ repo: rawRepo, scope: 'workspace' })
-        this.memoryInits.delete(memoryInitKey(threadId, target.repo))
+        await this.deleteMemoryInitRecord(memoryInitKey(threadId, target.repo))
       } catch { /* invalid repo is a no-op */ }
     }
     return { ok: true }
   }
 
-  memoryInitFail(args = {}, context = {}) {
+  async memoryInitFail(args = {}, context = {}) {
     const threadId = asString(context?.threadId || context?.meta?.threadId || context?.meta?.thread_id)
     const rawRepo = asString(args.repo)
     const message = asString(args.error) || '发送失败'
@@ -1443,9 +1572,9 @@ export class RelayRuntime {
       try {
         const target = this.memoryTarget({ repo: rawRepo, scope: 'workspace' })
         const key = memoryInitKey(threadId, target.repo)
-        const cur = this.memoryInits.get(key)
+        const cur = await this.readMemoryInitRecord(key)
         if (cur && cur.status === 'pending') {
-          this.memoryInits.set(key, { ...cur, status: 'error', error: message, failedAt: this.now() })
+          await this.writeMemoryInitRecord(key, { ...cur, status: 'error', error: message, failedAt: this.now() })
           return { ok: true, status: 'error', error: message }
         }
       } catch { /* best effort */ }
@@ -2428,7 +2557,7 @@ export class RelayRuntime {
     if (action === 'settings') {
       const status = await this.setup({ action: 'status' })
       return {
-        version: '0.2.7',
+        version: '0.2.10',
         status,
         usage: await this.usage.summary(),
         permissions: this.permissions.snapshot(),
