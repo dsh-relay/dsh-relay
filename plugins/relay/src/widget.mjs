@@ -150,7 +150,7 @@ function bridge({ autoFullscreen = true } = {}) {
 
   try {
     app = new apps.App(
-      { name: 'relay-panel', version: '0.2.6' },
+      { name: 'relay-panel', version: '0.2.7' },
       { availableDisplayModes: ['inline', 'fullscreen'] },
       { autoResize: true },
     );

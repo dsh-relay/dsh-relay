@@ -73,6 +73,8 @@
     dropTargetProject: '',
     projectOrder: [],
     projectRepos: [],
+    archivedProjects: [],
+    showArchivedProjects: false,
     projectsOpen: true,
     collapsedSections: {},
     readMap: {},
@@ -357,6 +359,7 @@
   const DETAIL_CACHE_KEY = 'relay/detail-cache-v2';
   const PROJECT_ORDER_KEY = 'relay/project-order';
   const PROJECT_REPOS_KEY = 'relay/project-repos';
+  const PROJECT_ARCHIVED_KEY = 'relay/archived-projects';
   const PROJECT_SECTIONS_KEY = 'relay/project-sections';
   const PROJECTS_OPEN_KEY = 'relay/projects-open';
   const WORKSPACE_REPO_PREFIX = 'dsh-relay/workspace-repo:';
@@ -459,6 +462,7 @@
     const local = storedList(PROJECT_REPOS_KEY);
     return local.length ? local : storedList('dsh-relay/project-repos');
   })();
+  state.archivedProjects = storedList(PROJECT_ARCHIVED_KEY);
   state.projectsOpen = storageReadFlag(PROJECTS_OPEN_KEY, true);
   state.collapsedSections = new Set(storedList(PROJECT_SECTIONS_KEY));
   state.listCache = (() => {
@@ -1811,6 +1815,10 @@
   function switchProjectRepo(repo) {
     const target = String(repo ?? '').trim();
     if (!target) return;
+    if (isProjectArchived(target)) {
+      setProjectArchived(target, false);
+      setState({ archivedProjects: state.archivedProjects });
+    }
     clearProjectSearchTimer();
     projectChoicesSeq += 1;
     projectActionSeq += 1;
@@ -1922,6 +1930,7 @@
       const added = String(result?.added || repos.find((item) => sameRepoRef(item, repo)) || repo);
       const chatRepo = result?.chatRepo ?? result?.config?.chatRepo ?? state.data?.chatRepo ?? '';
       const data = { ...(state.data || { login: '', chatRepo: '', repo: '' }), repos, chatRepo, repo: added };
+      if (isProjectArchived(added)) setProjectArchived(added, false);
       const flash = result?.alreadyConfigured
         ? `已在项目列表中：${repoLabel(added)}`
         : `已添加项目 ${repoLabel(added)}`;
@@ -1932,6 +1941,7 @@
       clearChannelRefreshTimers();
       setState({
         data,
+        archivedProjects: state.archivedProjects,
         repo: added,
         ...projectPickPatch(source, added),
         channels: [],
@@ -1993,6 +2003,7 @@
       const added = String(result?.added || repos.find((item) => sameRepoRef(item, repo)) || repo);
       const chatRepo = result?.chatRepo ?? result?.config?.chatRepo ?? state.data?.chatRepo ?? '';
       const data = { ...(state.data || { login: '', chatRepo: '', repo: '' }), repos, chatRepo, repo: added };
+      if (isProjectArchived(added)) setProjectArchived(added, false);
       const path = String(result?.path || result?.cloned || '');
       const anchor = effectiveAnchor();
       const source = anchor && sameRepoRef(anchor.repo, added) ? anchor.source : 'manual';
@@ -2001,6 +2012,7 @@
       clearChannelRefreshTimers();
       setState({
         data,
+        archivedProjects: state.archivedProjects,
         repo: added,
         ...projectPickPatch(source, added),
         channels: [],
@@ -2057,6 +2069,7 @@
       const data = { ...(state.data || { login: '', chatRepo: '', repo: '' }), repos, chatRepo, repo: previousRepo && !removedCurrent ? previousRepo : '' };
       const order = (state.projectOrder || []).filter((item) => !sameRepoRef(item, target));
       if (order.length !== (state.projectOrder || []).length) storageWrite(PROJECT_ORDER_KEY, order);
+      if (isProjectArchived(target)) setProjectArchived(target, false);
       const remembered = state.rememberedProject && sameRepoRef(state.rememberedProject, target) ? '' : state.rememberedProject;
       const anchor = effectiveAnchor();
       const nextAnchor = removedCurrent
@@ -2072,6 +2085,7 @@
           source: nextSource,
           patch: {
             data,
+            archivedProjects: state.archivedProjects,
             projectOrder: order,
             rememberedProject: nextAnchor && nextAnchor.source === 'project' ? nextAnchor.repo : remembered,
             collapsedProject: '',
@@ -2091,6 +2105,7 @@
         if (!switched) {
           setState({
             data,
+            archivedProjects: state.archivedProjects,
             projectOrder: order,
             rememberedProject: nextAnchor && nextAnchor.source === 'project' ? nextAnchor.repo : remembered,
             collapsedProject: '',
@@ -2112,6 +2127,7 @@
         listsForRef.threads = '';
         setState({
           data,
+          archivedProjects: state.archivedProjects,
           repo: '',
           repoSource: '',
           channels: [],
@@ -2137,6 +2153,7 @@
       } else {
         setState({
           data,
+          archivedProjects: state.archivedProjects,
           projectOrder: order,
           rememberedProject: remembered,
           removeProjectTarget: '',
@@ -3569,7 +3586,24 @@
     </div>`;
   }
 
-  function workspaceProjectList() {
+  function isProjectArchived(repo) {
+    if (!repo) return false;
+    return (state.archivedProjects || []).includes(spaceRepoKey(repo));
+  }
+
+  function setProjectArchived(repo, archived) {
+    const key = spaceRepoKey(repo);
+    if (!key) return state.archivedProjects || [];
+    const current = storedList(PROJECT_ARCHIVED_KEY);
+    const next = archived
+      ? (current.includes(key) ? current : [...current, key])
+      : current.filter((item) => item !== key);
+    storageWrite(PROJECT_ARCHIVED_KEY, next);
+    state.archivedProjects = next;
+    return next;
+  }
+
+  function workspaceProjectCandidates() {
     const data = state.data;
     const repos = Array.isArray(data?.repos) ? data.repos : [];
     const chatRepo = String(data?.chatRepo || '');
@@ -3581,12 +3615,71 @@
       if (Array.isArray(list) && list.length) channelRepoKeys.add(key);
     }
     const isTeamRef = (repo) => teamRepoKeys.has(spaceRepoKey(repo)) && channelRepoKeys.has(spaceRepoKey(repo));
-    const configured = [...repos, ...allWorkspaceReposOf()];
+    const configured = [...repos, ...workspaceReposOf()];
     return workspaceProjectRefs(configured, state.repo, projectAnchor()).filter((repo) => !isTeamRef(repo));
+  }
+
+  function workspaceProjectList() {
+    const anchor = projectAnchor();
+    return workspaceProjectCandidates().filter((repo) => (
+      !isProjectArchived(repo) || sameRepoRef(repo, state.repo) || sameRepoRef(repo, anchor)
+    ));
+  }
+
+  function archivedWorkspaceProjectList() {
+    const anchor = projectAnchor();
+    return workspaceProjectCandidates().filter((repo) => (
+      isProjectArchived(repo) && !sameRepoRef(repo, state.repo) && !sameRepoRef(repo, anchor)
+    ));
   }
 
   function orderedWorkspaceProjects() {
     return orderProjects(workspaceProjectList(), state.projectOrder);
+  }
+
+  function orderedArchivedWorkspaceProjects() {
+    return orderProjects(archivedWorkspaceProjectList(), state.projectOrder);
+  }
+
+  function archiveProject(rawRepo) {
+    const repo = String(rawRepo || '').trim();
+    if (!repo || isProjectArchived(repo) || isAutoMappedRepo(repo)) return;
+    setProjectArchived(repo, true);
+    const patch = {
+      archivedProjects: state.archivedProjects,
+      projectMenu: '',
+      collapsedProject: sameRepoRef(state.collapsedProject || '', repo) ? '' : state.collapsedProject,
+      rememberedProject: sameRepoRef(state.rememberedProject || '', repo) ? '' : state.rememberedProject,
+    };
+    if (!sameRepoRef(repo, state.repo)) {
+      setState({ ...patch, flash: `已归档项目 ${repoLabel(repo)}，可在「已归档」里恢复` });
+      return;
+    }
+    const fallback = orderedWorkspaceProjects().find((item) => !sameRepoRef(item, repo)) || '';
+    if (fallback) {
+      setState(patch);
+      switchProjectRepo(fallback);
+      return;
+    }
+    channelRefreshSeq += 1;
+    clearChannelRefreshTimers();
+    listsForRef.channels = '';
+    listsForRef.threads = '';
+    setState({
+      ...patch,
+      repo: '',
+      repoSource: '',
+      channels: [],
+      channelsError: '',
+      projectThreads: [],
+      projectThreadsError: '',
+      thread: null,
+      tasks: [],
+      proposals: [],
+      view: 'channels',
+      collapsedProject: '',
+      flash: `已归档项目 ${repoLabel(repo)}，可在「已归档」里恢复`,
+    });
   }
 
   function sidebarHtml() {
@@ -3595,6 +3688,8 @@
     const login = data?.login || '';
     const inboxTotal = inboxCount();
     const orderedList = data ? orderedWorkspaceProjects() : [];
+    const archivedList = data ? orderedArchivedWorkspaceProjects() : [];
+    const labeledProjects = [...orderedList, ...archivedList];
     const workspaceList = workspaceReposOf();
     let projects = '';
     if (!data) {
@@ -3608,10 +3703,15 @@
       const context = state.projectContext;
       const hasDir = hasWorkspaceContext(context);
       const hasDetected = Boolean(context?.repo) || (Array.isArray(context?.repos) && context.repos.length > 0);
-      const emptyTitle = hasDir && !hasDetected ? '没有识别到 GitHub / Gitee 仓库' : '还没有项目';
-      const emptyHint = hasDir && !hasDetected
-        ? '给当前项目的 git 仓库加一个 remote，也可以点下方「添加项目」选一个。'
-        : '打开项目会话会自动识别，也可以点下方「添加项目」选一个。';
+      const allArchived = archivedList.length > 0;
+      const emptyTitle = allArchived
+        ? '项目都已归档'
+        : (hasDir && !hasDetected ? '没有识别到 GitHub / Gitee 仓库' : '还没有项目');
+      const emptyHint = allArchived
+        ? '点下方「已归档」展开恢复，或添加新项目。'
+        : (hasDir && !hasDetected
+          ? '给当前项目的 git 仓库加一个 remote，也可以点下方「添加项目」选一个。'
+          : '打开项目会话会自动识别，也可以点下方「添加项目」选一个。');
       projects = `<div class="rl-empty rl-empty-compact">
         <span class="rl-empty-title">${emptyTitle}</span>
         <span class="rl-empty-hint">${emptyHint}</span>
@@ -3632,9 +3732,17 @@
           && !sameRepoRef(projectAnchor(), repo);
         const confirming = Boolean(state.removeProjectTarget) && sameRepoRef(state.removeProjectTarget, repo);
         const removing = Boolean(state.projectActionBusy) && sameRepoRef(state.projectActionBusy, repo);
-        const label = projectDisplayLabel(repo, orderedList);
+        const label = projectDisplayLabel(repo, labeledProjects);
         const menuOpen = state.projectMenu === repo;
         const autoMapped = isAutoMappedRepo(repo);
+        const archived = isProjectArchived(repo);
+        const archiveAction = archived
+          ? `<button class="rl-menu-item rl-menu-item-rich" type="button" role="menuitem" data-unarchive-project="${escapeHtml(repo)}">恢复项目</button>`
+          : (autoMapped ? '' : `<button class="rl-menu-item rl-menu-item-rich" type="button" role="menuitem" data-archive-project="${escapeHtml(repo)}">归档项目</button>`);
+        const removeAction = removable
+          ? `<button class="rl-menu-item rl-menu-item-rich rl-menu-item-danger" type="button" role="menuitem" data-remove-project="${escapeHtml(repo)}"${state.projectActionBusy ? ' disabled' : ''}>${removing ? '…' : '移除项目'}</button>`
+          : '';
+        const projectActions = [archiveAction, removeAction].filter(Boolean).join('');
         return `<div class="rl-project-row-wrap">
             <button class="rl-project-row${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}${dropping ? ' is-drop-target' : ''}" type="button" data-repo="${escapeHtml(repo)}" data-project-toggle="${escapeHtml(repo)}" draggable="true" aria-expanded="${open ? 'true' : 'false'}" title="${escapeHtml(providerLabel(repo) + ' · ' + repoLabel(repo))}">
               <span class="rl-project-caret${open ? ' is-open' : ''}" aria-hidden="true">${Icons.chevron(12)}</span>
@@ -3646,7 +3754,7 @@
               <button class="rl-btn rl-btn-mini rl-icon-btn" type="button" data-project-menu="${escapeHtml(repo)}" aria-haspopup="menu" aria-expanded="${menuOpen ? 'true' : 'false'}" aria-label="项目工具 ${escapeHtml(label)}" title="项目工具">${Icons.more(14)}</button>
               ${menuOpen ? `<div class="rl-menu rl-project-menu" role="menu" aria-label="项目工具">
                 ${[['branches', '分支'], ['members', '成员'], ['memory', '记忆'], ['activity', 'Agent 动态']].map(([view, viewLabel]) => `<button class="rl-menu-item rl-menu-item-rich" type="button" role="menuitem" data-project-tool="${view}" data-project-repo="${escapeHtml(repo)}">${viewLabel}</button>`).join('')}
-                ${removable ? `<button class="rl-menu-item rl-menu-item-rich rl-menu-item-danger" type="button" role="menuitem" data-remove-project="${escapeHtml(repo)}"${state.projectActionBusy ? ' disabled' : ''}>${removing ? '…' : '移除项目'}</button>` : ''}
+                ${projectActions ? `<div class="rl-menu-sep" role="separator"></div>${projectActions}` : ''}
               </div>` : ''}
             </div>
           </div>
@@ -3659,6 +3767,20 @@
           </div>` : ''}
           ${open ? `<div class="rl-project-children">${projectChildrenHtml(repo)}</div>` : ''}`;
       }).join('');
+    }
+    if (archivedList.length) {
+      const archivedRows = archivedList.map((repo) => {
+        const label = projectDisplayLabel(repo, labeledProjects);
+        return `<div class="rl-project-archived-row">
+          <span class="rl-project-archived-name" title="${escapeHtml(providerLabel(repo) + ' · ' + repoLabel(repo))}">${escapeHtml(label)}</span>
+          <button class="rl-btn rl-btn-mini rl-btn-ghost" type="button" data-unarchive-project="${escapeHtml(repo)}">恢复</button>
+        </div>`;
+      }).join('');
+      projects += `<button class="rl-archived-toggle rl-project-archived-toggle" type="button" data-toggle-archived-projects aria-controls="relay-archived-projects" aria-expanded="${state.showArchivedProjects ? 'true' : 'false'}">
+          <span class="rl-project-caret${state.showArchivedProjects ? ' is-open' : ''}" aria-hidden="true">${Icons.chevron(11)}</span>
+          <span>${state.showArchivedProjects ? '收起已归档' : '已归档'} · ${archivedList.length}</span>
+        </button>
+        <div class="rl-project-archived-list" id="relay-archived-projects"${state.showArchivedProjects ? '' : ' hidden'}>${archivedRows}</div>`;
     }
     const notice = noticeHtml();
     const target = connectionTarget();
@@ -7282,6 +7404,30 @@
         projectChoicesError: '',
         projectActionError: '',
       });
+    }));
+    root.querySelectorAll('[data-archive-project]').forEach((node) => node.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      clearProjectSearchTimer();
+      archiveProject(node.dataset.archiveProject || '');
+    }));
+    root.querySelectorAll('[data-unarchive-project]').forEach((node) => node.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const repo = node.dataset.unarchiveProject || '';
+      if (!repo) return;
+      const next = setProjectArchived(repo, false);
+      setState({
+        archivedProjects: next,
+        showArchivedProjects: next.length ? state.showArchivedProjects : false,
+        projectMenu: '',
+        flash: `已恢复项目 ${repoLabel(repo)}`,
+      });
+    }));
+    root.querySelectorAll('[data-toggle-archived-projects]').forEach((node) => node.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setState({ showArchivedProjects: !state.showArchivedProjects });
     }));
     root.querySelectorAll('[data-cancel-remove-project]').forEach((node) => node.addEventListener('click', () => setState({ removeProjectTarget: '' })));
     root.querySelectorAll('[data-confirm-remove-project]').forEach((node) => node.addEventListener('click', () => {

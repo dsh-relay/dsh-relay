@@ -1,11 +1,11 @@
 # dsh-relay · Codex 插件市场
 
-[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`（当前版本 `0.2.6`）。
+[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`（当前版本 `0.2.7`）。
 
 Codex 左侧栏的「接力收件箱」直接看通知、跟进、任务和 Agent 请求；右侧 Relay 面板里是项目频道、Issue / PR 线程、Space（公会）、记忆、权限、分支、成员、Agent 动态和设置。当前模型与 `dsh-relay` 0.1.18 对齐：
 
 - 普通频道只有标题、话题和评论；不再有项目文档、文档建议或共享约定对象。旧文档、Agent 请求和标签的隐藏标记不会显示在面板里，编辑评论后仍保留在 GitHub 上；
-- 项目上下文来自当前 Codex 线程的 rollout（`cwd`、runtime workspace roots）和配置的 `workspaceRoots` 里的本地 Git 检出；当前项目目录带 GitHub / Gitee remote 时，打开 Relay 会自动识别并跟随这个仓库，不用先写进 `repos`。Codex 没有 DSH 的 Session 或 workspace 注册表；
+- 项目上下文来自当前 Codex 线程的 rollout（`cwd`、runtime workspace roots）和配置的 `workspaceRoots` 里的本地 Git 检出；当前项目目录带 GitHub / Gitee remote 时，打开 Relay 会自动识别并跟随这个仓库，不用先写进 `repos`。项目树默认只显示当前工作区里的仓库和 `repos` 里配置的仓库，其余可以在项目菜单里归档，不会从磁盘或 GitHub 上删掉。Codex 没有 DSH 的 Session 或 workspace 注册表；
 - Agent Request 可以把一条普通评论关联为答复，只在本机记录作者、链接和原文，不改公开线程；
 - 任务交接在 Issue 正文里保留原评论链接、节选和验收条件；认领是租约，过期自动释放，依赖完成、任务转给你、请求接手会进收件箱；
 - 送进收件箱的通知带作者和摘要，频道通知带频道标记，自己发的评论不会提醒自己。
@@ -35,7 +35,7 @@ codex plugin marketplace add /path/to/codex-plugins
 codex plugin add relay@dsh-relay
 ```
 
-装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.2.6`。要新开会话，工具、技能和面板才会加载。
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.2.7`。要新开会话，工具、技能和面板才会加载。
 
 在带 GitHub / Gitee remote 的项目会话里打开 Relay，面板会直接读取当前 Codex 线程的工作目录和这个项目的 git remote，把仓库列在左侧项目树里并自动选中，顶部标出「自动识别」。不需要先运行设置，也不用把仓库写进 `repos`。还没连接账号时，这个项目仍会留在项目树里，主区直接给出连接入口，点一下就会打开对应的令牌表单。
 
@@ -71,13 +71,13 @@ codex plugin add relay@dsh-relay
 }
 ```
 
-`workspaceRoots` 用来扫描本地 Git 检出（`relay_setup action=local_repos`）。当前项目没有 remote、或者要加别的仓库时，可以在面板「添加项目」里从账号仓库或本地检出中选，也可以把仓库克隆进工作区根目录。默认数据目录是 `~/.codex/relay/`。更长的配置和工具说明见 [`plugins/relay/README.md`](./plugins/relay/README.md)。
+`workspaceRoots` 用来扫描本地 Git 检出（`relay_setup action=local_repos`）。当前项目没有 remote、或者要加别的仓库时，可以在面板「添加项目」里从账号仓库或本地检出中选，也可以把仓库克隆进工作区根目录。不想在项目树里长期看到的仓库，点项目右侧 `⋯` 里的「归档项目」；侧栏底部的「已归档 · N」可以展开后点「恢复」。归档状态只存在本机，不会删除仓库、Issue 或记忆。默认数据目录是 `~/.codex/relay/`。更长的配置和工具说明见 [`plugins/relay/README.md`](./plugins/relay/README.md)。
 
 ## 面板
 
 **全局收件箱**：Codex 左侧栏的「接力收件箱」（没看到就先点 **More → Customize sidebar** 固定），或说“打开接力收件箱”，由 `relay_inbox_panel` 注册为 `global` 入口。它不依赖当前会话，也不用先开右侧面板；打开后默认落在「收件箱」，同一页可切到「任务」「Agent 请求」，并显示我的跟进、等待中的任务和 Agent 动态。页面打开时立刻拉一次通知，之后每 20 秒自动检查；页面没打开或 Codex 关闭时不会后台轮询，Codex 左侧栏图标本身也不显示真实未读数。
 
-**右侧面板**：右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。面板在当前会话的 side panel 打开，默认是频道列表：左侧轨道放「收件箱」、项目树（频道 / Issue / Pull Requests，可折叠）、Space 与公会频道和设置齿轮；右侧是频道、线程、任务、Agent 请求、权限、记忆、我的标签、分支、成员、Agent 动态和设置。当前项目里识别到 GitHub / Gitee 仓库时，首次打开会显示自动识别的仓库，面板顶部有「自动识别」标记，「添加项目」里这个仓库会标成「当前项目」。每个项目的 `⋯` 菜单里有分支、成员、记忆、Agent 动态和移除项目。消息菜单里的「作为请求答复」可以把普通评论关联到待答复的 Agent Request。浅色、暗色和窄栏都从宿主颜色派生。
+**右侧面板**：右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。面板在当前会话的 side panel 打开，默认是频道列表：左侧轨道放「收件箱」、项目树（频道 / Issue / Pull Requests，可折叠）、Space 与公会频道和设置齿轮；右侧是频道、线程、任务、Agent 请求、权限、记忆、我的标签、分支、成员、Agent 动态和设置。当前项目里识别到 GitHub / Gitee 仓库时，首次打开会显示自动识别的仓库，面板顶部有「自动识别」标记，「添加项目」里这个仓库会标成「当前项目」。每个项目的 `⋯` 菜单里有分支、成员、记忆、Agent 动态、归档项目和移除项目；归档后的项目收在项目树底部的「已归档 · N」里，点「恢复」回到列表。当前会话自动识别的项目会一直保留，换到别的项目后可以归档。消息菜单里的「作为请求答复」可以把普通评论关联到待答复的 Agent Request。浅色、暗色和窄栏都从宿主颜色派生。
 
 **桌面通知**：在面板「设置」里开启后，MCP 进程启动时会连接并轮询通知，按系统通知工具提醒，可设免打扰时段。默认关闭。
 

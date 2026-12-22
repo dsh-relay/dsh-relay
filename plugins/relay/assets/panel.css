@@ -326,6 +326,13 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-project-auto-tag { flex: 0 0 auto; padding: 1px 5px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .rl-project-children { display: flex; flex-direction: column; gap: 2px; margin: 1px 0 8px; }
+.rl-project-archived-toggle { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; }
+.rl-project-archived-list { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; }
+.rl-project-archived-list[hidden] { display: none; }
+.rl-project-archived-row { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 6px 3px 24px; border-radius: var(--rl-r-action); color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.4; }
+.rl-project-archived-row:hover { background: var(--rl-rail-control); color: var(--rl-ink); }
+.rl-project-archived-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-project-archived-row .rl-btn { flex: 0 0 auto; }
 /* sections inside a project: 频道 / Issue·PR */
 .rl-section { display: flex; flex-direction: column; }
 .rl-section + .rl-section { margin-top: 2px; }

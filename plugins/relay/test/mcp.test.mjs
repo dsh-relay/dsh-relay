@@ -102,6 +102,9 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   assert.match(resource.result.contents[0].text, /data-toggle-project-threads/)
   assert.match(resource.result.contents[0].text, /rl-msg-actions/)
   assert.match(resource.result.contents[0].text, /rl-project-context/)
+  assert.match(resource.result.contents[0].text, /relay\/archived-projects/)
+  assert.match(resource.result.contents[0].text, /data-archive-project=/)
+  assert.match(resource.result.contents[0].text, /data-toggle-archived-projects/)
   assert.match(resource.result.contents[0].text, /rl-new-below/)
   assert.match(resource.result.contents[0].text, /data-dismiss-welcome/)
   assert.match(resource.result.contents[0].text, /作为请求答复/)
@@ -184,7 +187,7 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
   }
 
   const initialized = await request('initialize', { protocolVersion: '2025-03-26' })
-  assert.equal(initialized.result.serverInfo.version, '0.2.6')
+  assert.equal(initialized.result.serverInfo.version, '0.2.7')
   const issueCount = mock.state.issues.size
   const panel = await call('relay_panel', {})
   await call('relay_inbox_panel', {})
