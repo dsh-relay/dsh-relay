@@ -233,6 +233,8 @@ window.__ModuleLoader__.load({
       "删除这条 Agent 回复？": "Delete this Agent reply?",
       "Agent 动态": "Agent Activity",
       "刷新": "Refresh",
+      "刷新线程": "Refresh thread",
+      "刷新频道与列表": "Refresh channels and lists",
       "还没有 Agent 动态。": "No Agent activity yet.",
       "唤醒": "Wake",
       "打开评论": "Open comment",
@@ -4235,6 +4237,12 @@ a.rl-btn-mini { text-decoration: none; }
               repo, number: detail.number,
               isChannel: Boolean(channelActions),
             }) : null,
+            // Reload the open thread (its comments, PR state, reactions) on demand.
+            typeof onRefresh === 'function' ? h('button', {
+              type: 'button', className: 'rl-btn rl-btn-ghost rl-icon-btn',
+              title: '刷新线程', 'aria-label': '刷新线程',
+              onClick: () => { onRefresh() },
+            }, h(RefreshIcon, { size: 14 })) : null,
             // Open this thread in its own browser window (the Host serves a
             // tiny standalone page at /api/relay/popout).
             repo && detail ? h('button', {
@@ -6318,6 +6326,8 @@ a.rl-btn-mini { text-decoration: none; }
       const [channelsLoading, setChannelsLoading] = useState(false)
       const [channelsError, setChannelsError] = useState('')
       const [newChannelOpen, setNewChannelOpen] = useState(false)
+      // Bumped by the sidebar refresh button: re-runs the channel & thread list effects.
+      const [listsRefreshTick, setListsRefreshTick] = useState(0)
       const [editingChannel, setEditingChannel] = useState(false)
       // Collaborators, fetched once per repo: avatars and display names for
       // the user card. Non-collaborators simply fall back to the initial disc.
@@ -6582,7 +6592,7 @@ a.rl-btn-mini { text-decoration: none; }
         load(true)
         const timer = setInterval(() => { if (activeRef.current && !(typeof document !== 'undefined' && document.hidden)) load(false) }, 5000)
         return () => { cancelled = true; clearInterval(timer) }
-      }, [repo, status.phase])
+      }, [repo, status.phase, listsRefreshTick])
 
       // While any channel / issue / PR is open (and whenever new messages
       // arrive in it), mark it read. Unread badges then mean "new since my
@@ -6624,7 +6634,7 @@ a.rl-btn-mini { text-decoration: none; }
         load(true)
         const timer = setInterval(() => { if (activeRef.current && !(typeof document !== 'undefined' && document.hidden)) load(false) }, 5000)
         return () => { cancelled = true; clearInterval(timer) }
-      }, [repo, status.phase])
+      }, [repo, status.phase, listsRefreshTick])
 
       useEffect(() => {
         if (!repo) { setMembers([]); setRepoInfo(null); return undefined }
@@ -7617,6 +7627,10 @@ a.rl-btn-mini { text-decoration: none; }
                     disabled: localScanBusy || accountReposBusy,
                     onClick: () => { setLocalRepos(null); setLocalScanError(''); setRepoDraft(''); setProjectsOpen(true); setAccountPickerOpen(true); scanLocalProjects(); loadAccountRepos() },
                   }, h(PlusIcon)),
+                  h('button', {
+                    type: 'button', className: 'rl-btn rl-btn-mini rl-icon-btn', 'aria-label': '刷新', title: '刷新频道与列表',
+                    onClick: () => setListsRefreshTick((v) => v + 1),
+                  }, h(RefreshIcon, { size: 14 })),
                 ),
                 projectsOpen ? [
                 removeProjectError ? h('div', { key: 'remove-error', className: 'rl-notice', role: 'alert' }, removeProjectError) : null,
