@@ -99,6 +99,7 @@ bash test/run.sh
   - `inbox.js` / `followups.js` / `personal-agent.js` — 收件箱、我的跟进、从本人输入里识别承诺；
   - `memory-store.js` / `memory-context.js` — 四层记忆（personal/workspace/channel/thread）与提示摘要；
   - `tasks.js` / `requests.js` / `permissions.js` / `digest.js` / `task-proposals.js` / `readonly-guard.js` / `watch-collab.js` / `workspace-match.js` — 协作层；
+  - `list-file.js` — `followups.json`、`requests.json`、`task-proposals.json` 共用的读写（`{ version: 1, items }`，先写临时文件再改名）；
   - `sessions.js` — SessionRegistry（哪些 Session 可以投递、怎么投）；
   - `http-api.js` — `/api/relay/*` 的全部路由（一个 if 链）；`usage.js`、`agent-activity.js`、`mentions.js`、`projects.js`、`project.js`。
 
