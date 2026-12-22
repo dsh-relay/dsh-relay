@@ -107,6 +107,7 @@ plugins/relay/：
 codex/：
   docs/screenshots/                面板截图
   scripts/validate.mjs             市场包检查脚本
+  scripts/shared-modules.mjs       共用模块一致性检查（plugins/relay/lib 与根目录 lib）
   SUBMISSION.md                    公开目录提交清单和测试用例
   PRIVACY.md / TERMS.md            隐私说明和使用条款
 ```
@@ -117,6 +118,8 @@ codex/：
 node codex/scripts/validate.mjs
 node --test plugins/relay/test/*.test.mjs
 ```
+
+校验脚本同时检查 `plugins/relay/lib/` 里的共用模块和根目录 `lib/` 逐字节相同，不一致时会报出是哪个文件；只改了一边的，把另一个文件改成一样再提交。
 
 ## 更新插件
 

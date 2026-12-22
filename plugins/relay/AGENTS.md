@@ -24,3 +24,4 @@ The plugin uses plain Node ESM, has no build step and adds no dependencies. Keep
 - The model-facing tool descriptions and `skills/relay/` are part of the product surface. Change them together when a tool or workflow changes.
 - Version bumps and releases are human decisions. Do not publish or bump a version unless the user asks.
 - Commit sign-off follows the root DCO rule (`git commit -s`).
+- A file in `lib/` that also exists at the repository root is a copy of the root file. Change both and keep them identical; the validator fails on any difference. A module only this host needs is listed in `CODEX_ONLY` in `codex/scripts/shared-modules.mjs`.

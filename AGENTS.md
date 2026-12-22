@@ -45,6 +45,7 @@ The root package's `files` allowlist must continue to exclude `plugins/`, `codex
 - No new dependencies, no build step, plain ESM JavaScript.
 - UI source strings are Chinese; the client's runtime translation layer maps them to English (add both).
 - Test behaviour, not implementation. Run `bash test/run.sh` before claiming success.
+- **Shared modules are stored twice**: `lib/<name>.js` (DSH) and `plugins/relay/lib/<name>.js` (Codex, which is installed as a copy of that directory). Change both files and keep them identical — `test/shared-modules.test.mjs` and `codex/scripts/validate.mjs` fail on any difference. A module only the Codex host needs is listed in `CODEX_ONLY` in `codex/scripts/shared-modules.mjs`.
 - Issue labels that matter: `relay-task` (shared task; hidden JSON block at the end of the body), `on hold` (do not start), `good first issue` (welcome).
 
 ## Gitee issues — API only

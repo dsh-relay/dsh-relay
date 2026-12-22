@@ -52,6 +52,7 @@ bash test/run.sh
 |---|---|
 | `lib/github.js` / Gitee 适配 / provider 路由 / 读缓存 | `github-client`、`gitee`、`multi-provider`、`read-cache`、`gitee-watcher`、`watcher` |
 | `lib/chat-service.js`、`index.js` 的工具/路由接线、整个插件入口 | `chat-service`、`plugin-entry`、`http-api`、`lib-edges` |
+| 根目录 `lib/` 里两个宿主共用的模块（`plugins/relay/lib/` 里各有一份） | `shared-modules`（两边必须逐字节相同） |
 | 启动时读取令牌（凭据存储就绪时机、启动宽限期） | `credential-store-startup` |
 | 任务 / 请求 / 权限 / 摘要 / 依赖监控 | `collaboration`、`readonly-guard`、`task-proposals` |
 | 两个 Host 端到端（请求往返、交接、权限隔离） | `two-hosts` |
@@ -109,6 +110,13 @@ bash test/run.sh
   - `ChatPanel` — 主面板：Space / 公会频道、项目列表、issue/PR、线程、composer…… 数据来自 `/api/relay/*`。
   - 其它视图：`BranchesPanel`、`MembersPanel`、`MemoryPanel`、`AgentActivityPanel`、`InboxPanel`、`SettingsPanel`、`TasksView`、`RequestsView`、`PermissionsView`、`TaskProposeForm`、`Welcome`。
   - 导出在文件末尾的 `return {...}` 里（组件和纯函数，供测试 mount）。
+
+### Codex 版（`plugins/relay/`）
+
+- Codex 装的是 `plugins/relay/` 这一份拷贝，装进去以后引用不到仓库根目录，所以两个宿主共用的模块存了两份：根目录 `lib/<名字>.js` 和 `plugins/relay/lib/<名字>.js`。
+- **改共用模块要两边一起改，两个文件必须逐字节相同。**只改一边，`test/shared-modules.test.mjs`（随 `bash test/run.sh` 跑）和 `node codex/scripts/validate.mjs` 都会报出是哪个文件。
+- 只有 Codex 用的模块登记在 `codex/scripts/shared-modules.mjs` 的 `CODEX_ONLY` 里；其余 `plugins/relay/lib/` 下的文件都必须在根目录 `lib/` 有同名的那一份。
+- Codex 版自己的检查：`cd plugins/relay && npm test`，再回到仓库根目录跑 `node codex/scripts/validate.mjs`。约定见 `plugins/relay/AGENTS.md`。
 
 ### test/
 

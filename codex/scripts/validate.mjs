@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { sharedModuleProblems } from './shared-modules.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
@@ -448,6 +449,8 @@ async function main() {
     const manifest = existsSync(join(pluginDir, 'plugin.json')) ? readJSON(join(pluginDir, 'plugin.json'), `${entry.name}/plugin.json`) : null
     if (manifest) await inspectMcp(pluginDir, manifest.version)
   }
+  // The plugin ships copies of the shared modules; they must match lib/.
+  for (const problem of sharedModuleProblems(root)) check(false, problem)
   const zipFlag = process.argv.indexOf('--zip')
   if (zipFlag >= 0 && process.argv[zipFlag + 1]) checkZip(resolve(process.cwd(), process.argv[zipFlag + 1]))
 
