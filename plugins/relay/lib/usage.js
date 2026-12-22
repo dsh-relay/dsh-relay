@@ -2,8 +2,8 @@
  * Local-only feature-usage counters for Relay (Host side).
  *
  * Records action names + timestamps only — never comment text, logins, repo
- * names or issue numbers. Stored in ~/.codex/relay/usage.json (or config
- * usageFile); nothing is sent off this machine.
+ * names or issue numbers. Stored in usage.json under the host's Relay state
+ * directory (or config usageFile); nothing is sent off this machine.
  */
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
@@ -44,6 +44,7 @@ export class UsageStore {
             this.#state = { version: 1, actions: parsed.actions, days: parsed.days }
           }
         } catch (err) {
+          // Missing or corrupt file: start from empty rather than breaking the plugin.
           if (err?.code !== 'ENOENT') { /* keep empty */ }
         }
         return this.#state

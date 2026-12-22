@@ -353,7 +353,7 @@ export class ChatService {
     return {
       repo,
       label: this.#channelLabel,
-      channels: threads.map((thread) => ({ ...threadSummary(thread), topic: plainTopic(thread.body) })),
+      channels: threads.map((t) => ({ ...threadSummary(t), topic: plainTopic(t.body) })),
     }
   }
 
@@ -370,8 +370,7 @@ export class ChatService {
     if (body.length > MAX_COMMENT_CHARS) throw new Error(`channel topic is too long (max ${MAX_COMMENT_CHARS} characters)`)
     if (typeof this.#github.ensureLabel === 'function') await this.#github.ensureLabel(repo, this.#channelLabel)
     const issue = await this.#github.createIssue(repo, title.trim(), body, [this.#channelLabel])
-    // The new issue is not in a cached list yet; clear so the sidebar can
-    // reconcile its optimistic row on the next read.
+    // A cached list would hide the channel we just made for up to 30s.
     if (typeof this.#github.invalidateList === 'function') this.#github.invalidateList(repo)
     // The creator is subscribed to the channel they just made.
     const updated = await this.#subscribeSelf(repo, issue, true)
@@ -527,6 +526,9 @@ export class ChatService {
     return { repo: r, members, participants }
   }
 
+  /**
+   * Edit an ordinary channel's title, topic and state.
+   */
   async updateChannel({ repo: repoArg, number, title, topic, state } = {}) {
     const repo = repoArg ? this.#ref(repoArg) : this.#chatRepo
     if (!repo) throw new Error('chatRepo is not configured')

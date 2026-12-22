@@ -82,6 +82,19 @@ await t('legacy project-document footers and proposal markers never show as chan
   assert.equal(plain.comments[0].body, '普通评论')
 })
 
+await t('a channel topic never shows a hidden marker', async () => {
+  const { github } = makeStub()
+  github.listThreads = async () => [
+    { ...thread, body: '<!-- dsh-agent -->\n今晚八点发布' },
+    { ...thread, number: 13, body: '话题里写 `<!-- 这不是标记 -->`' },
+  ]
+  const svc = new ChatService({ github, config: { repos: ['acme/pair-mesh'], chatRepo: 'acme/pair-mesh' } })
+  const { channels } = await svc.listChannels()
+  assert.equal(channels.find((c) => c.number === 12).topic, '今晚八点发布')
+  // Inline code is text a person wrote, not a marker.
+  assert.equal(channels.find((c) => c.number === 13).topic, '话题里写 `<!-- 这不是标记 -->`')
+})
+
 await t('repo resolution: explicit repo is always allowed (project repo), multiple require explicit, empty allows any', async () => {
   const { github } = makeStub()
   const single = new ChatService({ github, config: { repos: ['acme/pair-mesh'] } })

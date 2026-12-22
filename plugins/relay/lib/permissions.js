@@ -2,7 +2,7 @@
  * Permission by behaviour, not by channel.
  *
  * A public comment never grants this machine's Agent more than its policy
- * allows. The table is the product default (design §6); a user can allow a
+ * allows. The table is the product's default (design §6); a user can allow a
  * behaviour for a bounded time, but a deny is never widened by a request.
  *
  *   allow — the Agent may do it when it is asked, without the human
@@ -11,13 +11,13 @@
  */
 
 export const DEFAULT_POLICIES = Object.freeze({
-  'read.public': 'allow',
-  'read.task': 'allow',
-  'read.local': 'ask',
-  'read.private': 'deny',
-  'task.accept': 'ask',
-  'code.modify': 'ask',
-  'code.publish': 'ask',
+  'read.public': 'allow',   // published docs and pushed code
+  'read.task': 'allow',     // shared task progress
+  'read.local': 'ask',      // uncommitted local code
+  'read.private': 'deny',   // private sessions, local memory, local files
+  'task.accept': 'ask',     // accepting a new task
+  'code.modify': 'ask',     // editing files, running commands
+  'code.publish': 'ask',    // committing, merging, posting a public comment
 })
 
 export const BEHAVIOUR_LABELS = Object.freeze({
@@ -51,7 +51,7 @@ export function behaviourForRequest(kind) {
 
 export class Permissions {
   #policies
-  #grants = new Map()
+  #grants = new Map() // behaviour -> expiresAt (ms) or Infinity
 
   constructor({ policies = {}, now = Date.now } = {}) {
     this.now = now
@@ -101,6 +101,9 @@ export function canAutoAnswer(permissions, kind) {
   return permissions.decide(behaviourForRequest(kind)) === 'allow'
 }
 
+
+// ---- tool classification for the hard gate -----------------------------------
+
 const PUBLIC_READ_TOOLS = new Set([
   'web_search', 'web_fetch', 'relay_list', 'ask_user_question', 'list_subagent_models',
   'peer_list', 'peer_whoami', 'skill', 'present',
@@ -118,17 +121,20 @@ const PRIVATE_TOOLS = new Set([
 ])
 
 /**
- * Which permission behaviour a tool call needs while a session is handling a
- * remote Agent Request. Unknown tools conservatively require code.modify.
+ * Which permission behaviour a tool call needs while a Session is handling a
+ * remote Agent Request / answer. Unknown tools conservatively require
+ * code.modify. Tools outside that context are never consulted by the gate.
  */
 export function behaviourForTool(name, args = {}) {
   const tool = String(name ?? '')
-  const input = args && typeof args === 'object' ? args : {}
-  const action = String(input.action ?? '')
+  const a = args && typeof args === 'object' ? args : {}
+  const action = String(a.action ?? '')
 
   if (PRIVATE_TOOLS.has(tool)) return 'read.private'
   if (tool === 'relay_summary') return 'read.private'
   if (tool === 'relay_request' && ['list', 'close'].includes(action)) return 'read.private'
+  // Replying to an Agent Request publishes a public comment; it is never
+  // implicit just because the incoming request marker was public.
   if (tool === 'relay_request') return 'code.publish'
   if (tool === 'relay_followup') return action === 'list' ? 'read.private' : 'code.modify'
   if (tool === 'relay_task') return action === 'list' ? 'read.task' : 'code.publish'
@@ -138,5 +144,6 @@ export function behaviourForTool(name, args = {}) {
   if (LOCAL_READ_TOOLS.has(tool)) return 'read.local'
   if (TASK_READ_TOOLS.has(tool)) return 'read.task'
   if (tool === 'todo_write') return 'read.task'
+  // Every write/edit/execute/schedule/subagent/unknown tool is conservative.
   return 'code.modify'
 }
