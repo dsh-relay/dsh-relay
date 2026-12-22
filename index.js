@@ -428,16 +428,6 @@ const commentOutProps = {
 }
 
 /**
- * Default memory file under ~/.dsh/<plugin>/. The plugin was renamed
- * (081ba74: github-chat → relay), so an installation that already wrote
- * memory under the former name must keep reading it: the new path when it
- * exists, else the old one when that exists, else the new one. Explicit
- * `memoryFile` config always wins over this.
- * @param {string} name file or dir name under the plugin directory
- * @param {string} home the user's home directory
- * @param {(p: string) => boolean} exists fs existence check
- */
-/**
  * Human (and Agent) readable label for a GitHub notification reason. The raw
  * code is an API enum — "GitHub mention in o/r#3" reads as if someone were
  * @-named "mention". Unknown reasons degrade to a neutral phrase instead of
@@ -479,12 +469,22 @@ export function parseLegacyThreadSessionTitle(current) {
   return match ? { repo: match[1], number: match[2], title: match[3] || '' } : null
 }
 
+/**
+ * Default memory file under <DSH home>/<plugin>/. The plugin was renamed
+ * (081ba74: github-chat → relay), so an installation that already wrote
+ * memory under the former name must keep reading it: the new path when it
+ * exists, else the old one when that exists, else the new one. Explicit
+ * `memoryFile` config always wins over this.
+ * @param {string} name file or dir name under the plugin directory
+ * @param {string} home the DSH home directory (~/.dsh, or $DSH_HOME)
+ * @param {(p: string) => boolean} exists fs existence check
+ * @returns {string}
+ */
 export function pickMemoryPath(name, home, exists) {
-  const next = join(home, '.dsh', 'relay', name)
+  const next = join(home, 'relay', name)
   if (exists(next)) return next
-  const prev = join(home, '.dsh', 'github-chat', name)
-  if (exists(prev)) return prev
-  return next
+  const prev = join(home, 'github-chat', name)
+  return exists(prev) ? prev : next
 }
 
 export function apply(ctx, config) {
@@ -527,12 +527,7 @@ export function apply(ctx, config) {
   const registry = new SessionRegistry()
   const inbox = new Inbox()
   const activity = new AgentActivity()
-  const memoryDefault = (name) => {
-    const next = join(dshHome(), 'relay', name)
-    if (existsSync(next)) return next
-    const prev = join(dshHome(), 'github-chat', name)
-    return existsSync(prev) ? prev : next
-  }
+  const memoryDefault = (name) => pickMemoryPath(name, dshHome(), existsSync)
   const memoryStore = new MemoryStore({
     file: String(config.memoryFile ?? '').trim() || memoryDefault('memory.json'),
     mirrorDir: String(config.memoryFilesDir ?? '').trim() || join(dshHome(), 'relay', 'memory'),

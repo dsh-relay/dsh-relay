@@ -2157,7 +2157,8 @@ await t('Config no longer needs a token in the patch: giteeToken defaults to emp
 })
 
 await t('pickMemoryPath: after the rename, memory written under the former plugin dir is still found', () => {
-  const home = '/home/me'
+  // the DSH home itself (~/.dsh, or $DSH_HOME) — the same base apply() passes
+  const home = '/home/me/.dsh'
   const onDisk = (paths) => (p) => paths.includes(p)
   const NEW = '/home/me/.dsh/relay/memory.json'
   const OLD = '/home/me/.dsh/github-chat/memory.json'
