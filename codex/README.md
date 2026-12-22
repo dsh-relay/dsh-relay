@@ -1,6 +1,6 @@
 # dsh-relay · Codex 插件市场
 
-[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版。Codex 市场入口在仓库根的 `.agents/plugins/marketplace.json`，插件本体在 [`plugins/relay/`](../plugins/relay/README.md)（当前版本 `0.2.10`）；本目录保留市场说明、截图和校验脚本。
+[接力 Relay](https://github.com/dsh-relay/relay) 的 Codex 版。Codex 市场入口在仓库根的 `.agents/plugins/marketplace.json`，插件本体在 [`plugins/relay/`](../plugins/relay/README.md)（当前版本 `0.2.10`）；本目录保留市场说明、截图和校验脚本。
 
 Codex 左侧栏的「接力收件箱」直接看通知、跟进、任务和 Agent 请求；右侧 Relay 面板里是项目频道、Issue / PR 线程、Space（公会）、记忆、权限、分支、成员、Agent 动态和设置。当前模型与 `dsh-relay` 0.1.18 对齐：
 
@@ -17,18 +17,18 @@ Codex 左侧栏的「接力收件箱」直接看通知、跟进、任务和 Agen
 桌面端：
 
 1. 打开 **Plugins**（插件）页面。
-2. 点 **Add marketplace**（添加市场），填 `dsh-relay/dsh-relay`。
+2. 点 **Add marketplace**（添加市场），填 `dsh-relay/relay`。
 3. 选市场 `dsh-relay`，安装「接力 Relay」。
 4. 新开一个会话，运行 **Setup**（首次设置），或说“检查接力连接”。
 
 命令行：
 
 ```sh
-codex plugin marketplace add dsh-relay/dsh-relay
+codex plugin marketplace add dsh-relay/relay
 codex plugin add relay@dsh-relay
 ```
 
-从本机目录测试时，把上面的 `dsh-relay/dsh-relay` 换成本地仓库根目录：
+从本机目录测试时，把上面的 `dsh-relay/relay` 换成本地仓库根目录：
 
 ```sh
 codex plugin marketplace add /path/to/dsh-relay
@@ -62,7 +62,7 @@ codex plugin add relay@dsh-relay
   "action": "configure",
   "config": {
     "provider": "github",
-    "repos": ["dsh-relay/dsh-chat", "dsh-relay/dsh-relay", "dsh-relay/community"],
+    "repos": ["dsh-relay/dsh-chat", "dsh-relay/relay", "dsh-relay/community"],
     "chatRepo": "dsh-relay/dsh-chat",
     "channelLabel": "channel",
     "workspaceRoots": ["~/code"],
@@ -122,11 +122,11 @@ node --test plugins/relay/test/*.test.mjs
 
 1. 修改 `plugins/relay/`，并按需同步版本号：`plugin.json`、`.codex-plugin/plugin.json`、`package.json`、`mcp/server.mjs`、`src/widget.mjs`。
 2. 提交并推送。
-3. 新用户添加 `dsh-relay/dsh-relay`；从旧 `codex-plugins` 市场迁过来的用户先移除旧市场，再添加新地址并安装。
+3. 新用户添加 `dsh-relay/relay`；从旧 `codex-plugins` 市场迁过来的用户先移除旧市场，再添加新地址并安装。
 4. 需要上传门户时，在 `codex/` 下重新打 `dist/relay-<version>.zip`。
 
 ## 发布
 
-Codex 市场位于 [`dsh-relay/dsh-relay`](https://github.com/dsh-relay/dsh-relay)，上面的安装命令可直接使用。旧的 `dsh-relay/codex-plugins` 只保留作迁移入口，不再作为主开发仓库。
+Codex 市场位于 [`dsh-relay/relay`](https://github.com/dsh-relay/relay)，上面的安装命令可直接使用。旧的 `dsh-relay/codex-plugins` 只保留作迁移入口，不再作为主开发仓库。
 
 ChatGPT 和 Codex 共用的公共插件目录（[提交门户](https://platform.openai.com/plugins)）还需要 OpenAI 的审核；带本地 stdio MCP 服务器的插件目前只接受获 OpenAI 批准的合作方，需要先让 OpenAI 代表把组织加入 allowlist。具体字段、测试用例和步骤写在 [`SUBMISSION.md`](./SUBMISSION.md)。

@@ -1476,15 +1476,15 @@ await t('POST /setup/repo/remove removes one entry from config.repos; validates,
 await t('POST /setup/repo merges into the current config.repos, not the list this plugin loaded', async () => {
   const edits = []
   // This plugin started with both repos. Meanwhile another edit removed the Gitee entry.
-  const configEditor = { edit: async (entry, fn) => { edits.push({ entry, next: fn({ repos: ['dsh-relay/dsh-relay'], token: '' }) }); return {} } }
+  const configEditor = { edit: async (entry, fn) => { edits.push({ entry, next: fn({ repos: ['dsh-relay/relay'], token: '' }) }); return {} } }
   const w = makeCtx({ configEditor, fiberEntry: 'entry-1' })
-  apply(w.ctx, { repos: ['dsh-relay/dsh-relay', 'gitee:Levinthal/dsh-relay'], token: 'test-token', apiBase: mock.url, pollSeconds: 60 })
+  apply(w.ctx, { repos: ['dsh-relay/relay', 'gitee:Levinthal/dsh-relay'], token: 'test-token', apiBase: mock.url, pollSeconds: 60 })
   const route = w.routes.find((r) => r.path === '/api/relay')
   const { req, res } = mockReqRes('/setup/repo', { method: 'POST', body: { repo: 'dsh-relay/community' } })
   await route.handler(req, res)
   assert.equal(res.status, 200)
-  assert.deepEqual(res.__body.repos, ['dsh-relay/dsh-relay', 'dsh-relay/community'])
-  assert.deepEqual(edits[0].next.repos, ['dsh-relay/dsh-relay', 'dsh-relay/community'], 'the removed gitee entry stays gone')
+  assert.deepEqual(res.__body.repos, ['dsh-relay/relay', 'dsh-relay/community'])
+  assert.deepEqual(edits[0].next.repos, ['dsh-relay/relay', 'dsh-relay/community'], 'the removed gitee entry stays gone')
 })
 
 await t('POST /setup/repo/remove edits the current config.repos and never brings back an entry another edit removed', async () => {

@@ -9,7 +9,7 @@
 
 ## 先看结论
 
-- 现在就能用的分发方式是 **GitHub 仓库市场**：主仓库是 [`dsh-relay/dsh-relay`](https://github.com/dsh-relay/dsh-relay)，Codex 市场入口在仓库根的 `.agents/plugins/marketplace.json`。
+- 现在就能用的分发方式是 **GitHub 仓库市场**：主仓库是 [`dsh-relay/relay`](https://github.com/dsh-relay/relay)，Codex 市场入口在仓库根的 `.agents/plugins/marketplace.json`。
 - **ChatGPT 和 Codex 共用的公共插件目录**（`platform.openai.com/plugins`）需要审核。插件带本地 stdio MCP 服务器，官方当前把本地 MCP 提交限定给「获批合作方 / allowlist」；没有 OpenAI 代表确认前，门户的 Skills only 上传会跳过 MCP 配置（`mcp_configuration_excluded`）。
 - 工作区发布（ChatGPT Plugins → Personal → 三点菜单 → Publish）只对工作区可见，需要 workspace admin，不等于上公共目录。
 
@@ -42,10 +42,10 @@
 | `interface.category` | `Productivity` | 门户支持的分类 |
 | `interface.capabilities` | `Interactive`、`Read`、`Write` | ≤20 项，每项 ≤120 |
 | `interface.defaultPrompt` | 3 条 | ≤3 条，每条 ≤128，唯一，不含 @mention |
-| `interface.websiteURL` | `https://github.com/dsh-relay/dsh-relay` | HTTPS，≤1024 |
-| `interface.supportURL` | `https://github.com/dsh-relay/dsh-relay/issues` | HTTPS，≤1024 |
-| `interface.privacyPolicyURL` | `https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md` | HTTPS，≤1024 |
-| `interface.termsOfServiceURL` | `https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md` | HTTPS，≤1024 |
+| `interface.websiteURL` | `https://github.com/dsh-relay/relay` | HTTPS，≤1024 |
+| `interface.supportURL` | `https://github.com/dsh-relay/relay/issues` | HTTPS，≤1024 |
+| `interface.privacyPolicyURL` | `https://github.com/dsh-relay/relay/blob/main/codex/PRIVACY.md` | HTTPS，≤1024 |
+| `interface.termsOfServiceURL` | `https://github.com/dsh-relay/relay/blob/main/codex/TERMS.md` | HTTPS，≤1024 |
 | `interface.brandColor` | `#D65A3A`（对白色 3.90:1） | ≥2:1 |
 | `interface.brandColorDark` | `#FF8F73`（对 `#212121` 7.23:1） | ≥2:1 |
 | `keywords` | 17 个 | ≤25 |
@@ -110,7 +110,7 @@
 
 ## 演示视频脚本（约 2 分钟）
 
-1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/dsh-relay`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
+1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/relay`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
 2. 在 Codex 左侧栏打开「接力收件箱」（没看到就先演示 **More → Customize sidebar** 固定），展示收件箱、跟进、任务和自动检查提示，只把一条交给 Codex，其余留着。
 3. 点右侧面板顶部 `+`，选「接力 Relay」，展示侧栏、项目树、Space、频道和线程；在一条待答复的 Agent Request 旁边把普通评论「作为请求答复」关联进来，展示收件箱多出一条「请求有答复」而线程没有改动。
 4. 在任务页展示从讨论建出的任务：正文顶部的原评论链接、节选和「交接条件」；认领后显示租期，请求 bob 接手后出现编号请求和「接手」按钮。
@@ -130,7 +130,7 @@
 
 ## 更新 Codex 插件
 
-主仓库是 <https://github.com/dsh-relay/dsh-relay>。以后在仓库根目录修改 `plugins/relay/` 后执行：
+主仓库是 <https://github.com/dsh-relay/relay>。以后在仓库根目录修改 `plugins/relay/` 后执行：
 
 ```sh
 cd /path/to/dsh-relay
@@ -143,6 +143,6 @@ git push
 
 ```sh
 codex plugin marketplace remove dsh-relay
-codex plugin marketplace add dsh-relay/dsh-relay
+codex plugin marketplace add dsh-relay/relay
 codex plugin add relay@dsh-relay
 ```

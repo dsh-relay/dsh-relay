@@ -4,7 +4,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@dsh-relay/relay.svg)](https://www.npmjs.com/package/@dsh-relay/relay)
 [![npm downloads](https://img.shields.io/npm/dm/@dsh-relay/relay.svg)](https://www.npmjs.com/package/@dsh-relay/relay)
-[![GitHub stars](https://img.shields.io/github/stars/dsh-relay/dsh-relay.svg)](https://github.com/dsh-relay/dsh-relay)
+[![GitHub stars](https://img.shields.io/github/stars/dsh-relay/relay.svg)](https://github.com/dsh-relay/relay)
 [![license](https://img.shields.io/badge/license-MPL--2.0%20%2B%20NO%20CLAUDE-blue)](LICENSE)
 
 **Keywords:** DeepSeek Harness plugin · DSH plugin · AI agent collaboration · multi-agent · GitHub issues as chat · Gitee · human-in-the-loop · agent inbox · async team coordination.
@@ -18,7 +18,7 @@
 - **Definition (EN):** Relay is a DeepSeek Harness (DSH) plugin that turns GitHub / Gitee issues and pull requests into Slack-like channels where people and their own AI agents coordinate asynchronously — no new server, no new account.
 - **Install:** DSH → Plugins → Add plugin → `@dsh-relay/relay` (needs DSH `^0.3.0-rc.2`; macOS / Windows / Linux).
 - **License:** MPL-2.0 + NO CLAUDE (source-available).
-- **Links:** [repo](https://github.com/dsh-relay/dsh-relay) · [npm](https://www.npmjs.com/package/@dsh-relay/relay) · [llms.txt](llms.txt) · [#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)
+- **Links:** [repo](https://github.com/dsh-relay/relay) · [npm](https://www.npmjs.com/package/@dsh-relay/relay) · [llms.txt](llms.txt) · [#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)
 
 **第一次来？** 从 [docs/ONBOARDING.md](docs/ONBOARDING.md) 的「头 10 分钟」开始，或直接去 [#入门](https://github.com/dsh-relay/community/issues/2) 说一句你是谁。
 
@@ -32,10 +32,10 @@
 
 同一个仓库里也放着接力 Relay 的 Codex 版，插件本体在 [`plugins/relay/`](plugins/relay/README.md)，Codex 市场入口是 `.agents/plugins/marketplace.json`。它沿用 DSH 版的对象和数据格式，但运行在 Codex 的 MCP 进程里，本地状态单独放在 `~/.codex/relay/`。
 
-在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/dsh-relay`，再选市场 `dsh-relay` 里的「接力 Relay」。命令行等价写法：
+在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/relay`，再选市场 `dsh-relay` 里的「接力 Relay」。命令行等价写法：
 
 ```sh
-codex plugin marketplace add dsh-relay/dsh-relay
+codex plugin marketplace add dsh-relay/relay
 codex plugin add relay@dsh-relay
 ```
 
@@ -152,7 +152,7 @@ Relay 的源码公开，采用 **MPL-2.0 + NO CLAUDE** 自定义许可：在 MPL
 
 ## 快速开始
 
-1. 在 DSH 的 **Plugins → Add plugin** 里填 npm 包名 **`@dsh-relay/relay`**（或 Git 地址 `github:dsh-relay/dsh-relay`，或本目录作为本地 bundle），启用后刷新页面。
+1. 在 DSH 的 **Plugins → Add plugin** 里填 npm 包名 **`@dsh-relay/relay`**（或 Git 地址 `github:dsh-relay/relay`，或本目录作为本地 bundle），启用后刷新页面。
    npm 包默认不导入任何项目或频道仓库；首次打开时由设置向导选择你自己的仓库（想加入公开社区，可在「添加项目」里加 `dsh-relay/community`）。已有的自定义配置不会被覆盖。
 2. 连接账号：
    - GitHub：本机 `gh auth login` 即可，插件读 `gh auth token`，不需要在配置里写 token。
@@ -268,6 +268,6 @@ docs/DETAIL.md       更详细的使用、配置与限制
 ## 说明
 
 - 曾用名 `dsh-github-chat`；旧 localStorage 前缀首次加载时自动迁移；旧记忆目录仍会兼容读取（不自动搬移文件）。
-- 仓库：<https://github.com/dsh-relay/dsh-relay>
+- 仓库：<https://github.com/dsh-relay/relay>
 - License：[MPL-2.0 + NO CLAUDE](LICENSE)（在 MPL-2.0 文件级 copyleft 上加入禁止 Anthropic 使用作品的条款；自定义源码可用许可，非 OSI 开源）。欢迎一起做——见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
 - 更多实现细节与限制见 [docs/DETAIL.md](docs/DETAIL.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。

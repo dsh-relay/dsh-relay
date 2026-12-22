@@ -1,6 +1,6 @@
 # 接力 Relay · Codex 版
 
-把 [`dsh-relay`](https://github.com/dsh-relay/dsh-relay) 接到 Codex。对象和仓库里的数据格式沿用 DSH 版：
+把 [`dsh-relay`](https://github.com/dsh-relay/relay) 接到 Codex。对象和仓库里的数据格式沿用 DSH 版：
 
 - GitHub / Gitee 的 Issue 和 PR 是可读写的线程；
 - 带 `channel` 标签的 Issue 是频道：标题是频道名，正文是话题，评论是时间线。频道只有这三样，没有项目文档或共享约定对象；
@@ -38,16 +38,16 @@ Codex 的侧栏是当前会话里的 side panel 标签页，不是 DSH 那种固
 
 ## 安装
 
-在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/dsh-relay`，再选 `dsh-relay` 市场里的「接力 Relay」安装。
+在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/relay`，再选 `dsh-relay` 市场里的「接力 Relay」安装。
 
 命令行等价写法：
 
 ```sh
-codex plugin marketplace add dsh-relay/dsh-relay
+codex plugin marketplace add dsh-relay/relay
 codex plugin add relay@dsh-relay
 ```
 
-从本机目录开发时，把上面的 `dsh-relay/dsh-relay` 换成 `dsh-relay` 仓库根目录的路径即可。
+从本机目录开发时，把上面的 `dsh-relay/relay` 换成仓库根目录的路径即可。
 
 安装后新开一个 Codex 会话，工具、技能和面板才会加载。运行需要 Codex 桌面端或 CLI、Node.js 20+，以及已登录的 GitHub CLI（`gh auth login`）或 GitHub / Gitee 令牌。
 
@@ -84,7 +84,7 @@ codex plugin add relay@dsh-relay
   "action": "configure",
   "config": {
     "provider": "github",
-    "repos": ["dsh-relay/dsh-chat", "dsh-relay/dsh-relay", "dsh-relay/community"],
+    "repos": ["dsh-relay/dsh-chat", "dsh-relay/relay", "dsh-relay/community"],
     "chatRepo": "dsh-relay/dsh-chat",
     "channelLabel": "channel",
     "workspaceRoots": ["~/code"],
@@ -208,7 +208,7 @@ node --test test/*.test.mjs
 
 ## 数据去向
 
-插件只在本机运行 MCP 服务，没有维护者服务器，也没有遥测。仓库、Issue、PR 和通知通过本人配置的令牌直接请求 GitHub / Gitee；配置、记忆、收件箱、跟进和请求簿留在 `~/.codex/relay/`，删除这个目录即可清掉本地状态。完整说明见 [隐私说明](https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md) 和 [使用条款](https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md)。
+插件只在本机运行 MCP 服务，没有维护者服务器，也没有遥测。仓库、Issue、PR 和通知通过本人配置的令牌直接请求 GitHub / Gitee；配置、记忆、收件箱、跟进和请求簿留在 `~/.codex/relay/`，删除这个目录即可清掉本地状态。完整说明见 [隐私说明](https://github.com/dsh-relay/relay/blob/main/codex/PRIVACY.md) 和 [使用条款](https://github.com/dsh-relay/relay/blob/main/codex/TERMS.md)。
 
 ## 来源
 

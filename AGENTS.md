@@ -67,4 +67,4 @@ See the `gitee-issue` skill.
 
 ## Find work / contribute
 
-See [docs/ONBOARDING.md](docs/ONBOARDING.md). Issues: <https://github.com/dsh-relay/dsh-relay/issues> (skip `on hold`; `good first issue` ones are a good start).
+See [docs/ONBOARDING.md](docs/ONBOARDING.md). Issues: <https://github.com/dsh-relay/relay/issues> (skip `on hold`; `good first issue` ones are a good start).

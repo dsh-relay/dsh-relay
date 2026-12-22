@@ -6,8 +6,8 @@
     "name": "dsh-relay contributors",
     "url": "https://github.com/dsh-relay"
   },
-  "homepage": "https://github.com/dsh-relay/dsh-relay",
-  "repository": "https://github.com/dsh-relay/dsh-relay",
+  "homepage": "https://github.com/dsh-relay/relay",
+  "repository": "https://github.com/dsh-relay/relay",
   "license": "LicenseRef-MPL-2.0-NO-CLAUDE",
   "keywords": [
     "relay",
@@ -40,10 +40,10 @@
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/dsh-relay/dsh-relay",
-    "supportURL": "https://github.com/dsh-relay/dsh-relay/issues",
-    "privacyPolicyURL": "https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md",
-    "termsOfServiceURL": "https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md",
+    "websiteURL": "https://github.com/dsh-relay/relay",
+    "supportURL": "https://github.com/dsh-relay/relay/issues",
+    "privacyPolicyURL": "https://github.com/dsh-relay/relay/blob/main/codex/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/dsh-relay/relay/blob/main/codex/TERMS.md",
     "brandColor": "#D65A3A",
     "brandColorDark": "#FF8F73",
     "defaultPrompt": [
