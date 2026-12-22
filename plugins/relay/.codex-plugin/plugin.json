@@ -42,8 +42,8 @@
     ],
     "websiteURL": "https://github.com/dsh-relay/dsh-relay",
     "supportURL": "https://github.com/dsh-relay/dsh-relay/issues",
-    "privacyPolicyURL": "https://github.com/dsh-relay/codex-plugins/blob/main/PRIVACY.md",
-    "termsOfServiceURL": "https://github.com/dsh-relay/codex-plugins/blob/main/TERMS.md",
+    "privacyPolicyURL": "https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md",
     "brandColor": "#D65A3A",
     "brandColorDark": "#FF8F73",
     "defaultPrompt": [

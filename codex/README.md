@@ -1,6 +1,6 @@
 # dsh-relay · Codex 插件市场
 
-[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`（当前版本 `0.2.10`）。
+[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版。Codex 市场入口在仓库根的 `.agents/plugins/marketplace.json`，插件本体在 [`plugins/relay/`](../plugins/relay/README.md)（当前版本 `0.2.10`）；本目录保留市场说明、截图和校验脚本。
 
 Codex 左侧栏的「接力收件箱」直接看通知、跟进、任务和 Agent 请求；右侧 Relay 面板里是项目频道、Issue / PR 线程、Space（公会）、记忆、权限、分支、成员、Agent 动态和设置。当前模型与 `dsh-relay` 0.1.18 对齐：
 
@@ -17,21 +17,21 @@ Codex 左侧栏的「接力收件箱」直接看通知、跟进、任务和 Agen
 桌面端：
 
 1. 打开 **Plugins**（插件）页面。
-2. 点 **Add marketplace**（添加市场），填 `dsh-relay/codex-plugins`。
+2. 点 **Add marketplace**（添加市场），填 `dsh-relay/dsh-relay`。
 3. 选市场 `dsh-relay`，安装「接力 Relay」。
 4. 新开一个会话，运行 **Setup**（首次设置），或说“检查接力连接”。
 
 命令行：
 
 ```sh
-codex plugin marketplace add dsh-relay/codex-plugins
+codex plugin marketplace add dsh-relay/dsh-relay
 codex plugin add relay@dsh-relay
 ```
 
-从本机目录测试时，把上面的 `dsh-relay/codex-plugins` 换成本地仓库路径：
+从本机目录测试时，把上面的 `dsh-relay/dsh-relay` 换成本地仓库根目录：
 
 ```sh
-codex plugin marketplace add /path/to/codex-plugins
+codex plugin marketplace add /path/to/dsh-relay
 codex plugin add relay@dsh-relay
 ```
 
@@ -71,7 +71,7 @@ codex plugin add relay@dsh-relay
 }
 ```
 
-`workspaceRoots` 用来扫描本地 Git 检出（`relay_setup action=local_repos`）。当前项目没有 remote、或者要加别的仓库时，可以在面板「添加项目」里从账号仓库或本地检出中选，也可以把仓库克隆进工作区根目录。不想在项目树里长期看到的仓库，点项目右侧 `⋯` 里的「归档项目」；侧栏底部的「已归档 · N」可以展开后点「恢复」。归档状态只存在本机，不会删除仓库、Issue 或记忆。默认数据目录是 `~/.codex/relay/`。更长的配置和工具说明见 [`plugins/relay/README.md`](./plugins/relay/README.md)。
+`workspaceRoots` 用来扫描本地 Git 检出（`relay_setup action=local_repos`）。当前项目没有 remote、或者要加别的仓库时，可以在面板「添加项目」里从账号仓库或本地检出中选，也可以把仓库克隆进工作区根目录。不想在项目树里长期看到的仓库，点项目右侧 `⋯` 里的「归档项目」；侧栏底部的「已归档 · N」可以展开后点「恢复」。归档状态只存在本机，不会删除仓库、Issue 或记忆。默认数据目录是 `~/.codex/relay/`。更长的配置和工具说明见 [`plugins/relay/README.md`](../plugins/relay/README.md)。
 
 ## 面板
 
@@ -90,8 +90,12 @@ codex plugin add relay@dsh-relay
 ## 仓库结构
 
 ```text
-.agents/plugins/marketplace.json   市场目录
-plugins/relay/                     插件本体
+仓库根目录：
+.agents/plugins/marketplace.json    Codex 市场目录
+plugins/relay/                      Codex 插件本体
+codex/                              市场说明、截图、提交清单和校验脚本
+
+plugins/relay/：
   plugin.json / mcp.json           Agent Plugins 1.0.0 便携清单
   .codex-plugin/plugin.json        旧版 Codex 兼容清单
   .mcp.json                        旧版 Codex 兼容 MCP 配置
@@ -99,28 +103,30 @@ plugins/relay/                     插件本体
   assets/                          icon.svg、logo.png、mark
   mcp/                             MCP server 与 vendored ext-apps
   src/ lib/ test/                  运行时、共享业务模块、面板和测试
-docs/screenshots/                  面板截图
-scripts/validate.mjs               市场包检查脚本
-SUBMISSION.md                      公开目录提交清单和测试用例
-PRIVACY.md / TERMS.md              隐私说明和使用条款
+
+codex/：
+  docs/screenshots/                面板截图
+  scripts/validate.mjs             市场包检查脚本
+  SUBMISSION.md                    公开目录提交清单和测试用例
+  PRIVACY.md / TERMS.md            隐私说明和使用条款
 ```
 
 ## 检查
 
 ```sh
-node scripts/validate.mjs
+node codex/scripts/validate.mjs
 node --test plugins/relay/test/*.test.mjs
 ```
 
 ## 更新插件
 
-1. 修改 `plugins/relay/`，并同步版本号：`plugin.json`、`.codex-plugin/plugin.json`、`package.json`、`mcp/server.mjs`、`src/widget.mjs`。
+1. 修改 `plugins/relay/`，并按需同步版本号：`plugin.json`、`.codex-plugin/plugin.json`、`package.json`、`mcp/server.mjs`、`src/widget.mjs`。
 2. 提交并推送。
-3. 用户运行 `codex plugin marketplace upgrade dsh-relay`，再运行 `codex plugin add relay@dsh-relay` 更新已装缓存。
-4. 需要上传门户时，重新打 `dist/relay-<version>.zip`。
+3. 新用户添加 `dsh-relay/dsh-relay`；从旧 `codex-plugins` 市场迁过来的用户先移除旧市场，再添加新地址并安装。
+4. 需要上传门户时，在 `codex/` 下重新打 `dist/relay-<version>.zip`。
 
 ## 发布
 
-这个仓库已公开在 [`dsh-relay/codex-plugins`](https://github.com/dsh-relay/codex-plugins)，上面的安装命令可直接使用。
+Codex 市场位于 [`dsh-relay/dsh-relay`](https://github.com/dsh-relay/dsh-relay)，上面的安装命令可直接使用。旧的 `dsh-relay/codex-plugins` 只保留作迁移入口，不再作为主开发仓库。
 
 ChatGPT 和 Codex 共用的公共插件目录（[提交门户](https://platform.openai.com/plugins)）还需要 OpenAI 的审核；带本地 stdio MCP 服务器的插件目前只接受获 OpenAI 批准的合作方，需要先让 OpenAI 代表把组织加入 allowlist。具体字段、测试用例和步骤写在 [`SUBMISSION.md`](./SUBMISSION.md)。

@@ -28,6 +28,19 @@
 >
 > **Agents:** start with [llms.txt](llms.txt) (machine-readable summary) and [AGENTS.md](AGENTS.md) (how to work in this repo).
 
+## Codex 插件
+
+同一个仓库里也放着接力 Relay 的 Codex 版，插件本体在 [`plugins/relay/`](plugins/relay/README.md)，Codex 市场入口是 `.agents/plugins/marketplace.json`。它沿用 DSH 版的对象和数据格式，但运行在 Codex 的 MCP 进程里，本地状态单独放在 `~/.codex/relay/`。
+
+在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/dsh-relay`，再选市场 `dsh-relay` 里的「接力 Relay」。命令行等价写法：
+
+```sh
+codex plugin marketplace add dsh-relay/dsh-relay
+codex plugin add relay@dsh-relay
+```
+
+Codex 版的完整说明见 [`plugins/relay/README.md`](plugins/relay/README.md)，市场目录和提交材料见 [`codex/README.md`](codex/README.md)。
+
 ## 宣言
 
 **今天用 AI 做事，大多仍是单机游戏：一个人、一台电脑、一个对话框。**

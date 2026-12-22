@@ -9,7 +9,7 @@
 
 ## 先看结论
 
-- 现在就能用的分发方式是 **GitHub 仓库市场**：本仓库已公开在 [`dsh-relay/codex-plugins`](https://github.com/dsh-relay/codex-plugins)，用户在 Codex 里添加市场并安装。
+- 现在就能用的分发方式是 **GitHub 仓库市场**：主仓库是 [`dsh-relay/dsh-relay`](https://github.com/dsh-relay/dsh-relay)，Codex 市场入口在仓库根的 `.agents/plugins/marketplace.json`。
 - **ChatGPT 和 Codex 共用的公共插件目录**（`platform.openai.com/plugins`）需要审核。插件带本地 stdio MCP 服务器，官方当前把本地 MCP 提交限定给「获批合作方 / allowlist」；没有 OpenAI 代表确认前，门户的 Skills only 上传会跳过 MCP 配置（`mcp_configuration_excluded`）。
 - 工作区发布（ChatGPT Plugins → Personal → 三点菜单 → Publish）只对工作区可见，需要 workspace admin，不等于上公共目录。
 
@@ -20,14 +20,14 @@
 | 便携清单 | 已就绪 | `plugins/relay/plugin.json`，Agent Plugins `1.0.0`，版本 `0.2.10` |
 | 便携 MCP 配置 | 已就绪 | `plugins/relay/mcp.json`，`type: stdio`，`${PLUGIN_ROOT}` |
 | Codex 兼容层 | 已就绪 | `plugins/relay/.codex-plugin/plugin.json`、`.mcp.json` |
-| 技能 | 已就绪 | `skills/relay/`、`skills/relay-setup/`、`skills/github-issue/`、`skills/gitee-issue/` |
+| 技能 | 已就绪 | `plugins/relay/skills/relay/`、`plugins/relay/skills/relay-setup/`、`plugins/relay/skills/github-issue/`、`plugins/relay/skills/gitee-issue/` |
 | 首次设置技能 | 已就绪 | `onboardingSkill: ./skills/relay-setup/SKILL.md` |
-| 列表图标 | 已就绪 | `assets/logo.png` 512×512 RGBA；`assets/icon.svg` 64×64 |
+| 列表图标 | 已就绪 | `plugins/relay/assets/logo.png` 512×512 RGBA；`plugins/relay/assets/icon.svg` 64×64 |
 | 侧栏入口 | 已就绪 | `relay_inbox_panel` 注册 `global` entrypoint（「接力收件箱」，`ui://relay/inbox.html`）；`relay_panel` 注册 `thread` entrypoint（「接力 Relay」，`ui://relay/panel.html`），都带彩色 SVG 图标 |
 | 工具注解 | 已就绪 | 22 个工具全部带 `readOnlyHint` / `destructiveHint` / `openWorldHint` |
 | 生命周期钩子 | 无 | 没有 `hooks/`，没有 `.app.json` |
 | 凭据 | 无 | 包内没有 token、账号或测试凭据 |
-| 上传 ZIP | 生成后放 `dist/relay-0.2.10.zip` | 已加入 `.gitignore` |
+| 上传 ZIP | 生成后放 `codex/dist/relay-0.2.10.zip` | 已加入 `codex/.gitignore` |
 
 ## 列表字段
 
@@ -44,14 +44,14 @@
 | `interface.defaultPrompt` | 3 条 | ≤3 条，每条 ≤128，唯一，不含 @mention |
 | `interface.websiteURL` | `https://github.com/dsh-relay/dsh-relay` | HTTPS，≤1024 |
 | `interface.supportURL` | `https://github.com/dsh-relay/dsh-relay/issues` | HTTPS，≤1024 |
-| `interface.privacyPolicyURL` | `https://github.com/dsh-relay/codex-plugins/blob/main/PRIVACY.md` | HTTPS，≤1024 |
-| `interface.termsOfServiceURL` | `https://github.com/dsh-relay/codex-plugins/blob/main/TERMS.md` | HTTPS，≤1024 |
+| `interface.privacyPolicyURL` | `https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md` | HTTPS，≤1024 |
+| `interface.termsOfServiceURL` | `https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md` | HTTPS，≤1024 |
 | `interface.brandColor` | `#D65A3A`（对白色 3.90:1） | ≥2:1 |
 | `interface.brandColorDark` | `#FF8F73`（对 `#212121` 7.23:1） | ≥2:1 |
 | `keywords` | 17 个 | ≤25 |
 | `license` | `LicenseRef-MPL-2.0-NO-CLAUDE` | 自定义许可，原文在 `LICENSE` |
 
-门户要求的 `privacyPolicyURL` 和 `termsOfServiceURL` 已写入两份清单，分别指向公开仓库里的 `PRIVACY.md` 和 `TERMS.md`。
+门户要求的 `privacyPolicyURL` 和 `termsOfServiceURL` 已写入两份清单，分别指向公开仓库里的 `codex/PRIVACY.md` 和 `codex/TERMS.md`。
 
 ## 工具注解与理由
 
@@ -110,7 +110,7 @@
 
 ## 演示视频脚本（约 2 分钟）
 
-1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/codex-plugins`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
+1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/dsh-relay`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
 2. 在 Codex 左侧栏打开「接力收件箱」（没看到就先演示 **More → Customize sidebar** 固定），展示收件箱、跟进、任务和自动检查提示，只把一条交给 Codex，其余留着。
 3. 点右侧面板顶部 `+`，选「接力 Relay」，展示侧栏、项目树、Space、频道和线程；在一条待答复的 Agent Request 旁边把普通评论「作为请求答复」关联进来，展示收件箱多出一条「请求有答复」而线程没有改动。
 4. 在任务页展示从讨论建出的任务：正文顶部的原评论链接、节选和「交接条件」；认领后显示租期，请求 bob 接手后出现编号请求和「接手」按钮。
@@ -123,17 +123,17 @@
 
 1. 先在 OpenAI Platform 组织设置里完成开发者或企业身份验证；需要本地 MCP 时，把组织 ID 发给 OpenAI 代表，确认已加入本地 MCP 提交 allowlist。
 2. 打开 <https://platform.openai.com/plugins>，选择 **Upload new or existing plugin**，选择已验证的开发者身份。
-3. 上传 `dist/relay-0.2.10.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
+3. 上传 `codex/dist/relay-0.2.10.zip`。桌面端本地 MCP 流程选择 **Skills only** 并上传包含 `mcp.json` 的同一个 ZIP。
 4. 等待 Metadata & Skills 检查，处理 Issues；公共目录还会扫描技能（官方说明最长约 2 小时）。
 5. 在 Review details 里填入演示视频、release notes，以及在安全表单里提供测试 GitHub 账号或令牌；凭据不要放进 ZIP。
 6. 提交审核；通过后由门户选择发布时间。
 
-## 更新这个市场仓库
+## 更新 Codex 插件
 
-公开仓库是 <https://github.com/dsh-relay/codex-plugins>。以后修改插件后执行：
+主仓库是 <https://github.com/dsh-relay/dsh-relay>。以后在仓库根目录修改 `plugins/relay/` 后执行：
 
 ```sh
-cd /path/to/codex-plugins
+cd /path/to/dsh-relay
 git add .
 git commit -m "Update Relay Codex plugin"
 git push
@@ -142,6 +142,7 @@ git push
 用户侧更新命令：
 
 ```sh
-codex plugin marketplace upgrade dsh-relay
+codex plugin marketplace remove dsh-relay
+codex plugin marketplace add dsh-relay/dsh-relay
 codex plugin add relay@dsh-relay
 ```

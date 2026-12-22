@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository.
 
 ## What this repository is
 
-**dsh-relay · 接力** — a DSH (DeepSeek Harness) plugin. Host: `index.js` + `lib/` (Node ESM, no build). Browser: `client.js` (React-style `h()` calls, no build step — loaded by DSH). It turns GitHub / Gitee issues and pull requests into Slack-like channels, and adds shared Tasks, Agent Requests, memory, follow-ups and behaviour-based permissions.
+**dsh-relay · 接力** — a shared repository for two hosts. The DSH plugin lives at the root: `index.js` + `lib/` (Node ESM, no build), with the browser UI in `client.js`. The Codex plugin lives in `plugins/relay/` and is exposed through `.agents/plugins/marketplace.json`. Both turn GitHub / Gitee issues and pull requests into Slack-like channels and add shared Tasks, Agent Requests, memory, follow-ups and behaviour-based permissions.
 
 ## Read first
 
@@ -13,6 +13,8 @@ Instructions for coding agents working in this repository.
 - [docs/COMMUNITY.md](docs/COMMUNITY.md) — the problem, the WoW-guild breakdown, AI & organisational structure, licence
 - [docs/DETAIL.md](docs/DETAIL.md) — behaviour, configuration, limits
 - [docs/PARKING.md](docs/PARKING.md) — parked ideas; issues labelled `on hold` are **not** to be started
+- [plugins/relay/README.md](plugins/relay/README.md) and [plugins/relay/AGENTS.md](plugins/relay/AGENTS.md) — Codex host notes and conventions
+- [codex/README.md](codex/README.md) — Codex marketplace layout, checks and submission notes
 
 ## Run the tests
 
@@ -26,6 +28,15 @@ How it runs is picked by the environment:
 - **Anywhere else** (CI, a plain checkout): plain `node`, with the four `@deepseek-ai/*` packages the Host imports stood in by `test/dsh-stubs`.
 
 The tests use local mock GitHub / Gitee servers; no real token. Tests are plain Node scripts: every `test/*.test.mjs` and `test/verify-*.mjs` runs, and `test/run.sh` fails when a script under `test/` is neither run nor listed there as a helper. CI (`.github/workflows/ci.yml`) runs the same script under V8 coverage (`bash test/coverage.sh`: **line coverage of `lib/` + `index.js` + `client.js` must stay at or above 90%**) plus two ratchets: `node test/i18n-audit.mjs` (no new UI string without an English translation) and `node test/pack-check.mjs` (the npm tarball carries what the plugin needs). When you add code, add the test that covers it; `COVERAGE_MISSED=95 bash test/coverage.sh` lists the lines each file under 95% still misses.
+
+For Codex changes, also run the plugin tests and marketplace validator:
+
+```sh
+cd plugins/relay && npm test
+cd ../.. && node codex/scripts/validate.mjs
+```
+
+The root package's `files` allowlist must continue to exclude `plugins/`, `codex/` and `.agents/`.
 
 ## Conventions
 
@@ -50,6 +61,9 @@ See the `gitee-issue` skill.
 - `lib/` — provider clients, chat service, tasks, requests, permissions, watchers, memory…
 - `test/` — Node test scripts
 - `docs/` — documentation
+- `.agents/plugins/marketplace.json` — Codex marketplace entry
+- `plugins/relay/` — Codex plugin: MCP server, skills, panel, runtime and tests
+- `codex/` — Codex marketplace docs, screenshots, submission checklist and validator
 
 ## Find work / contribute
 

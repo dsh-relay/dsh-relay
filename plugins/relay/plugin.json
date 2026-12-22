@@ -44,8 +44,8 @@
         ],
         "websiteURL": "https://github.com/dsh-relay/dsh-relay",
         "supportURL": "https://github.com/dsh-relay/dsh-relay/issues",
-        "privacyPolicyURL": "https://github.com/dsh-relay/codex-plugins/blob/main/PRIVACY.md",
-        "termsOfServiceURL": "https://github.com/dsh-relay/codex-plugins/blob/main/TERMS.md",
+        "privacyPolicyURL": "https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md",
+        "termsOfServiceURL": "https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md",
         "defaultPrompt": [
           "打开接力面板，看看当前项目的频道和最新消息。",
       "检查接力连接，看看当前项目映射到哪个仓库。",

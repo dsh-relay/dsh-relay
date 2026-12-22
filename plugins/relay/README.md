@@ -38,16 +38,16 @@ Codex 的侧栏是当前会话里的 side panel 标签页，不是 DSH 那种固
 
 ## 安装
 
-在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/codex-plugins`，再选 `dsh-relay` 市场里的「接力 Relay」安装。
+在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/dsh-relay`，再选 `dsh-relay` 市场里的「接力 Relay」安装。
 
 命令行等价写法：
 
 ```sh
-codex plugin marketplace add dsh-relay/codex-plugins
+codex plugin marketplace add dsh-relay/dsh-relay
 codex plugin add relay@dsh-relay
 ```
 
-从本机目录开发时，把上面的 `dsh-relay/codex-plugins` 换成市场仓库所在目录的路径即可。
+从本机目录开发时，把上面的 `dsh-relay/dsh-relay` 换成 `dsh-relay` 仓库根目录的路径即可。
 
 安装后新开一个 Codex 会话，工具、技能和面板才会加载。运行需要 Codex 桌面端或 CLI、Node.js 20+，以及已登录的 GitHub CLI（`gh auth login`）或 GitHub / Gitee 令牌。
 
@@ -65,7 +65,7 @@ codex plugin add relay@dsh-relay
 - `assets/icon.svg`、`assets/logo.png`：图标；
 - `src/runtime.js`、`lib/`、`mcp/server.mjs`、`src/widget/panel.js`：运行时、共享业务模块、MCP 服务和面板。
 
-公开目录提交需要的测试用例、演示说明和限制写在市场仓库的 `SUBMISSION.md`。
+公开目录提交需要的测试用例、演示说明和限制写在仓库的 [`codex/SUBMISSION.md`](../../codex/SUBMISSION.md)。
 
 ## 配置
 
@@ -204,12 +204,12 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 node --test test/*.test.mjs
 ```
 
-在仓库根目录另有 `node scripts/validate.mjs` 检查清单、MCP 工具和面板资源。测试使用本地模拟 GitHub，不访问真实账号，覆盖连接与读线程、公开回复标记、旧文档尾标剥离、普通频道话题、记忆与版本冲突、跟进预览审批、任务认领/租约过期/交接、依赖提醒、Agent 请求与答复关联、PR 合并确认、收件箱预览与自身活动过滤、全局收件箱快照和两个 MCP App 资源。
+在仓库根目录另有 `node codex/scripts/validate.mjs` 检查清单、MCP 工具和面板资源。测试使用本地模拟 GitHub，不访问真实账号，覆盖连接与读线程、公开回复标记、旧文档尾标剥离、普通频道话题、记忆与版本冲突、跟进预览审批、任务认领/租约过期/交接、依赖提醒、Agent 请求与答复关联、PR 合并确认、收件箱预览与自身活动过滤、全局收件箱快照和两个 MCP App 资源。
 
 ## 数据去向
 
-插件只在本机运行 MCP 服务，没有维护者服务器，也没有遥测。仓库、Issue、PR 和通知通过本人配置的令牌直接请求 GitHub / Gitee；配置、记忆、收件箱、跟进和请求簿留在 `~/.codex/relay/`，删除这个目录即可清掉本地状态。完整说明见 [隐私说明](https://github.com/dsh-relay/codex-plugins/blob/main/PRIVACY.md) 和 [使用条款](https://github.com/dsh-relay/codex-plugins/blob/main/TERMS.md)。
+插件只在本机运行 MCP 服务，没有维护者服务器，也没有遥测。仓库、Issue、PR 和通知通过本人配置的令牌直接请求 GitHub / Gitee；配置、记忆、收件箱、跟进和请求簿留在 `~/.codex/relay/`，删除这个目录即可清掉本地状态。完整说明见 [隐私说明](https://github.com/dsh-relay/dsh-relay/blob/main/codex/PRIVACY.md) 和 [使用条款](https://github.com/dsh-relay/dsh-relay/blob/main/codex/TERMS.md)。
 
 ## 来源
 
-原始 Relay 是 `dsh-relay/dsh-relay` 的 DSH 插件。这个目录复用其 `lib/` 中的 GitHub / Gitee 客户端、聊天服务、记忆、跟进、任务、请求、收件箱、依赖提醒和 watcher 模块，再加上 Codex 的 MCP server、技能和面板。许可证沿用仓库根目录的 `LICENSE`。
+原始 Relay 是同一仓库根目录的 DSH 插件。这个目录保留 Codex 自己的 MCP server、技能和面板，并复用 DSH 版已经稳定的对象模型和数据格式。许可证与仓库根目录的 `LICENSE` 相同。
