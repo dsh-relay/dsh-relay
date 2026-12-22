@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="接力 Relay">
+  <title>接力 Relay</title>
+  <defs>
+    <!-- 深色主题：同样的透明底和镂空，只换气泡配色 -->
+    <mask id="relay-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <g fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round">
+        <rect x="26" y="28" width="33" height="24" rx="12"/>
+        <path d="M45 50l3.5 10.5L35.5 51.5Z"/>
+      </g>
+      <g fill="#000">
+        <circle cx="15.5" cy="19" r="2.6"/>
+        <circle cx="22" cy="19" r="2.6"/>
+        <circle cx="28.5" cy="19" r="2.6"/>
+      </g>
+    </mask>
+    <mask id="relay-star" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M42.5 33.2l2.6 6.1 6.1 2.6-6.1 2.6-2.6 6.1-2.6-6.1-6.1-2.6 6.1-2.6Z" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#relay-cut)">
+    <rect x="5" y="7" width="34" height="24" rx="12" fill="#FFF4E6"/>
+    <path d="M13 29v11.5q0 3.2 2.7 1.2L28 31Z" fill="#FFF4E6"/>
+  </g>
+  <g mask="url(#relay-star)">
+    <rect x="26" y="28" width="33" height="24" rx="12" fill="#FF8F73"/>
+    <path d="M45 50l3.5 10.5L35.5 51.5Z" fill="#FF8F73"/>
+  </g>
+</svg>
