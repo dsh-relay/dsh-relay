@@ -60,7 +60,6 @@ window.__ModuleLoader__.load({
       "请先重新打开原会话，答复仍在收件箱。": "Reopen the original chat first. The reply remains in your inbox.",
       "找不到原会话，答复已留在收件箱。": "Original chat not found. The reply remains in your inbox.",
       "外部线程": "External thread",
-      "未绑定仓库": "No repository attached",
       "工作目录": "Working directory",
       "默认": "Default",
       "← 回到当前项目": "← Back to current project",
@@ -88,14 +87,12 @@ window.__ModuleLoader__.load({
       "删除这条评论？": "Delete this comment?",
       "这个仓库还没有 issue。": "No issues in this repository yet.",
       "这个仓库还没有 pull request。": "No pull requests in this repository yet.",
-      "已复制提示词 ✓": "Prompt copied ✓",
       "文本": "text",
       "选择一个频道": "Select a channel",
       "Agent 起草": "Agent drafted",
       "让 Agent 起草回复": "Draft a reply with my Agent",
       "已插入当前 DSH 输入框": "Inserted in the current DSH composer",
       "未能插入当前 DSH 输入框": "Could not insert in the current DSH composer",
-      "Agent 起草，由你确认后发出": "Agent drafted — confirm before sending",
       "编辑评论": "Edit comment",
       "取消": "Cancel",
       "保存中…": "Saving…",
@@ -143,15 +140,11 @@ window.__ModuleLoader__.load({
       "邀请进公会": "Invite to the Guild",
       "收起": "Collapse",
       "邀请进公会：GitHub 用户名或邮箱": "Invite to the Guild: GitHub username or email",
-      "同时加入的频道": "Channel to join",
-      "同时加入": "Also join",
-      "不加入频道": "No channel",
       "用户名或邮箱": "Username or email",
       "GitHub 用户名": "GitHub username",
       "邀请": "Invite",
       "邀请中…": "Inviting…",
       "收起邀请": "Hide invite",
-      "频道里的协作者都在了。": "Every collaborator is already in this channel.",
       "加粗": "Bold",
       "斜体": "Italic",
       "行内代码": "Inline code",
@@ -160,7 +153,6 @@ window.__ModuleLoader__.load({
       "让 Agent 处理": "Let Agent handle",
       "发送（⌘/Ctrl + Enter）": "Send (⌘/Ctrl + Enter)",
       "发送": "Send",
-      "把话接下去": "Pick up the thread",
       "新建频道": "New channel",
       "新建 Issue": "New Issue",
       "标题不能为空": "Title cannot be empty",
@@ -171,13 +163,7 @@ window.__ModuleLoader__.load({
       "创建 Issue": "Create Issue",
       "创建第一个频道": "Create first channel",
       "已关闭": "Closed",
-      "有未读": "Unread",
       "未读": "Unread",
-      "取消订阅这个频道": "Unsubscribe from this channel",
-      "订阅这个频道": "Subscribe to this channel",
-      "取消置顶": "Unpin",
-      "取消置顶 ": "Unpin ",
-      "置顶 ": "Pin ",
       "频道名不能为空": "Channel name cannot be empty",
       "频道名": "Channel name",
       "创建频道": "Create channel",
@@ -195,7 +181,6 @@ window.__ModuleLoader__.load({
       "owner/name 或 gitee:owner/name": "owner/name or gitee:owner/name",
       "打开": "Open",
       "未连接代码托管账号": "No code host account connected",
-      "正在读取成员…": "Loading members…",
       "无法读取成员：": "Could not load members: ",
       "仓库成员": "Members",
       "这个仓库还没有协作者。": "No collaborators in this repository yet.",
@@ -228,8 +213,6 @@ window.__ModuleLoader__.load({
       "历史 · ": "History · ",
       "（空）": "(empty)",
       "恢复": "Restore",
-      "选择消息线程": "Choose message thread",
-      "基础线程": "Base thread",
       "删除这条 Agent 回复？": "Delete this Agent reply?",
       "Agent 动态": "Agent Activity",
       "刷新": "Refresh",
@@ -300,13 +283,10 @@ window.__ModuleLoader__.load({
       "查看设置": "View settings",
       " 已连接 @": " connected as @",
       "令牌已保存，但连接失败；请检查权限": "Token saved, but connection failed; check permissions",
-      "已添加默认仓库": "Default repository added",
       "已连接 @": "Connected as @",
       "更换令牌": "Change token",
       "令牌": "Token",
       "保存令牌": "Save token",
-      "还没有默认仓库": "No default repositories",
-      "添加默认仓库": "Add default repository",
       "添加仓库": "Add repository",
       "使用统计": "Usage",
       "总点击 ": "Total clicks ",
@@ -321,20 +301,14 @@ window.__ModuleLoader__.load({
       "失败：": "Failed: ",
       "正在连接…": "Connecting…",
       "仓库格式应为 owner/name": "Repository should be owner/name",
-      "隐藏已归档": "Hide archived",
-      "隐藏已关闭": "Hide closed",
       "项目": "Projects",
       "添加项目": "Add project",
       "发送失败：": "Send failed: ",
-      "加载分支…": "Loading branches…",
       "无法读取分支：": "Could not load branches: ",
       "未选择仓库": "No repository selected",
-      "仓库分支": "Branches",
       "这个仓库没有分支。": "No branches in this repository.",
       "在网页打开": "Open in browser",
       "提及": "Mention",
-      "提及团队": "Team mention",
-      "请求 review": "Review requested",
       "指派": "Assigned",
       "定时提醒": "Reminder",
       "等待 PR 合并": "Wait for PR merge",
@@ -399,7 +373,6 @@ window.__ModuleLoader__.load({
       "仅答复 @": "Answers @",
       " 的一次进度询问。": "’s one-time check-in only.",
       "更多": "More",
-      "默认项目": "Default projects",
       "租期至": "Lease until",
       "释放": "Release",
       "续期": "Renew",
@@ -428,18 +401,13 @@ window.__ModuleLoader__.load({
       "收件箱": "Inbox",
       "移除项目": "Remove project",
       "移除项目「{name}」？只会从 Relay 列表移除，不会删除仓库或记忆。": "Remove project \"{name}\"? This only removes it from Relay — the repository and memory are untouched.",
-      "已移除项目": "Project removed",
       "这个仓库不在项目列表中": "This repository is not in the project list",
       "在 GitHub 管理公会邀请": "Manage guild invitations on GitHub",
       "公会": "Guild",
-      "打开 GitHub 公会邀请": "Open GitHub guild invitations",
-      "公会邀请需要到 GitHub 接受：": "Guild invitations must be accepted on GitHub:",
       "忽略": "Ignore",
       "忽略中…": "Ignoring…",
       "忽略：不唤醒 Agent，直接丢掉这条通知": "Ignore: discard this notification without waking the Agent",
       "接受": "Accept",
-      "没有待接受的仓库邀请。": "No pending repository invitations.",
-      "待接受邀请": "Pending invitations",
       "唤醒 Agent 的指令": "Command to wake the Agent",
       "已写入项目记忆": "Project memory updated",
       "应用": "Apply",
@@ -474,22 +442,10 @@ window.__ModuleLoader__.load({
       "{n} 条评论": "{n} comments",
       "更新于 {when}": "Updated {when}",
       "显示其余 {n} 个": "Show {n} more",
-      "打开公会频道": "Open guild channel",
-      "还没有公会频道": "No guild channels yet",
-      "在公会仓库新建频道": "Create a channel in the guild repository",
-      "新建公会频道": "New guild channel",
       "本地": "Local",
       "没有匹配的仓库": "No matching repositories",
       "全部": "All",
-      "搜索仓库…": "Search repositories…",
-      "另有 {n} 个本地仓库未找到可访问的在线仓库": "{n} other local repositories have no accessible online match",
-      "当前工作区没有发现带 GitHub / Gitee remote 的本地 Git 仓库": "No local Git repositories with a GitHub / Gitee remote found in the current workspace.",
-      "本地发现了 Git 仓库，但没有可访问的在线仓库": "Local Git repositories found, but none matches an accessible online repository",
-      "没有发现带 GitHub / Gitee remote 的本地 Git 仓库": "No local Git repositories with a GitHub / Gitee remote found.",
-      "正在扫描当前工作区…": "Scanning the current workspace…",
       "扫描中…": "Scanning…",
-      "重新扫描": "Rescan",
-      "本地 Git 仓库": "Local Git repositories",
       "空": "Empty",
       "添加": "Add",
       "所有项目通用": "Applies to all projects",
@@ -520,7 +476,6 @@ window.__ModuleLoader__.load({
       "Agent 权限": "Agent permissions",
       "关于与诊断": "About & diagnostics",
       "项目工具": "Project tools",
-      "社区": "Community",
       "我的任务": "My tasks",
       "待办": "To do",
       "进行中": "In progress",
@@ -543,8 +498,6 @@ window.__ModuleLoader__.load({
       "允许到重启": "Allow until restart",
       "一小时内不再询问": "Do not ask again for an hour",
       "直到重启": "Until restart",
-      "还没有共享任务。在聊天里让自己的 Agent 用 relay_task 建一条。": "No shared tasks yet. Ask your Agent in the chat to create one with relay_task.",
-      "还没有 Agent 请求。让自己的 Agent 用 relay_request 问另一位成员。": "No Agent requests yet. Ask your Agent to use relay_request to ask another member.",
       "创建": "Create",
       "丢弃": "Discard",
       "等待中": "Waiting on",
@@ -552,18 +505,10 @@ window.__ModuleLoader__.load({
       "请接手": "asked to take over",
       "查看全部任务": "All tasks",
       "转为任务": "Turn into a task",
-      "负责人（GitHub 登录名，可空）": "Owner (GitHub login, optional)",
-      "依赖（owner/repo#number，逗号分隔，可空）": "Depends on (owner/repo#number, comma-separated, optional)",
-      "验收条件（可空）": "Acceptance condition (optional)",
       "保存为待确认": "Save for confirmation",
       "协作": "Collaboration",
       "待处理": "Pending",
-      "没有待处理的通知。": "No pending notifications.",
-      "放行给 Agent：送进对话处理，并跳到这条线程": "Approve for Agent: deliver to the conversation and open this thread",
-      "放行中…": "Approving…",
-      "放行": "Approve",
       "代回": "Reply for me",
-      "代回中…": "Replying…",
       "让 Agent 阅读这条线程并代你回复": "Have the Agent read this thread and reply for you",
       "提到了你": "Mentioned you",
       "提到了你的团队": "Mentioned your team",
@@ -577,7 +522,6 @@ window.__ModuleLoader__.load({
       "Issue / PR": "Issues & PRs",
       "语言": "Language",
       "跟随系统": "System",
-      "系统语言：": "System language: ",
       "中文": "中文",
       "English": "English",
       "返回": "Back",
@@ -589,7 +533,6 @@ window.__ModuleLoader__.load({
       "回到当前项目": "Back to current project",
       "回到默认": "Back to default",
       "我的跟进": "My follow-ups",
-      "还没有跟进。": "No follow-ups yet.",
       "回到聊天": "Back to chat",
       "负责人": "Owner",
       "依赖": "Depends on",
@@ -687,11 +630,9 @@ window.__ModuleLoader__.load({
       "读取图片失败": "Could not read the image",
       "图片上传失败：": "Image upload failed: ",
       "上传图片": "Upload image",
-      "标记为已读": "Mark as read",
       "复制": "Copy",
       "展开": "Expand",
       "折叠": "Collapse",
-      "没有更多了": "No more",
       "独立对话窗": "Thread window",
       "关闭独立对话窗": "Close thread window",
       "拖动调整大小": "Drag to resize",
@@ -703,20 +644,14 @@ window.__ModuleLoader__.load({
       "搜索或输入仓库": "Search or enter repository",
       "只有这个仓库的成员能看到": "Only repository members can see this",
       "公开频道": "Public channel",
-      "复制写法": "Copy route",
-      "撰写风格": "Writing style",
       "中文 / English": "中文 / English",
       "已连接": "Connected",
       "内容": "Body",
       "涉及 ": "Affected ",
       "条路径": " paths",
       "仅显示前 20 条": "Showing first 20 only",
-      "GITHUB_TOKEN": "GITHUB_TOKEN",
       "全部 · ": "All · ",
-      "公共频道": "Public channel",
       "团队": "Team",
-      "看起来还没有仓库。": "No repositories yet.",
-      "移除项目 ": "Remove project ",
       "没合并：": "Not merged: ",
       "GitHub 没有给出原因": "GitHub did not give a reason",
       "合并失败：": "Merge failed: ",
@@ -726,20 +661,11 @@ window.__ModuleLoader__.load({
       "连不上代码托管 —— 检查网络后再点重试。": "Can’t reach the code host — check your connection and try again.",
       "项目仓库": "Project repository",
       "{count} 条新消息": "{count} new messages",
-      "收起历史": "Hide history",
-      "版本历史": "Version history",
-      "让 Agent 在新对话里读完项目，直接写回第一版。": "Have the Agent read the project in a new conversation and write v1 straight back.",
-      "当前 DSH 对话不可用": "DSH conversation navigation is unavailable",
-      "查看对话": "View conversation",
-      "没有写回：{error}": "Not written back: {error}",
-      "Agent 已结束": "The Agent finished",
-      "添加到对话": "Add to chat",
       "话题": "Topic",
       "这个频道在讨论什么": "What is this channel about?",
       "打开接力侧栏": "Open Relay sidebar",
       "还没有登录 ": "Not signed in as ",
       "去设置里连接 ": "Connect in Settings to ",
-      "知道了": "Got it",
       "接力跟着当前项目的 git 仓库走（GitHub / Gitee）。这个会话不在项目里 —— 打开你的项目会话，或在左侧「添加项目」/ 仓库下拉选一个仓库。": "Relay follows the current project’s git repository (GitHub / Gitee). This Session is not in a project — open your project Session, or pick a repository under “Add project” or the repository menu on the left.",
       " 个项目未读": " unread projects",
       "没有令牌？去 ": "No token? Go to ",
@@ -2421,16 +2347,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-row-wrap:hover > .rl-menu-wrap, .rl-project-row-wrap:focus-within > .rl-menu-wrap, .rl-project-row-wrap > .rl-menu-wrap.is-open { opacity: 1; }
 @media (hover: none) { .rl-project-row-wrap > .rl-menu-wrap { opacity: 1; } }
 .rl-project-row.has-remove { padding-right: 30px; }
-.rl-project-remove { appearance: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--rl-dur) var(--rl-ease), background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
-.rl-project-row-wrap:hover .rl-project-remove, .rl-project-row-wrap:focus-within .rl-project-remove { opacity: 1; pointer-events: auto; }
-.rl-project-remove:hover { background: var(--rl-rail-control); color: var(--rl-danger-ink); }
-.rl-project-remove:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
-@media (hover: none) { .rl-project-remove { opacity: 1; pointer-events: auto; } }
-.rl-settings-repo { gap: 2px; padding-right: 4px; }
-.rl-settings-repo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-settings-repo-remove { appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; margin-right: -2px; border: 0; border-radius: 50%; background: transparent; color: var(--rl-muted); cursor: pointer; flex: 0 0 auto; }
-.rl-settings-repo-remove:hover:not(:disabled) { background: var(--rl-hover); color: var(--rl-danger-ink); }
-.rl-settings-repo-remove:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 1px; }
 /* Space → organization → channels: the org is a quiet group label (only when
    there is more than one), and its channels sit one step in under it. */
 .rl-space-group { display: flex; flex-direction: column; }
@@ -2443,8 +2359,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-children .rl-section .rl-item { padding-left: 36px; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 0 8px; padding: 8px; border-radius: var(--rl-r-action); background: var(--rl-bg); display: flex; flex-direction: column; gap: 6px; }
-.rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
-.rl-space-invite-channel .rl-input { flex: 1 1 auto; min-width: 0; }
 .rl-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-project-children { display: flex; flex-direction: column; gap: 2px; margin: 1px 0 8px; }
 /* sections inside a project: 频道 / Issue·PR */
@@ -2468,9 +2382,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-sidebar .rl-item.is-unread:not(.is-active) { background: transparent; box-shadow: none; }
 .rl-sidebar .rl-item.is-unread:hover:not(.is-active) { background: var(--rl-rail-control); }
 .rl-sidebar .rl-item.is-unread .rl-item-title-text { font-weight: 650; }
-.rl-item-kicker { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rl-item-kicker .rl-badge { height: 16px; padding: 0 5px; }
-.rl-num { color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 600; font-variant-numeric: tabular-nums; }
 .rl-privacy-lock { display: inline-flex; align-items: center; flex: 0 0 auto; margin-left: 3px; color: var(--rl-muted); opacity: .7; }
 .rl-privacy-lock-header { margin-left: 0; opacity: .75; }
 .rl-channel-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -2491,7 +2402,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-item.is-unsubscribed .rl-item-title-text, .rl-item.is-archived .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-closed .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-unread .rl-item-title-text { color: var(--rl-ink); font-weight: 700; }
-.rl-item.is-archived .rl-item-kicker { opacity: 0.7; }
 /* Team channels sit one step quieter: secondary ink, ink on hover, tint + ink when open. */
 .rl-team .rl-item { color: var(--rl-muted); }
 .rl-team .rl-item:hover { color: var(--rl-ink); }
@@ -2499,12 +2409,6 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-team-empty { appearance: none; width: 100%; min-height: 30px; padding: 4px 8px 4px 20px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-team-empty:hover { background: var(--rl-rail-control); color: var(--rl-ink); }
 /* hover-revealed row action (pin) */
-.rl-row-act { flex: 0 0 auto; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); cursor: pointer; opacity: 0; transition: opacity var(--rl-dur) var(--rl-ease), background-color var(--rl-dur) var(--rl-ease); }
-.rl-item:hover .rl-row-act, .rl-item:focus-within .rl-row-act, .rl-row-act:focus-visible { opacity: 1; }
-.rl-row-act:hover { background: var(--rl-bg); color: var(--rl-accent-ink); }
-.rl-row-act.is-on { color: var(--rl-accent-ink); opacity: 1; }
-.rl-show-closed { appearance: none; align-self: flex-start; margin: 2px 6px; padding: 2px 8px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; transition: background-color var(--rl-dur) var(--rl-ease); }
-.rl-show-closed:hover { background: var(--rl-hover); color: var(--rl-ink); }
 /* "还有 N 个频道" — the fold under a channel list; aligned with the channel text. */
 .rl-show-more { appearance: none; align-self: flex-start; margin: 2px 6px; padding: 2px 8px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: var(--rl-muted); font-family: inherit; font-size: var(--rl-fs-11-5); font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
 .rl-show-more:hover { background: var(--rl-hover); color: var(--rl-ink); }
@@ -2588,7 +2492,6 @@ a.rl-menu-item { text-decoration: none; }
 .rl-msg-body { flex: 1; min-width: 0; }
 .rl-msg-deleted-text { color: var(--rl-muted); font-size: var(--rl-fs-13-5); font-style: italic; line-height: 1.5; padding: 2px 0; }
 .rl-msg-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding-right: 36px; }
-.rl-msg-head-grouped { min-height: 0; padding: 0 0 2px; }
 .rl-msg.is-grouped { padding-top: 2px; }
 .rl-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-12-5); font-weight: 700; line-height: 1.2; color: var(--rl-ink); }
 .rl-author-wrap { position: relative; display: inline-flex; min-width: 0; }
@@ -2602,7 +2505,6 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 /* the Agent's mark: the owner's letter + pastel + one accent dot — everywhere the Agent is */
 .rl-agent-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border-radius: 50%; font-size: 8px; font-weight: 700; line-height: 1; }
 .rl-agent-dot { position: absolute; right: -2px; bottom: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--rl-accent); box-shadow: 0 0 0 2px var(--rl-bg); }
-.rl-agent-dot-corner { right: -3px; bottom: -3px; width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--rl-tint); }
 .rl-agent-badge { display: inline-flex; align-items: center; flex: 0 0 auto; height: 16px; padding: 0 6px; border-radius: var(--rl-pill); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; }
 .rl-bot-badge { display: inline-flex; align-items: center; flex: 0 0 auto; height: 16px; padding: 0 6px; border-radius: var(--rl-pill); background: var(--rl-surface-2); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1; }
 /* hover action bar: a floating menu, so it carries the one soft shadow */
@@ -2743,7 +2645,6 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
 .rl-label { display: flex; align-items: baseline; gap: 6px; color: var(--rl-ink); font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1.4; }
 .rl-input-title { padding: 9px 12px; font-size: var(--rl-fs-15); font-weight: 600; }
 .rl-form-textarea { min-height: 180px; }
-.rl-form-textarea-sm { min-height: 96px; }
 .rl-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
 .rl-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .rl-form-note { color: var(--rl-muted); font-size: var(--rl-fs-12-5); line-height: 1.55; overflow-wrap: anywhere; }
@@ -2826,8 +2727,6 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
    without a width ceiling it sizes to max-content and runs under the row's
    actions. max-width: 100% lets overflow:hidden + ellipsis actually apply. */
 .rl-tag-analyze { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.rl-tag-analyze-note { color: var(--rl-muted); font-size: var(--rl-fs-12-5); }
-.rl-tags-lede { margin: 0; color: var(--rl-muted); font-size: var(--rl-fs-12-5); }
 .rl-tag-filter { display: flex; flex-wrap: wrap; gap: 6px; }
 .rl-tag-filter-chip { appearance: none; display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--rl-rule); border-radius: var(--rl-pill); background: transparent; color: var(--rl-muted); font: inherit; font-size: var(--rl-fs-11-5); font-weight: 500; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease), color var(--rl-dur) var(--rl-ease); }
 .rl-tag-filter-chip:hover { background: var(--rl-hover); color: var(--rl-ink); }
@@ -2923,10 +2822,6 @@ button.rl-inbox-main { appearance: none; padding: 0; border: 0; background: tran
 .rl-account-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--rl-muted); }
 .rl-account-dot.is-on { background: var(--rl-accent); box-shadow: none; }
 /* default projects */
-.rl-settings-repos { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 4px; }
-.rl-settings-repo { display: inline-flex; align-items: center; max-width: 100%; height: 24px; padding: 0 10px; border-radius: var(--rl-pill); background: var(--rl-surface-2); color: var(--rl-ink); font-size: var(--rl-fs-11-5); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-settings-add-repo { display: flex; align-items: center; gap: 6px; padding: 10px 12px 4px; }
-.rl-settings-add-repo .rl-input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; font-size: var(--rl-fs-12-5); }
 /* usage */
 .rl-settings-collapse { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 4px; border: 0; border-radius: var(--rl-r-action); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .rl-settings-collapse .rl-section-title { color: var(--rl-muted); }
@@ -2950,9 +2845,6 @@ button.rl-inbox-main { appearance: none; padding: 0; border: 0; background: tran
 .rl-empty-cta-only { margin-top: 0; }
 .rl-usage-count { flex: 0 0 auto; min-width: 28px; text-align: right; color: var(--rl-ink); font-size: var(--rl-fs-12-5); font-weight: 600; font-variant-numeric: tabular-nums; }
 /* tools: navigation rows */
-.rl-nav-row { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 12px; border: 0; border-radius: var(--rl-r-row); background: transparent; color: var(--rl-ink); font-family: inherit; font-size: var(--rl-fs-13-5); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
-.rl-nav-row:hover { background: var(--rl-hover); }
-.rl-nav-row > svg { flex: 0 0 auto; margin-left: auto; color: var(--rl-muted); }
 
 /* =====================================================================
    记忆 — scopes as flat groups, slots as rows
@@ -3095,7 +2987,6 @@ a.rl-btn-mini { text-decoration: none; }
 }
 @media (hover: none) {
   .rl-msg-actions { position: static; opacity: 1; transform: none; pointer-events: auto; margin-top: 4px; justify-content: flex-start; padding: 0; background: transparent; box-shadow: none; }
-  .rl-row-act { opacity: 1; }
 }
 @media (pointer: coarse) {
   .rl-sidebar .rl-inbox-entry,
