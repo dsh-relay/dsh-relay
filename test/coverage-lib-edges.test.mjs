@@ -15,9 +15,9 @@ import { GiteeClient } from '../lib/gitee.js'
 import { GitHubClient, GitHubError, normalizeRepo, normalizeNumber, normalizeIssueNumber, normalizeReactionContent, threadFromIssue, commentFromApi } from '../lib/github.js'
 import { createClient, defaultApiBase, parseRepoRef, qualifyRepo, ReadCache, ProviderRouter, PROVIDERS } from '../lib/provider.js'
 import { ChatService, parseReplyMarker, MAX_COMMENT_CHARS, threadSummary } from '../lib/chat-service.js'
-import { normalizeTaskParent, parseTaskMeta, withTaskMarker, cleanTaskMeta, taskFromIssue, blockedTasks, Tasks, TASK_STATUSES } from '../lib/tasks.js'
-import { newRequestId, normalizeRequestMeta, buildRequestBody, parseRequestBody, visibleBody, splitRequests, RequestBook, describeRequest } from '../lib/requests.js'
-import { Projects, normalizeProject, readProjectFile, bareRepo, sameRepo } from '../lib/projects.js'
+import { normalizeTaskParent, parseTaskMeta, withTaskMarker, cleanTaskMeta, taskFromIssue, Tasks, TASK_STATUSES } from '../lib/tasks.js'
+import { newRequestId, normalizeRequestMeta, buildRequestBody, parseRequestBody, visibleBody, RequestBook } from '../lib/requests.js'
+import { Projects, normalizeProject, bareRepo, sameRepo } from '../lib/projects.js'
 import { parseProfileBlock, profileIntro, listProfiles } from '../lib/profiles.js'
 import { MemoryStore, SCOPE_SLOTS, scopeKey, mirrorPath, MAX_SLOT_CHARS, REVISION_LIMIT } from '../lib/memory-store.js'
 import { resolveScopes, buildDigest, searchMemory, DIGEST_PREFIX, TRUNCATED_SUFFIX } from '../lib/memory-context.js'
@@ -909,7 +909,6 @@ await t('tasks: parent refs and meta cleaning reject malformed input', () => {
   const cleaned = cleanTaskMeta({ claimedAt: 0, leaseUntil: 10.9, handoffAt: '20', status: 'waiting' })
   assert.deepEqual(cleaned, { status: 'waiting', leaseUntil: 10, handoffAt: 20 }, 'zero timestamps drop out; finite handoffAt stays')
   assert.equal(taskFromIssue({ repo: 'o/r', number: 1, labels: ['other'] }), null, 'a non-task issue is not a task')
-  assert.deepEqual(blockedTasks([{ id: 'a', status: 'todo', deps: ['x'] }, { id: 'b', status: 'done', deps: ['x'] }], () => false).map((x) => x.id), ['a'])
 })
 
 await t('tasks: list honors done/status filters and survives hierarchy failures', async () => {
@@ -1042,14 +1041,6 @@ await t('requests: marker validation covers ids, kinds, logins and self-targets'
   assert.equal(parseRequestBody('<!-- relay-request {broken} -->'), null)
   assert.equal(parseRequestBody('text\n\n<!-- relay-request:v1 {"id":"raabbcc","from":"a","to":"b"} -->')?.id, 'raabbcc', 'the documented :v1 marker form parses')
   assert.equal(visibleBody('text\n\n<!-- relay-request:v1 {"id":"raabbcc","from":"a","to":"b"} -->'), 'text')
-  const split = splitRequests([
-    { id: 1, body: 'q\n\n<!-- relay-request {"id":"raabbcc","kind":"ask","from":"a","to":"b"} -->', author: 'a' },
-    { id: 2, replyTo: 1, body: 'ans', author: 'b' },
-    { id: 3, body: 'no marker', author: 'c' },
-  ])
-  assert.deepEqual(split.requests.map((r) => r.id), ['raabbcc'])
-  assert.deepEqual(split.replies, [{ requestId: 'raabbcc', requestCommentId: 1, replyId: 2, author: 'b', text: 'ans' }])
-  assert.match(describeRequest({ status: 'sent', from: 'a', to: 'b', kind: 'ask', repo: 'o/r', number: 3, id: 'raabbcc' }), /^\[sent\] a → b ask o\/r#3/)
   assert.match(String(newRequestId()), /^r[a-f0-9]{10}$/)
 })
 
@@ -1102,7 +1093,7 @@ await t('projects: normalization, merging and lookups', () => {
   const dedup = normalizeProject({ name: 'p', repos: ['a/b', 'a/b'], members: ['x', 'x', ''] })
   assert.deepEqual(dedup.repos, ['a/b'])
   assert.deepEqual(dedup.members, ['x'])
-  assert.throws(() => readProjectFile('{"name":"","repos":["a/b"]}'), /1-80/)
+  assert.throws(() => normalizeProject({ name: '', repos: ['a/b'] }), /1-80/)
   assert.equal(bareRepo('GITEE:a/b'), 'a/b')
   assert.equal(sameRepo('', ''), false)
 })

@@ -1,7 +1,7 @@
-// Cloning a repo into a brand-new DSH project: the path suggestion, the
-// credential handling in the clone URL, origin reset and redaction.
+// Cloning a repo into a brand-new DSH project: the path suggestion, the clean
+// clone URL, origin reset and redaction.
 import assert from 'node:assert/strict'
-import { authenticatedCloneUrl, cleanCloneUrl, cloneRepo, projectDirName, redactToken, suggestProjectPath } from '../lib/clone-project.js'
+import { cleanCloneUrl, cloneRepo, projectDirName, redactToken, suggestProjectPath } from '../lib/clone-project.js'
 
 let passed = 0
 const t = async (name, fn) => { try { await fn(); passed++; console.log('  ok  ', name) } catch (e) { console.error('  FAIL', name, '\n', e); process.exitCode = 1 } }
@@ -18,16 +18,9 @@ await t('projectDirName / suggestProjectPath: repo name under the base, -2 on co
   assert.equal(suggestProjectPath('dsh-relay/community', { baseDir: base, exists }), '/tmp/rl-base/community-3')
 })
 
-await t('clone URLs: clean https URLs per provider, credentials only in the clone URL', () => {
+await t('clone URLs: clean https URLs per provider, no credentials in them', () => {
   assert.equal(cleanCloneUrl('dsh-relay/relay'), 'https://github.com/dsh-relay/relay.git')
   assert.equal(cleanCloneUrl('gitee:Levinthal/labos'), 'https://gitee.com/Levinthal/labos.git')
-  assert.equal(authenticatedCloneUrl('dsh-relay/relay'), 'https://github.com/dsh-relay/relay.git', 'no token → clean URL')
-  const gh = authenticatedCloneUrl('dsh-relay/relay', { tokens: { github: 'gho_abc' } })
-  assert.equal(gh, 'https://x-access-token:gho_abc@github.com/dsh-relay/relay.git')
-  const gt = authenticatedCloneUrl('gitee:Levinthal/labos', { tokens: { gitee: 'gt_abc' }, giteeLogin: 'levin' })
-  assert.equal(gt, 'https://levin:gt_abc@gitee.com/Levinthal/labos.git')
-  const gt2 = authenticatedCloneUrl('gitee:Levinthal/labos', { tokens: { gitee: 'gt_abc' } })
-  assert.equal(gt2, 'https://oauth2:gt_abc@gitee.com/Levinthal/labos.git')
 })
 
 await t('redactToken hides raw and URI-encoded forms', () => {

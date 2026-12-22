@@ -5,14 +5,14 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Projects, normalizeProject, readProjectFile, bareRepo, sameRepo } from '../lib/projects.js'
+import { Projects, normalizeProject, bareRepo, sameRepo } from '../lib/projects.js'
 import {
-  TASK_LABEL, parseTaskMeta, withTaskMarker, taskBodyFromSource, cleanTaskMeta, taskFromIssue, blockedTasks, Tasks, TASK_STATUSES, normalizeTaskParent,
+  TASK_LABEL, parseTaskMeta, withTaskMarker, taskBodyFromSource, cleanTaskMeta, taskFromIssue, Tasks, TASK_STATUSES, normalizeTaskParent,
 } from '../lib/tasks.js'
 import {
-  newRequestId, normalizeRequestMeta, buildRequestBody, parseRequestBody, visibleBody, splitRequests, RequestBook, describeRequest,
+  newRequestId, normalizeRequestMeta, buildRequestBody, parseRequestBody, visibleBody, RequestBook,
 } from '../lib/requests.js'
-import { Permissions, DEFAULT_POLICIES, canAutoAnswer, behaviourForRequest, behaviourForTool } from '../lib/permissions.js'
+import { Permissions, DEFAULT_POLICIES, behaviourForRequest, behaviourForTool } from '../lib/permissions.js'
 import { buildWorkDigest } from '../lib/digest.js'
 import { diffTasks, DependencyWatcher } from '../lib/watch-collab.js'
 
@@ -37,13 +37,12 @@ await t('projects: one project holds several repos, a repo belongs to at most on
   assert.ok(sameRepo('github:acme/Api', 'acme/api'))
 })
 
-await t('projects: validation and .pair/project.json parsing', () => {
+await t('projects: validation and normalisation', () => {
   assert.throws(() => normalizeProject({ name: '', repos: ['a/b'] }), /name/)
   assert.throws(() => normalizeProject({ name: 'x', repos: [] }), /at least one/)
   assert.throws(() => normalizeProject({ name: 'x', repos: ['not a repo'] }), /invalid repository/)
-  const p = readProjectFile(JSON.stringify({ name: 'acme-login', repos: ['acme/frontend', 'acme/api'], members: ['alice', 'chen'] }))
+  const p = normalizeProject({ name: 'acme-login', repos: ['acme/frontend', 'acme/api'], members: ['alice', 'chen'] })
   assert.deepEqual(p, { name: 'acme-login', repos: ['acme/frontend', 'acme/api'], members: ['alice', 'chen'] })
-  assert.equal(readProjectFile('not json'), null)
   const pr = new Projects()
   pr.add(p)
   assert.equal(pr.byName('acme-login').repos.length, 2)
@@ -269,11 +268,7 @@ await t('tasks: releaseExpired only clears expired claims (fresh or done tasks s
   assert.equal(list.find((t) => t.id === `acme/frontend#${fresh.number}`).owner, 'bob')
 })
 
-await t('tasks: a dependency blocks the task until it is done (by task id or deliverable)', () => {
-  const a = { id: 'acme/frontend#1', status: 'waiting', deps: ['acme/api#12'] }
-  const b = { id: 'acme/api#12', status: 'in_progress', deps: [] }
-  assert.equal(blockedTasks([a, b], (d) => d === 'acme/api#12').length, 0, 'the dep is done via deliverable/id match')
-  assert.equal(blockedTasks([a, b], () => false).length, 1)
+await t('tasks: a dependency blocks the task until it is done (by deliverable)', () => {
   const deliverable = { id: 'acme/api#12', status: 'done', deps: [], deliverable: 'acme/api#7' }
   const c = { id: 'acme/frontend#2', status: 'waiting', deps: ['acme/api#7'] }
   const d = buildWorkDigest({ tasks: [c, deliverable] })
@@ -309,21 +304,6 @@ await t('tasks: parent refs keep provider prefixes; digest matches bare and pref
   assert.equal(d.tasks.blocked.length, 0, 'bare dep matches a provider-prefixed done task')
 })
 
-await t('requests: splitRequests links replies (replyTo) to the request they answer', () => {
-  const id = newRequestId()
-  const body = buildRequestBody('@chen 接口确定了吗？', { id, kind: 'ask', from: 'alice', to: 'chen' })
-  const comments = [
-    { id: 10, author: 'alice', body },
-    { id: 11, author: 'chen', body: '@alice 定了，POST /auth/login', replyTo: 10, agent: true },
-    { id: 12, author: 'someone', body: '旁人的评论', replyTo: 10 },
-    { id: 13, author: 'alice', body: '普通评论' },
-  ]
-  const { requests, replies } = splitRequests(comments)
-  assert.equal(requests.length, 1); assert.equal(requests[0].id, id); assert.equal(requests[0].commentId, 10); assert.equal(requests[0].from, 'alice'); assert.equal(requests[0].to, 'chen')
-  assert.equal(replies.length, 2, 'both replies attach to the request (author filtering is the caller\'s)')
-  assert.equal(replies[0].requestId, id); assert.equal(replies[0].author, 'chen')
-})
-
 await t('requests: the local book remembers what was asked and the answer that came back (persisted)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'relay-req-'))
   try {
@@ -343,7 +323,6 @@ await t('requests: the local book remembers what was asked and the answer that c
     assert.equal(back.answer, 'POST /auth/login'); assert.equal(back.sessionId, 'sess-1')
     await reopened.close(id)
     assert.equal((await reopened.get(id)).status, 'closed')
-    assert.match(describeRequest(back), /alice → chen ask acme\/api#12/)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -407,8 +386,11 @@ await t('permissions: defaults — read-only answer is allowed without asking; l
   assert.equal(p.decide('code.publish'), 'ask')
   assert.equal(p.decide('read.private'), 'deny')
   assert.equal(p.decide('unknown'), 'deny')
-  assert.equal(canAutoAnswer(p, 'ask'), true)
-  assert.equal(canAutoAnswer(p, 'delegate'), false, 'accepting work needs a human')
+  // What a request kind needs: a read-only answer may go out on its own, taking on work may not.
+  assert.equal(behaviourForRequest('ask'), 'read.public'); assert.equal(behaviourForRequest('review'), 'read.public'); assert.equal(behaviourForRequest('assist'), 'read.public')
+  assert.equal(p.decide(behaviourForRequest('ask')), 'allow')
+  assert.equal(behaviourForRequest('delegate'), 'task.accept')
+  assert.equal(p.decide(behaviourForRequest('delegate')), 'ask')
   assert.equal(behaviourForRequest('handoff'), 'task.accept')
   assert.equal(behaviourForRequest('notify'), 'read.task')
 })
