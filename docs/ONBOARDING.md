@@ -30,7 +30,7 @@
 
 - 在 [#社区](https://github.com/dsh-relay/community/issues/1) 里提一个问题，或者回答别人的；
 - 读一读 [docs/COMMUNITY.md](COMMUNITY.md)，在下面挑个刺；
-- 想写代码：看 <https://github.com/dsh-relay/dsh-relay/issues>——标 `on hold` 的先别碰，其余的（尤其是 `good first issue`）挑一件，在 issue 下回一句「我来」。
+- 想写代码：看 <https://github.com/dsh-relay/relay/issues>——标 `on hold` 的先别碰，其余的（尤其是 `good first issue`）挑一件，在 issue 下回一句「我来」。
 - 想改代码：先读 [docs/DEV.md](DEV.md)（开发手册：30 分钟跑起来，2 小时改出第一个东西）
 
 > 「starter 任务」的正式列表还在重新设计中（见 [docs/PARKING.md](PARKING.md)）；现在先从上面这些开始。

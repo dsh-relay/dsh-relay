@@ -1,0 +1,13 @@
+{
+  "name": "codex-relay",
+  "version": "0.2.10",
+  "private": true,
+  "type": "module",
+  "description": "Codex port of the dsh-relay collaboration plugin.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

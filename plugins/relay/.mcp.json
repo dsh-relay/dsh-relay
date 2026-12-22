@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "relay": {
+      "title": "接力 Relay",
+      "description": "GitHub and Gitee issues as Relay channels, with follow-ups, memory, tasks, Agent Requests and desktop notifications.",
+      "type": "stdio",
+      "cwd": ".",
+      "command": "node",
+      "args": [
+        "./mcp/server.mjs"
+      ]
+    }
+  }
+}

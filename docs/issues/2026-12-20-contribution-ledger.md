@@ -27,7 +27,7 @@ Relay 要让大量互不雇佣的人和他们的 Agent 一起做一个巨大项�
    AI 按规则判角色、核验证据、估算历史、算结算并给出理由与版本；人只负责
    改规则、处理系统异常/争议，不做日常个案裁决。
 5. **账本载体**：项目仓库里的公开账本（`.relay/ledger/`，随 git 提交）。
-6. **试点仓库**：`dsh-relay/dsh-relay`；**回填全部可见历史**（PR / review / task）。
+6. **试点仓库**：`dsh-relay/relay`；**回填全部可见历史**（PR / review / task）。
    历史缺少真实遥测的 token/时间，由 AI 根据证据估算并标注 `estimated: true`。
 7. **第一版（Phase 1）**：最小账本 MVP——自动收录硬证据 + 基础投入，写进仓库，
    可视化个人贡献时间线。DKP、系数、兑换放到后续阶段。
@@ -77,12 +77,12 @@ Relay 要让大量互不雇佣的人和他们的 Agent 一起做一个巨大项�
 ### 事件示例
 
 ```json
-{"schema":1,"kind":"effort","id":"effort:github:dsh-relay/dsh-relay:alice:2026-12-20T10:00:00Z",
- "occurredAt":"2026-12-20T10:00:00Z","person":"alice","repo":"dsh-relay/dsh-relay",
- "thread":"github:dsh-relay/dsh-relay#42",
+{"schema":1,"kind":"effort","id":"effort:github:dsh-relay/relay:alice:2026-12-20T10:00:00Z",
+ "occurredAt":"2026-12-20T10:00:00Z","person":"alice","repo":"dsh-relay/relay",
+ "thread":"github:dsh-relay/relay#42",
  "effort":{"costUsd":1.83,"tokens":{"input":90000,"output":12000,"cache":30000},
            "activeSeconds":1830,"source":"dsh-session","estimated":false}}
-{"schema":1,"kind":"outcome","id":"outcome:github:dsh-relay/dsh-relay:pr:42:merged:abc123",
+{"schema":1,"kind":"outcome","id":"outcome:github:dsh-relay/relay:pr:42:merged:abc123",
  "occurredAt":"2026-12-20T10:05:00Z","type":"pr.merged","person":"alice",
  "subject":{"kind":"pr","number":42,"url":"https://github.com/..."},
  "evidence":{"mergeCommit":"abc123","mergedBy":"maintainer"}}
@@ -104,7 +104,7 @@ Relay 要让大量互不雇佣的人和他们的 Agent 一起做一个巨大项�
   - 自动采集硬证据（先 GitHub）：`pr.merged`、`pr.review`、`task.done` 等
   - 自动汇总 DSH session 的 API 成本/活跃时间；历史由 AI 估算
   - AI 按 policy 产出 judgement（角色、有效性、异常）
-  - 回填 `dsh-relay/dsh-relay` 全部可见历史
+  - 回填 `dsh-relay/relay` 全部可见历史
   - 「我的贡献」时间线可视化
   - 不做：DKP 结算、权重/系数、所有权/收益/治理分配、人工提名、
     逐条审批 UI、团队/公会主体、私有仓库、Gitee

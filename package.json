@@ -5,11 +5,11 @@
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dsh-relay/dsh-relay.git",
+    "url": "git+https://github.com/dsh-relay/relay.git",
     "directory": "."
   },
-  "homepage": "https://github.com/dsh-relay/dsh-relay#readme",
-  "bugs": "https://github.com/dsh-relay/dsh-relay/issues",
+  "homepage": "https://github.com/dsh-relay/relay#readme",
+  "bugs": "https://github.com/dsh-relay/relay/issues",
   "type": "module",
   "exports": {
     ".": "./index.js",

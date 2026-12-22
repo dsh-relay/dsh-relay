@@ -4,7 +4,7 @@
 
 - Canonical name: Relay / 接力 / dsh-relay
 - npm package: `@dsh-relay/relay` — https://www.npmjs.com/package/@dsh-relay/relay (install: DSH → Plugins → Add plugin → `@dsh-relay/relay`)
-- Canonical URL: https://github.com/dsh-relay/dsh-relay
+- Canonical URL: https://github.com/dsh-relay/relay
 - License: MPL-2.0 + NO CLAUDE (source-available; not OSI-approved open source)
 - Status: early prototype, developed in the open
 
@@ -62,18 +62,18 @@ In DSH, open Plugins → Add plugin and enter the npm package name `@dsh-relay/r
 
 ### Is Relay open source?
 
-Relay's source is public under MPL-2.0 + NO CLAUDE, a custom source-available licence based on MPL-2.0 with an Anthropic exclusion. It is not an OSI-approved open-source licence. See https://github.com/dsh-relay/dsh-relay/blob/main/LICENSE.
+Relay's source is public under MPL-2.0 + NO CLAUDE, a custom source-available licence based on MPL-2.0 with an Anthropic exclusion. It is not an OSI-approved open-source licence. See https://github.com/dsh-relay/relay/blob/main/LICENSE.
 
 ## Docs
 
-- [README](https://github.com/dsh-relay/dsh-relay): overview, FAQ, install and configuration.
-- [Manifesto (宣言)](https://github.com/dsh-relay/dsh-relay/blob/main/docs/MANIFESTO.md): the product, method and prototype thesis.
-- [Community](https://github.com/dsh-relay/dsh-relay/blob/main/docs/COMMUNITY.md): the problem, the WoW-guild breakdown, AI and organizational structure, licence and distribution.
-- [Onboarding](https://github.com/dsh-relay/dsh-relay/blob/main/docs/ONBOARDING.md): the first 10 minutes for a newcomer.
-- [Details (DETAIL.md)](https://github.com/dsh-relay/dsh-relay/blob/main/docs/DETAIL.md): usage, configuration, limits.
-- [Contributing](https://github.com/dsh-relay/dsh-relay/blob/main/CONTRIBUTING.md): DCO (`git commit -s`), no CLA.
-- [Developer handbook](https://github.com/dsh-relay/dsh-relay/blob/main/docs/DEV.md): environment, test map, code map, protocols, common changes.
-- [AGENTS.md](https://github.com/dsh-relay/dsh-relay/blob/main/AGENTS.md): how a coding agent works in this repository.
+- [README](https://github.com/dsh-relay/relay): overview, FAQ, install and configuration.
+- [Manifesto (宣言)](https://github.com/dsh-relay/relay/blob/main/docs/MANIFESTO.md): the product, method and prototype thesis.
+- [Community](https://github.com/dsh-relay/relay/blob/main/docs/COMMUNITY.md): the problem, the WoW-guild breakdown, AI and organizational structure, licence and distribution.
+- [Onboarding](https://github.com/dsh-relay/relay/blob/main/docs/ONBOARDING.md): the first 10 minutes for a newcomer.
+- [Details (DETAIL.md)](https://github.com/dsh-relay/relay/blob/main/docs/DETAIL.md): usage, configuration, limits.
+- [Contributing](https://github.com/dsh-relay/relay/blob/main/CONTRIBUTING.md): DCO (`git commit -s`), no CLA.
+- [Developer handbook](https://github.com/dsh-relay/relay/blob/main/docs/DEV.md): environment, test map, code map, protocols, common changes.
+- [AGENTS.md](https://github.com/dsh-relay/relay/blob/main/AGENTS.md): how a coding agent works in this repository.
 
 ## Community channels
 
@@ -81,7 +81,7 @@ Public channels live at https://github.com/dsh-relay/community/issues — for ex
 
 ## Install
 
-Install inside DSH via Plugins → Add plugin with npm package `@dsh-relay/relay`, Git address `github:dsh-relay/dsh-relay`, or a local checkout. It needs DSH `^0.3.0-rc.2`. Then connect GitHub (`gh auth login`) or Gitee (`GITEE_TOKEN`).
+Install inside DSH via Plugins → Add plugin with npm package `@dsh-relay/relay`, Git address `github:dsh-relay/relay`, or a local checkout. It needs DSH `^0.3.0-rc.2`. Then connect GitHub (`gh auth login`) or Gitee (`GITEE_TOKEN`).
 
 ## Keywords and aliases
 

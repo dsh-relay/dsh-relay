@@ -6,7 +6,7 @@ import { Watcher } from '../lib/watcher.js'
 
 const inbox = new Inbox()
 const first = inbox.push({ repo: 'dsh-relay/community', number: 1, title: '#社区', reason: 'mention', preview: { author: 'lei', body: '有意思' }, triggerId: '7883353689' })
-const second = inbox.push({ repo: 'dsh-relay/dsh-relay', number: 3, title: '大家好呀', reason: 'comment', preview: { author: 'lei', body: '再来一条' } })
+const second = inbox.push({ repo: 'dsh-relay/relay', number: 3, title: '大家好呀', reason: 'comment', preview: { author: 'lei', body: '再来一条' } })
 inbox.markSeen(first.seq, 123456)
 inbox.resolveReplied('github:dsh-relay/community', 1)
 const snapshot = JSON.parse(JSON.stringify(inbox.snapshot()))

@@ -7260,7 +7260,7 @@ a.rl-btn-mini { text-decoration: none; }
       const teamRepoKeys = new Set(teamRepos.map((r) => repoRefKey(r)))
       // A repo belongs to the Space's channel area only when it is the chatRepo
       // or actually carries channels. A plain project repo that happens to live
-      // under the same org (dsh-relay/dsh-relay) must stay in Projects.
+      // under the same org (dsh-relay/relay) must stay in Projects.
       const channelRepoKeys = new Set()
       if (status.chatRepo) channelRepoKeys.add(repoRefKey(status.chatRepo))
       if (repo && channelsFor(repo).length) channelRepoKeys.add(repoRefKey(repo))
