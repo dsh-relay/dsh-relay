@@ -7473,7 +7473,8 @@ a.rl-btn-mini { text-decoration: none; }
         const ch = projectChannelView(r)
         const th = projectThreadView(r)
         const issues = th.visible.filter((t) => !t.isPull)
-        const pulls = th.visible.filter((t) => t.isPull)
+        // Closed/merged PRs stay in GitHub history, not in the working list.
+        const pulls = th.visible.filter((t) => t.isPull && String(t.state || 'open') === 'open')
         const issuesUnread = issues.filter((t) => t.unread).length
         const pullsUnread = pulls.filter((t) => t.unread).length
         const keyFor = (num) => repoRefKey(r) + '#' + num
