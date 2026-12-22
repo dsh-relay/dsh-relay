@@ -5697,16 +5697,11 @@ a.rl-btn-mini { text-decoration: none; }
       'view.members': '查看成员', 'view.inbox': '查看收件箱', 'view.memory': '查看记忆', 'view.activity': '查看动态', 'view.settings': '查看设置',
     }
 
-    /** Settings view: preferences, credentials, permissions, and diagnostics. */
-    function SettingsPanel(props) {
-      const [status, setStatus] = useState(null)
-      const [usage, setUsage] = useState(null)
-      const [tab, setTab] = useState('')
-      const [token, setToken] = useState('')
-      const [busy, setBusy] = useState(false)
-      const [note, setNote] = useState('')
-      const [error, setError] = useState('')
-      const [usageOpen, setUsageOpen] = useState(false)
+    /**
+     * Newer npm release? The Host asks the registry (cached 6h); only a real
+     * update shows a notice. `applyUpdate` installs it; DSH must be restarted.
+     */
+    function useUpdateNotice() {
       const [updateInfo, setUpdateInfo] = useState(null)
       const [updateBusy, setUpdateBusy] = useState(false)
       const [updateNote, setUpdateNote] = useState('')
@@ -5725,6 +5720,20 @@ a.rl-btn-mini { text-decoration: none; }
         } catch (e) { setUpdateNote('更新失败：' + String((e && e.message) || e)) }
         finally { setUpdateBusy(false) }
       }
+      return { updateInfo, updateBusy, updateNote, applyUpdate }
+    }
+
+    /** Settings view: preferences, credentials, permissions, and diagnostics. */
+    function SettingsPanel(props) {
+      const [status, setStatus] = useState(null)
+      const [usage, setUsage] = useState(null)
+      const [tab, setTab] = useState('')
+      const [token, setToken] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [note, setNote] = useState('')
+      const [error, setError] = useState('')
+      const [usageOpen, setUsageOpen] = useState(false)
+      const { updateInfo, updateBusy, updateNote, applyUpdate } = useUpdateNotice()
       const loadStatus = () => api('/setup/status').then((d) => { setStatus(d); setError(''); return d }).catch((e) => { setError(String((e && e.message) || e)) })
       const loadUsage = () => api('/usage').then((d) => setUsage(d)).catch(() => {})
       useEffect(() => {
@@ -8427,25 +8436,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [error, setError] = useState('')
       const [tick, setTick] = useState(0)
       const [netTick, setNetTick] = useState(0)
-      // Newer npm release? The Host asks the registry (cached 6h); only a real update shows a notice.
-      const [updateInfo, setUpdateInfo] = useState(null)
-      const [updateBusy, setUpdateBusy] = useState(false)
-      const [updateNote, setUpdateNote] = useState('')
-      const applyUpdate = async () => {
-        if (updateBusy) return
-        setUpdateBusy(true); setUpdateNote('')
-        try {
-          const d = await api('/update/apply', { method: 'POST', body: {} })
-          if (d && d.ok) { setUpdateNote('已更新到 v' + (updateInfo && updateInfo.latest) + '，重启 DSH 生效'); setUpdateInfo(null) }
-          else setUpdateNote('更新失败：' + String((d && d.error) || '未知原因'))
-        } catch (e) { setUpdateNote('更新失败：' + String((e && e.message) || e)) }
-        finally { setUpdateBusy(false) }
-      }
-      useEffect(() => {
-        let cancelled = false
-        api('/update').then((d) => { if (!cancelled && d && d.hasUpdate) setUpdateInfo(d) }).catch(() => {})
-        return () => { cancelled = true }
-      }, [])
+      const { updateInfo, updateBusy, updateNote, applyUpdate } = useUpdateNotice()
       const [accepting, setAccepting] = useState(0)
       const [dismissing, setDismissing] = useState(0)
       const [quiet, setQuiet] = useState({})
