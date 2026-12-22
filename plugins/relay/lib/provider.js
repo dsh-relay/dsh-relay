@@ -213,6 +213,14 @@ export class ProviderRouter {
     }
   }
 
+  /** Drop cached thread lists for a repository before an existence check. */
+  invalidateList(repo) {
+    if (!this.#cache) return
+    const e = this.#entryFull(repo)
+    this.#cache.evictPrefix(`${e.provider}|${e.bare}|listThreads|`)
+    this.#cache.evictPrefix(`${e.provider}|${e.bare}|searchIssues|`)
+  }
+
   invalidateAll() { if (this.#cache) this.#cache.invalidate() }
   /** Alias kept for callers that think of it as "the router's cache". */
   invalidate() { this.invalidateAll() }

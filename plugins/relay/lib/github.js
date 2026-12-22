@@ -481,7 +481,7 @@ export class GitHubClient {
   /** Make sure a label exists in a repo (used when creating channels anywhere). */
   /**
    * One text file at a path: { text, sha } | null when the path does not
-   * exist. Used for the shared conventions file.
+   * exist.
    */
   async readFile(repo, path) {
     const r = normalizeRepo(repo)

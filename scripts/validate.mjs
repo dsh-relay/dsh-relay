@@ -324,7 +324,7 @@ async function inspectMcp(pluginDir, version) {
 
     const listed = await request('tools/list')
     const tools = listed?.tools || []
-    check(tools.length === 20, `expected 20 MCP tools, found ${tools.length}`)
+    check(tools.length === 22, `expected 22 MCP tools, found ${tools.length}`)
     check(new Set(tools.map((tool) => tool.name)).size === tools.length, 'MCP tool names must be unique')
     for (const tool of tools) {
       for (const key of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) {
@@ -346,11 +346,12 @@ async function inspectMcp(pluginDir, version) {
     check(inboxPanel?.title === '接力收件箱', 'relay_inbox_panel title must be 接力收件箱')
     check(inboxPanel?.icons?.[0]?.src?.startsWith('data:image/svg+xml'), 'relay_inbox_panel must include the Relay SVG icon')
     const inboxEntrypoints = inboxPanel?._meta?.['openai/ui']?.entrypoints
-    check(Array.isArray(inboxEntrypoints) && inboxEntrypoints.length === 1 && inboxEntrypoints[0]?.type === 'global', 'relay_inbox_panel must register one global entrypoint')
+    check(Array.isArray(inboxEntrypoints) && inboxEntrypoints.length === 2 && inboxEntrypoints.some((item) => item?.type === 'thread') && inboxEntrypoints.some((item) => item?.type === 'global'), 'relay_inbox_panel must register thread and global entrypoints')
     check(inboxPanel?._meta?.['openai/iconStyle'] === 'color', 'relay_inbox_panel must request a color icon')
     check(inboxPanel?._meta?.['openai/outputTemplate'] === 'ui://relay/inbox.html', 'relay_inbox_panel must use the inbox output template')
     check(byName.get('relay_list')?.annotations?.readOnlyHint === true, 'relay_list must be readOnlyHint: true')
     check(byName.get('relay_reply')?.annotations?.readOnlyHint === false, 'relay_reply must be readOnlyHint: false')
+    check(!byName.has('relay_document') && !byName.has('relay_conventions'), 'removed document and conventions tools must not return')
     check(byName.get('relay_pull')?.annotations?.destructiveHint === true, 'relay_pull must be destructiveHint: true')
     check(byName.get('relay_memory_read')?.annotations?.openWorldHint === false, 'relay_memory_read must be openWorldHint: false')
 
@@ -363,7 +364,7 @@ async function inspectMcp(pluginDir, version) {
     const inboxListed = resources?.resources?.find((item) => item.uri === 'ui://relay/inbox.html')
     check(inboxListed?.uri === 'ui://relay/inbox.html', 'inbox MCP App resource URI must be ui://relay/inbox.html')
     check(inboxListed?.title === '接力收件箱', 'inbox MCP App resource title must be 接力收件箱')
-    check(inboxListed?._meta?.['openai/ui']?.preferredDisplayMode === 'inline', 'inbox MCP App resource must stay inline in the global page')
+    check(inboxListed?._meta?.['openai/ui']?.preferredDisplayMode === 'fullscreen', 'inbox MCP App resource must prefer fullscreen so the global entry can open its page')
 
     const read = await request('resources/read', { uri: 'ui://relay/panel.html' })
     const html = read?.contents?.[0]?.text || ''

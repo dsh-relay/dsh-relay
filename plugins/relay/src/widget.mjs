@@ -13,14 +13,12 @@ const PANEL_CONFIG = {
   initialTool: 'relay_panel',
   autoPollSeconds: 0,
   autoFullscreen: true,
-  globalPage: false,
 }
 const INBOX_CONFIG = {
   defaultView: 'inbox',
   initialTool: 'relay_inbox_panel',
   autoPollSeconds: 20,
   autoFullscreen: false,
-  globalPage: true,
 }
 
 let cachedBundle = ''
@@ -58,6 +56,10 @@ function bridge({ autoFullscreen = true } = {}) {
   const api = window.relayMcp = window.relayMcp || {};
   const autoFullscreen = ${autoFullscreen ? 'true' : 'false'};
   let app;
+  if (typeof window.openai?.globalSurface === 'boolean') {
+    api.globalSurface = window.openai.globalSurface;
+    window.__RELAY_GLOBAL_SURFACE__ = window.openai.globalSurface;
+  }
 
   function syncHostDisplay(context) {
     if (!context || !document.documentElement) return;
@@ -111,17 +113,44 @@ function bridge({ autoFullscreen = true } = {}) {
     if (typeof app?.requestDisplayMode !== 'function') throw new Error('Codex host bridge is unavailable');
     return app.requestDisplayMode({ mode: mode === 'inline' ? 'inline' : 'fullscreen' });
   };
+  api.sendMessage = async (message) => {
+    if (api.ready) await api.ready;
+    if (typeof app?.sendMessage !== 'function') throw new Error('Codex host bridge is unavailable');
+    if (!api.canSendMessage()) throw new Error('当前 Codex 会话不支持从面板发送消息');
+    return app.sendMessage(message);
+  };
+  api.canSendMessage = () => Boolean(app?.getHostCapabilities?.()?.message);
   api.notifyResize = notifyResize;
   api.getHostContext = () => app?.getHostContext?.() || {};
 
+  function captureGlobalSurface(data) {
+    if (!data || typeof data !== 'object') return;
+    const candidates = [
+      data.globalSurface,
+      data.result?.globalSurface,
+      data.hostContext?.globalSurface,
+      data.result?.hostContext?.globalSurface,
+      data.params?.globalSurface,
+      data.params?.hostContext?.globalSurface,
+    ];
+    for (const value of candidates) {
+      if (typeof value === 'boolean') {
+        api.globalSurface = value;
+        window.__RELAY_GLOBAL_SURFACE__ = value;
+        return;
+      }
+    }
+  }
+
   window.addEventListener('message', (event) => {
+    captureGlobalSurface(event.data);
     const result = event.data?.params?.result ?? event.data?.params;
     if (event.data?.method === 'ui/notifications/tool-result' && result && typeof result === 'object') deliver(result);
   });
 
   try {
     app = new apps.App(
-      { name: 'relay-panel', version: '0.1.7' },
+      { name: 'relay-panel', version: '0.2.5' },
       { availableDisplayModes: ['inline', 'fullscreen'] },
       { autoResize: true },
     );
@@ -148,6 +177,60 @@ function bridge({ autoFullscreen = true } = {}) {
 })();`
 }
 
+function standaloneBridge() {
+  return `(() => {
+  'use strict';
+  window.__RELAY_SIDE_PAGE__ = true;
+  window.__RELAY_GLOBAL_SURFACE__ = false;
+  const api = window.relayMcp = window.relayMcp || {};
+  const theme = () => {
+    try {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch (_) {
+      return 'light';
+    }
+  };
+  api.globalSurface = false;
+  api.sidePage = true;
+  api.ready = Promise.resolve();
+  api.getHostContext = () => ({
+    displayMode: 'fullscreen',
+    availableDisplayModes: ['inline', 'fullscreen'],
+    theme: theme(),
+    styles: { variables: {} },
+  });
+  api.requestDisplayMode = async (mode) => ({ mode: mode === 'inline' ? 'inline' : 'fullscreen' });
+  api.notifyResize = () => {};
+  api.canSendMessage = () => false;
+  api.sendMessage = async () => {
+    throw new Error('右侧栏的收件箱页面不能直接往当前对话发消息；请回到对话窗口发送，或从右侧「+」打开 MCP 收件箱。');
+  };
+  api.call = async (name, args) => {
+    if (!name) throw new Error('缺少接力工具名');
+    let response;
+    try {
+      response = await fetch('./rpc', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: String(name), arguments: args && typeof args === 'object' ? args : {} }),
+      });
+    } catch (_) {
+      throw new Error('连不上本机的接力服务。请再次点击左侧栏的「接力收件箱」。');
+    }
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (_) {}
+    if (!response.ok || !payload) throw new Error('接力服务返回了无法识别的结果。');
+    if (payload.isError) {
+      const text = payload.content?.find?.((item) => item && item.type === 'text')?.text || '接力工具调用失败';
+      throw new Error(text);
+    }
+    return payload;
+  };
+})();`
+}
+
 function safeConfig(config) {
   return JSON.stringify(config)
     .replaceAll('<', '\\u003c')
@@ -155,11 +238,19 @@ function safeConfig(config) {
     .replaceAll('\u2029', '\\u2029')
 }
 
-export function panelHtml(config = PANEL_CONFIG) {
+function fillPanelHtml(config, { title = '', configPrefix = '', bridgeTag = '' } = {}) {
   const html = readFileSync(join(root, 'src', 'widget', 'panel.html'), 'utf8')
   const css = readFileSync(join(root, 'assets', 'panel.css'), 'utf8')
   const js = readFileSync(join(root, 'src', 'widget', 'panel.js'), 'utf8')
-  const configTag = `<script id="relayPanelConfig">window.__RELAY_PANEL_CONFIG__=${safeConfig(config)};</script>`
+  const configTag = `<script id="relayPanelConfig">${configPrefix}window.__RELAY_PANEL_CONFIG__=${safeConfig(config)};</script>`
+  return html
+    .replace('/*__RELAY_PANEL_CSS__*/', () => css)
+    .replace('/*__RELAY_PANEL_JS__*/', () => js)
+    .replace('<head>', () => `<head>${title ? `\n  <title>${title}</title>` : ''}`)
+    .replace('</head>', () => `${configTag}\n${bridgeTag}\n</head>`)
+}
+
+export function panelHtml(config = PANEL_CONFIG) {
   const bridgeTag = [
     '<script id="relayMcpAppsBundle">',
     escapeInlineScript(browserBundle()),
@@ -168,17 +259,28 @@ export function panelHtml(config = PANEL_CONFIG) {
     escapeInlineScript(bridge({ autoFullscreen: config.autoFullscreen !== false })),
     '</script>',
   ].join('\n')
-  return html
-    .replace('/*__RELAY_PANEL_CSS__*/', () => css)
-    .replace('/*__RELAY_PANEL_JS__*/', () => js)
-    .replace('</head>', () => `${configTag}\n${bridgeTag}\n</head>`)
+  return fillPanelHtml(config, { bridgeTag })
 }
 
 export function inboxHtml() {
   return panelHtml(INBOX_CONFIG)
 }
 
+export function inboxStandaloneHtml() {
+  const bridgeTag = `<script id="relayMcpSideBridge">${escapeInlineScript(standaloneBridge())}</script>`
+  return fillPanelHtml({ ...INBOX_CONFIG, autoFullscreen: false }, {
+    title: '接力收件箱',
+    configPrefix: 'window.__RELAY_SIDE_PAGE__=true;',
+    bridgeTag,
+  })
+}
+
 export function panelResource() {
+  const resourceDomains = [
+    'https://github.com',
+    'https://*.githubusercontent.com',
+    'https://gitee.com',
+  ]
   return {
     uri: PANEL_URI,
     mimeType: PANEL_MIME,
@@ -186,20 +288,25 @@ export function panelResource() {
     _meta: {
       ui: {
         prefersBorder: false,
-        csp: { connectDomains: [], resourceDomains: [] },
+        csp: { connectDomains: [], resourceDomains },
       },
       'openai/ui': {
         availableDisplayModes: ['inline', 'fullscreen'],
         preferredDisplayMode: 'fullscreen',
       },
-      'openai/widgetDescription': '接力 Relay 的频道、频道文档、收件箱、我的跟进和共享任务面板。',
+      'openai/widgetDescription': '接力 Relay 面板：项目与 Space 频道、实时线程（PR 合并、评论编辑/删除/表情/图片）、收件箱、我的跟进、共享任务与任务提议、Agent 请求、权限、记忆、分支、成员、我的标签、Agent 动态和设置。',
       'openai/widgetPrefersBorder': false,
-      'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
+      'openai/widgetCSP': { connect_domains: [], resource_domains: resourceDomains },
     },
   }
 }
 
 export function inboxResource() {
+  const resourceDomains = [
+    'https://github.com',
+    'https://*.githubusercontent.com',
+    'https://gitee.com',
+  ]
   return {
     uri: INBOX_URI,
     mimeType: PANEL_MIME,
@@ -207,15 +314,15 @@ export function inboxResource() {
     _meta: {
       ui: {
         prefersBorder: false,
-        csp: { connectDomains: [], resourceDomains: [] },
+        csp: { connectDomains: [], resourceDomains },
       },
       'openai/ui': {
         availableDisplayModes: ['inline', 'fullscreen'],
-        preferredDisplayMode: 'inline',
+        preferredDisplayMode: 'fullscreen',
       },
-      'openai/widgetDescription': '接力收件箱：需要你处理的通知、我的跟进和共享任务。页面打开期间自动检查新通知。',
+      'openai/widgetDescription': '接力收件箱：需要你处理的通知、我的跟进和共享任务。打开期间自动检查新通知。',
       'openai/widgetPrefersBorder': false,
-      'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
+      'openai/widgetCSP': { connect_domains: [], resource_domains: resourceDomains },
     },
   }
 }

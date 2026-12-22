@@ -1,7 +1,7 @@
 {
   "name": "relay",
-  "version": "0.1.7",
-  "description": "Bring Relay's GitHub/Gitee issues, versioned channel documents, follow-ups, memory, shared tasks and Agent Requests into Codex.",
+  "version": "0.2.5",
+  "description": "Bring Relay's GitHub/Gitee issues, channels, follow-ups, local memory, shared tasks, Agent Requests and project context into Codex.",
   "author": {
     "name": "dsh-relay contributors",
     "url": "https://github.com/dsh-relay"
@@ -17,14 +17,14 @@
     "issues",
     "pull-requests",
     "channels",
-    "channel-document",
     "collaboration",
     "multi-agent",
     "inbox",
     "follow-ups",
     "memory",
     "tasks",
-    "conventions",
+    "agent-requests",
+    "project-context",
     "codex",
     "mcp-app"
   ],
@@ -32,7 +32,7 @@
   "interface": {
     "displayName": "接力 Relay",
     "shortDescription": "把 Issue 和 PR 变成协作频道",
-    "longDescription": "接力 Relay 的 Codex 版：把 GitHub / Gitee 的 Issue 和 PR 当作共享线程和频道。Codex 左侧栏的「接力收件箱」是独立全局入口，不用先打开右侧面板就能看通知、跟进和共享任务，页面打开时每 20 秒检查新通知；右侧面板里是频道文档和实时线程，频道顶部有带版本的 Markdown 文档，评论里可以提补充或替换建议，本人确认后合入。插件也用同一套工具读写线程、记忆、Agent 请求和项目约定。\n\n插件在本机运行 MCP 服务，需要 Node.js 20+ 和已登录的 GitHub CLI 或 GitHub / Gitee 令牌。公开评论、发布文档建议、合入频道文档、批准跟进、写入共享约定、认领任务和合并 PR 都需要本人明确确认；本地状态存于 ~/.codex/relay/。",
+    "longDescription": "接力 Relay 的 Codex 版：把 GitHub / Gitee 的 Issue 和 PR 当作共享线程和频道。带 channel 标签的 Issue 是频道，只有标题、话题和评论时间线，不再有项目文档或共享约定对象。\n\n项目上下文来自当前 Codex 线程的 rollout（cwd 与 runtime workspace roots），再扫描配置的 workspaceRoots 里的本地 Git 检出；Codex 没有 DSH 的 Session 和 workspace 注册表。左侧栏的「接力收件箱」是独立全局入口，打开时每 20 秒检查新通知；右侧面板包含频道与线程、收件箱（通知 / 任务 / Agent 请求）、我的跟进、权限、记忆、我的标签、分支、成员、Agent 动态和设置。Agent Request 可以把一条普通评论关联为答复（本地记录作者、链接和原文，不改公开线程）；任务交接在 Issue 正文里保留原评论链接、节选和验收条件。\n\n插件在本机运行 MCP 服务，需要 Node.js 20+ 和已登录的 GitHub CLI 或 GitHub / Gitee 令牌。公开评论、认领或交接任务、批准跟进、合并 PR 都需要本人明确确认；本地状态存于 ~/.codex/relay/。",
     "developerName": "dsh-relay contributors",
     "category": "Productivity",
     "capabilities": [
@@ -47,7 +47,7 @@
     "brandColor": "#D65A3A",
     "brandColorDark": "#FF8F73",
     "defaultPrompt": [
-      "打开接力面板，看看频道文档和最新消息。",
+      "打开接力面板，看看项目频道和最新消息。",
       "检查接力连接，列出配置的仓库和当前账号。",
       "看一眼接力收件箱，有哪些还没处理的通知？"
     ],

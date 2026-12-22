@@ -16,6 +16,7 @@ export const TASK_STATUSES = ['todo', 'in_progress', 'waiting', 'done']
 /** Default claim lease: a day — short enough to release abandoned work, long enough for a real session. */
 export const DEFAULT_TASK_LEASE_MS = 24 * 60 * 60 * 1000
 const MARKER_RE = /<!--\s*relay-task(?::v1)?\s+(\{[\s\S]*?\})\s*-->\s*/m
+const BRIEF_RE = /<!--\s*relay-handoff\s*-->[\s\S]*?<!--\s*\/relay-handoff\s*-->\s*/m
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 const DEP_RE = /^(?:(?:github|gitee):)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[A-Za-z0-9_-]{1,40}$/
 const validRepoSlug = (s) => {
@@ -58,11 +59,43 @@ export function parseTaskMeta(body) {
   } catch { return null }
 }
 
-/** Body text with the task block set to `meta` (replacing an existing block). */
+/**
+ * A short, human-readable handoff block. The JSON marker carries state for
+ * Relay; a GitHub-only reader still needs to see what counts as finished.
+ */
+function taskBrief(meta = {}) {
+  const rows = []
+  const clean = (value) => String(value ?? '').trim().replace(/<!--/g, '&lt;!--')
+  if (clean(meta.acceptance)) rows.push('- 验收：' + clean(meta.acceptance))
+  if (clean(meta.deliverable)) rows.push('- 交付：' + clean(meta.deliverable))
+  if (!rows.length) return ''
+  return '<!-- relay-handoff -->\n**交接条件**\n\n' + rows.join('\n') + '\n<!-- /relay-handoff -->'
+}
+
+/** Body text with the task block and visible handoff fields set to `meta`. */
 export function withTaskMarker(body, meta) {
-  const text = String(body ?? '').replace(MARKER_RE, '').trimEnd()
+  const text = String(body ?? '').replace(MARKER_RE, '').replace(BRIEF_RE, '').trimEnd()
+  const brief = taskBrief(meta)
   const marker = '<!-- relay-task ' + JSON.stringify(meta ?? {}) + ' -->'
-  return text ? text + '\n\n' + marker : marker
+  return [text, brief, marker].filter(Boolean).join('\n\n')
+}
+
+/** Turn a discussion comment into the visible starting point of a task. */
+export function taskBodyFromSource(source) {
+  if (!source || typeof source !== 'object') return ''
+  const author = String(source.author ?? '').trim()
+  const url = String(source.url ?? '').trim()
+  const commentId = source.id == null || source.id === '' ? '' : String(source.id)
+  const where = url
+    ? `[原评论${commentId ? ' #' + commentId : ''}](${url})`
+    : (commentId ? `原评论 #${commentId}` : '')
+  const who = author ? `@${author}` : ''
+  const from = [who ? '来自 ' + who : '', where].filter(Boolean).join(' · ')
+  const quote = String(source.body ?? '').trim()
+    .split(/\r?\n/)
+    .map((line) => '> ' + line.replace(/<!--/g, '&lt;!--'))
+    .join('\n')
+  return ['**从哪里接着做**', from, quote].filter(Boolean).join('\n\n')
 }
 
 /** Keep only well-formed fields; unknown keys are dropped. */

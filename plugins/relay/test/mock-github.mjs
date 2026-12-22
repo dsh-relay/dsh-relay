@@ -131,6 +131,21 @@ export async function startMockGitHub() {
         return send(res, 201, comment)
       }
     }
+    const commentMatch = /^\/repos\/acme\/demo\/issues\/comments\/(\d+)$/.exec(url.pathname)
+    if (commentMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+      const commentId = Number(commentMatch[1])
+      for (const list of state.comments.values()) {
+        const index = list.findIndex((item) => Number(item.id) === commentId)
+        if (index < 0) continue
+        if (req.method === 'DELETE') {
+          list.splice(index, 1)
+          return send(res, 204)
+        }
+        list[index] = { ...list[index], body: body.body, updated_at: now }
+        return send(res, 200, list[index])
+      }
+      return send(res, 404, { message: 'Not Found' })
+    }
     const labelMatch = /^\/repos\/acme\/demo\/labels\/(.+)$/.exec(url.pathname)
     if (labelMatch && req.method === 'GET') {
       const name = decodeURIComponent(labelMatch[1])

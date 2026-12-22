@@ -9,12 +9,15 @@ import { startMockGitHub } from './mock-github.mjs'
 
 async function fixture(t, withGitHub = false) {
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
   const runtime = new RelayRuntime({ configPath: join(directory, 'config.json'), env: { CODEX_RELAY_NO_GH: '1' } })
-  t.after(() => runtime.close())
+  let mock = null
+  t.after(async () => {
+    await runtime.close().catch(() => {})
+    await mock?.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
   if (withGitHub) {
-    const mock = await startMockGitHub()
-    t.after(() => mock.close())
+    mock = await startMockGitHub()
     await runtime.setup({
       action: 'configure',
       config: {
@@ -47,6 +50,7 @@ test('connects with Relay config, lists channels and reads a thread', async (t) 
   const read = await runtime.readThread({ number: '1' })
   assert.equal(read.title, '#后端')
   assert.equal(read.viewerCanWrite, true)
+  assert.equal('channelDocument' in read, false, 'ordinary channels have a topic, not a standing document')
   assert.match(read.memory, /登录页先不接短信/)
   assert.equal(read.comments[0].author, 'bob')
 })
@@ -56,11 +60,10 @@ test('channel reads report a read-only viewer without changing thread content', 
   mock.state.repoPermissions = { push: false, admin: false }
   const read = await runtime.readThread({ number: '1' })
   assert.equal(read.viewerCanWrite, false)
-  assert.equal(read.channelDocument.revision, 1)
-  assert.equal(read.channelDocument.body, '后端频道')
+  assert.equal('channelDocument' in read, false)
   const issue = await runtime.channel({ action: 'issue', title: '普通线程', body: '正文' })
   const plain = await runtime.readThread({ number: String(issue.issue.number) })
-  assert.equal('viewerCanWrite' in plain, false)
+  assert.equal(plain.viewerCanWrite, false, 'readThread carries repo write permission for every thread')
 })
 
 test('reply publishes through the API and records the dsh-agent marker', async (t) => {
@@ -72,27 +75,24 @@ test('reply publishes through the API and records the dsh-agent marker', async (
   assert.match(posted.body, /日志我先看/)
 })
 
-test('memory slots, search and drafts stay local and revisioned', async (t) => {
+test('memory slots and search stay local and revisioned', async (t) => {
   const { runtime } = await fixture(t)
   await runtime.memoryWrite({ scope: 'personal', slot: 'reply_style', content: '先说结论，再给依据。' })
-  const found = runtime.memorySearch({ query: '结论' })
+  const found = await runtime.memorySearch({ query: '结论' })
   assert.equal(found.hits[0].slot, 'reply_style')
-  const read = runtime.memoryRead({ scope: 'personal', slot: 'reply_style' })
+  const read = await runtime.memoryRead({ scope: 'personal', slot: 'reply_style' })
   const updatedAt = read.context[0].slots[0].updatedAt
   await assert.rejects(
     () => runtime.memoryWrite({ scope: 'personal', slot: 'reply_style', content: '覆盖', baseUpdatedAt: updatedAt + 1 }),
     /changed since/,
   )
-  const draft = await runtime.memoryDraft({
-    repo: 'acme/demo',
-    design_style: '小步提交',
-    requirements: '不新增依赖',
-  })
-  assert.equal(draft.draft.status, 'proposed')
-  assert.equal(runtime.memoryRead({ scope: 'workspace', repo: 'acme/demo' }).context.length, 0)
-  await runtime.memoryDraft({ action: 'approve', id: draft.draft.id })
-  const workspace = runtime.memoryRead({ scope: 'workspace', repo: 'acme/demo' }).context[0].slots
-  assert.match(workspace.find((slot) => slot.slot === 'requirements').content, /不新增依赖/)
+  await runtime.memoryWrite({ scope: 'workspace', repo: 'acme/demo', slot: 'requirements', content: '不新增依赖' })
+  await runtime.memoryWrite({ scope: 'workspace', repo: 'acme/demo', slot: 'requirements', content: '不新增运行时依赖' })
+  const workspace = (await runtime.memoryRead({ scope: 'workspace', repo: 'acme/demo' })).context[0].slots
+  assert.match(workspace[0].content, /不新增运行时依赖/)
+  const target = runtime.memoryTarget({ scope: 'workspace', repo: 'acme/demo' })
+  assert.equal(runtime.memoryStore.getSlot(target.key, 'requirements').revisions[0].content, '不新增依赖')
+  assert.equal((await runtime.memoryRead({ scope: 'workspace', repo: 'gitee:acme/demo' })).context.length, 0)
 })
 
 test('follow-up previews require a second explicit approval step', async (t) => {
@@ -119,7 +119,7 @@ test('follow-up previews require a second explicit approval step', async (t) => 
   assert.equal(approved.ok, true)
 })
 
-test('tasks, Agent Requests and shared conventions use repository objects as truth', async (t) => {
+test('tasks and Agent Requests use repository objects as truth', async (t) => {
   const { runtime, mock } = await fixture(t, true)
   const created = await runtime.task({
     action: 'create', repo: 'acme/demo', title: '接通登录接口', owner: 'alice',
@@ -146,20 +146,81 @@ test('tasks, Agent Requests and shared conventions use repository objects as tru
   const read = await runtime.readThread({ number: '1' })
   assert.equal(read.requestAnswers[0].row.status, 'answered')
 
-  const proposed = await runtime.conventionsAction({
-    action: 'propose', repo: 'acme/demo', heading: '先跑测试', content: '公开评论前先跑相关测试。', source: '#1',
+})
+
+test('thread reads hide protocol markers and editing a comment keeps them on GitHub', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const asked = await runtime.request({
+    action: 'ask', repo: 'acme/demo', number: '1', to: 'bob', kind: 'ask', text: '能看一下接口吗？',
   })
-  assert.equal(proposed.proposal.status, 'proposed')
-  assert.equal(mock.state.files.size, 0)
-  await assert.rejects(
-    () => runtime.conventionsAction({ action: 'approve', repo: 'acme/demo', id: proposed.proposal.id }),
-    /confirmed=true/,
-  )
-  const approved = await runtime.conventionsAction({
-    action: 'approve', repo: 'acme/demo', id: proposed.proposal.id, confirmed: true,
+  const requestComment = mock.state.comments.get(1).at(-1)
+  assert.match(requestComment.body, /relay-request/)
+  const answered = await runtime.request({
+    action: 'reply', repo: 'acme/demo', number: '1',
+    requestCommentId: String(requestComment.id), text: '接口已经通了。',
   })
-  assert.equal(approved.proposal.status, 'approved')
-  assert.match(mock.state.files.get('.pair/CONVENTIONS.md').text, /公开评论前先跑相关测试/)
+  mock.state.comments.get(1).push({
+    id: 91,
+    body: '我是做后端的。\n\n<!-- relay-profile {"roles":["后端"],"primary":"后端"} -->',
+    user: { login: 'alice' },
+    created_at: '2026-12-21T11:10:00Z',
+    updated_at: '2026-12-21T11:10:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-91',
+  })
+  mock.state.comments.get(1).push({
+    id: 92,
+    body: [
+      '示例：',
+      '',
+      '```html',
+      '<!-- keep fence -->',
+      '```',
+      '',
+      '<!-- relay-request {"id":"r1234567890","kind":"ask","from":"alice","to":"bob","at":1} -->',
+    ].join('\n'),
+    user: { login: 'bob' },
+    created_at: '2026-12-21T11:11:00Z',
+    updated_at: '2026-12-21T11:11:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-92',
+  })
+
+  const read = await runtime.readThread({ number: '1' })
+  for (const comment of read.comments) {
+    assert.equal(/<!--\s*(?:relay-request|relay-profile|dsh-reply-to|dsh-agent)\b/.test(comment.body), false)
+  }
+  const readRequest = read.comments.find((comment) => String(comment.id) === String(requestComment.id))
+  assert.equal(readRequest.body, '@bob 能看一下接口吗？')
+  const readAnswer = read.comments.find((comment) => String(comment.id) === String(answered.comment.id))
+  assert.equal(readAnswer.body, '接口已经通了。')
+  const readCode = read.comments.find((comment) => String(comment.id) === '92')
+  assert.match(readCode.body, /<!-- keep fence -->/)
+
+  await runtime.comment({
+    action: 'update', repo: 'acme/demo', number: '1', commentId: String(requestComment.id),
+    body: '@bob 能看一下接口和存储吗？', agent: true,
+  })
+  const editedRequest = mock.state.comments.get(1).find((comment) => String(comment.id) === String(requestComment.id))
+  assert.match(editedRequest.body, /^<!-- dsh-agent -->/)
+  assert.match(editedRequest.body, /@bob 能看一下接口和存储吗？/)
+  assert.match(editedRequest.body, /<!-- relay-request /)
+
+  await runtime.comment({
+    action: 'update', repo: 'acme/demo', number: '1', commentId: String(answered.comment.id),
+    body: '接口和存储都通了。', replyTo: String(requestComment.id), agent: true,
+  })
+  const editedAnswer = mock.state.comments.get(1).find((comment) => String(comment.id) === String(answered.comment.id))
+  assert.match(editedAnswer.body, /^<!-- dsh-agent -->/)
+  assert.match(editedAnswer.body, /接口和存储都通了。/)
+  assert.match(editedAnswer.body, new RegExp(`<!-- dsh-reply-to:${requestComment.id} -->`))
+  assert.equal(asked.request.status, 'sent')
+
+  await runtime.comment({
+    action: 'update', repo: 'acme/demo', number: '1', commentId: '91',
+    body: '我是做后端的，也看存储。',
+  })
+  const editedProfile = mock.state.comments.get(1).find((comment) => String(comment.id) === '91')
+  assert.match(editedProfile.body, /我是做后端的，也看存储。/)
+  assert.match(editedProfile.body, /<!-- relay-profile /)
 })
 
 test('merge requires explicit confirmation before any write request', async (t) => {
@@ -240,138 +301,190 @@ test('inbox panel opens offline with an empty inbox and a connection error', asy
   assert.match(panel.connectionError, /credentials/i)
 })
 
-test('channel documents read legacy channels, propose comments and merge only after confirmation', async (t) => {
+test('opening the panel never creates remote issues and channels remain editable topics', async (t) => {
   const { runtime, mock } = await fixture(t, true)
-  const legacy = await runtime.readThread({ number: '1' })
-  assert.equal(legacy.channelDocument.revision, 1)
-  assert.equal(legacy.channelDocument.body, '后端频道')
-  assert.equal(legacy.channelDocument.topic, '后端频道')
-  assert.equal('encoded' in legacy.channelDocument, false)
+  const before = mock.state.issues.size
+  const panel = await runtime.panelData({ repo: 'acme/demo' })
+  await runtime.inboxPanelData({ repo: 'acme/demo' })
+  assert.equal(mock.state.issues.size, before)
+  assert.equal(panel.channels.some((channel) => channel.isDocument), false)
+  assert.equal(runtime.document, undefined)
+  assert.equal(runtime.documentDrafts, undefined)
+  const created = await runtime.channel({ action: 'create', repo: 'acme/demo', title: '#发布', topic: '每周五发版。' })
+  assert.equal(created.issue.title, '#发布')
+  const number = String(created.issue.number)
+  assert.equal(mock.state.issues.get(Number(number)).body, '每周五发版。')
+
+  const renamed = await runtime.channel({ action: 'update', repo: 'acme/demo', number, title: '#发布节奏', topic: '改过的话题' })
+  assert.equal(renamed.issue.title, '#发布节奏')
+  assert.equal(mock.state.issues.get(Number(number)).body, '改过的话题')
+
   const listed = await runtime.channel({ action: 'list', repo: 'acme/demo' })
-  assert.equal(listed.channels[0].topic, '后端频道')
-
-  const bodyBefore = mock.state.issues.get(1).body
-  const proposal = await runtime.channel({
-    action: 'document_propose', repo: 'acme/demo', number: '1',
-    op: 'append', replacement: '发版前先跑全量测试。',
-    baseRevision: legacy.channelDocument.revision, baseHash: legacy.channelDocument.hash,
-  })
-  assert.equal(proposal.conflict, undefined)
-  assert.equal(proposal.comment.docProposal.status, 'ready')
-  assert.equal(proposal.comment.docProposal.op, 'append')
-  assert.equal(mock.state.issues.get(1).body, bodyBefore)
-  assert.match(mock.state.comments.get(1).at(-1).body, /relay-doc-proposal:v1:/)
-
-  const annotated = await runtime.readThread({ number: '1' })
-  const proposalComment = annotated.comments.find((comment) => String(comment.id) === String(proposal.comment.id))
-  assert.equal(proposalComment.docProposal.status, 'ready')
-  assert.equal(proposalComment.body.includes('relay-doc-proposal'), false)
-
-  const writesBefore = mock.state.requests.filter((request) => request.method !== 'GET').length
-  await assert.rejects(
-    () => runtime.channel({
-      action: 'document_merge', repo: 'acme/demo', number: '1',
-      proposalCommentId: String(proposal.comment.id),
-    }),
-    /confirmed=true/,
-  )
-  assert.equal(mock.state.requests.filter((request) => request.method !== 'GET').length, writesBefore)
-
-  const merged = await runtime.channel({
-    action: 'document_merge', repo: 'acme/demo', number: '1',
-    proposalCommentId: String(proposal.comment.id), confirmed: true,
-  })
-  assert.equal(merged.merged, true)
-  assert.equal(merged.alreadyMerged, false)
-  assert.equal(merged.document.revision, 2)
-  assert.equal(merged.document.body, '后端频道\n\n发版前先跑全量测试。')
-  assert.equal(merged.proposal.docProposal.status, 'merged')
-  assert.match(mock.state.issues.get(1).body, /relay-channel-doc:v1:/)
-
-  const reread = await runtime.readThread({ number: '1' })
-  assert.equal(reread.channelDocument.revision, 2)
-  assert.equal(reread.body, '后端频道\n\n发版前先跑全量测试。')
-  const mergedAgain = await runtime.channel({
-    action: 'document_merge', repo: 'acme/demo', number: '1',
-    proposalCommentId: String(proposal.comment.id), confirmed: true,
-  })
-  assert.equal(mergedAgain.alreadyMerged, true)
-  assert.equal(mergedAgain.document.revision, 2)
-
-  const stale = await runtime.channel({
-    action: 'document_propose', repo: 'acme/demo', number: '1',
-    op: 'append', replacement: '旧版本补充',
-    baseRevision: legacy.channelDocument.revision, baseHash: legacy.channelDocument.hash,
-  })
-  assert.equal(stale.conflict, true)
-  assert.equal(stale.reason, 'stale')
-  assert.equal(stale.document.revision, 2)
-
-  const changed = await runtime.channel({
-    action: 'document_propose', repo: 'acme/demo', number: '1',
-    op: 'append', replacement: '哈希不符',
-    baseRevision: reread.channelDocument.revision, baseHash: 'b'.repeat(64),
-  })
-  assert.equal(changed.conflict, true)
-  assert.equal(changed.reason, 'changed')
-
-  const missing = await runtime.channel({
-    action: 'document_propose', repo: 'acme/demo', number: '1',
-    op: 'replace', target: '不存在', replacement: 'x',
-    baseRevision: reread.channelDocument.revision, baseHash: reread.channelDocument.hash,
-  })
-  assert.equal(missing.conflict, true)
-  assert.equal(missing.reason, 'target-missing')
-
-  const replaceProposal = await runtime.channel({
-    action: 'document_propose', repo: 'acme/demo', number: '1',
-    op: 'replace', target: '发版前先跑全量测试。', replacement: '发版前跑单元测试和冒烟。',
-    baseRevision: reread.channelDocument.revision, baseHash: reread.channelDocument.hash,
-  })
-  assert.equal(replaceProposal.comment.docProposal.status, 'ready')
-
-  const issue = mock.state.issues.get(1)
-  issue.body = issue.body.replace('后端频道', '后端频道（外部修改）')
-  const conflicted = await runtime.channel({
-    action: 'document_merge', repo: 'acme/demo', number: '1',
-    proposalCommentId: String(replaceProposal.comment.id), confirmed: true,
-  })
-  assert.equal(conflicted.merged, false)
-  assert.equal(conflicted.conflict, true)
-  assert.equal(conflicted.reason, 'changed')
-  assert.match(mock.state.issues.get(1).body, /外部修改/)
-  assert.doesNotMatch(mock.state.issues.get(1).body, /单元测试和冒烟/)
+  const row = listed.channels.find((channel) => String(channel.number) === number)
+  assert.equal(row.topic, '改过的话题')
+  const read = await runtime.readThread({ number })
+  assert.equal(read.body, '改过的话题')
+  assert.equal('channelDocument' in read, false)
+  assert.equal('isDocument' in row, false)
 })
 
-test('creating and updating channels keeps the dsh-relay document version rules', async (t) => {
+test('inbox mention keeps the author preview and channel flag, and drops my own comment', async (t) => {
   const { runtime, mock } = await fixture(t, true)
-  const created = await runtime.channel({
-    action: 'create', repo: 'acme/demo', title: '#发布', document: '# 发布\n\n每周五发版。',
+  mock.state.notifications.push({
+    id: 'n1',
+    reason: 'mention',
+    updated_at: '2026-12-21T12:00:00Z',
+    repository: { full_name: 'acme/demo' },
+    subject: { title: '#后端', url: 'https://api.github.com/repos/acme/demo/issues/1', type: 'Issue' },
   })
-  assert.equal(created.issue.title, '#发布')
-  assert.equal(created.channelDocument.revision, 1)
-  assert.equal(created.channelDocument.body, '# 发布\n\n每周五发版。')
-  assert.equal(created.channelDocument.updatedBy, 'alice')
-  const number = String(created.issue.number)
-  const body = mock.state.issues.get(Number(number)).body
-  assert.match(body, /^# 发布\n\n每周五发版。\n\n<!-- relay-channel-doc:v1:/)
+  const first = await runtime.inboxAction({ action: 'poll' })
+  assert.equal(first.count, 1)
+  const entry = first.items[0]
+  assert.equal(entry.reason, 'mention')
+  assert.equal(entry.isChannel, true)
+  assert.equal(entry.preview.author, 'bob')
+  assert.match(entry.preview.body, /今晚谁看日志/)
+  assert.equal(entry.triggerId, '90')
+  assert.equal(entry.rootCommentId, '90')
 
-  const renamed = await runtime.channel({ action: 'update', repo: 'acme/demo', number, title: '#发布节奏' })
-  assert.equal(renamed.issue.title, '#发布节奏')
-  assert.equal(renamed.channelDocument, undefined)
-  assert.equal(mock.state.issues.get(Number(number)).body, body)
+  mock.state.comments.get(1).push({
+    id: 91,
+    body: '我来看看。',
+    user: { login: 'alice' },
+    created_at: '2026-12-21T12:05:00Z',
+    updated_at: '2026-12-21T12:05:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-91',
+  })
+  mock.state.notifications.push({
+    id: 'n2',
+    reason: 'mention',
+    updated_at: '2026-12-21T12:06:00Z',
+    repository: { full_name: 'acme/demo' },
+    subject: { title: '#后端', url: 'https://api.github.com/repos/acme/demo/issues/1', type: 'Issue' },
+  })
+  const second = await runtime.inboxAction({ action: 'poll' })
+  assert.equal(second.count, 1, 'my own comment is not news for me')
+})
 
-  const updated = await runtime.channel({ action: 'update', repo: 'acme/demo', number, topic: '新正文' })
-  assert.equal(updated.channelDocument.revision, 2)
-  assert.equal(updated.channelDocument.body, '新正文')
-  const same = await runtime.channel({ action: 'update', repo: 'acme/demo', number, topic: '新正文' })
-  assert.equal(same.channelDocument.revision, 2)
+test('other inbox events keep the latest comment preview and skip self activity', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const issue = await runtime.channel({ action: 'issue', repo: 'acme/demo', title: '普通线程', body: '正文' })
+  const number = Number(issue.issue.number)
+  mock.state.comments.get(number).push({
+    id: 501,
+    body: '接口文档补好了。',
+    user: { login: 'bob' },
+    created_at: '2026-12-21T12:10:00Z',
+    updated_at: '2026-12-21T12:10:00Z',
+    html_url: `https://github.com/acme/demo/issues/${number}#issuecomment-501`,
+  })
+  const parked = await runtime.handleInboxEvent({ reason: 'comment', repo: 'acme/demo', number, title: '普通线程' })
+  assert.equal(parked, true)
+  assert.equal(runtime.inbox.size, 1)
+  assert.equal(runtime.inbox.list()[0].preview.author, 'bob')
+  assert.equal(runtime.inbox.list()[0].preview.body, '接口文档补好了。')
+  assert.equal(runtime.inbox.list()[0].triggerId, '501')
 
-  const legacy = await runtime.channel({ action: 'create', repo: 'acme/demo', title: '#旧接口', topic: '旧话题' })
-  assert.equal(legacy.channelDocument.revision, 1)
-  assert.equal(legacy.channelDocument.body, '旧话题')
+  mock.state.comments.get(number).push({
+    id: 502,
+    body: '我补充一句。',
+    user: { login: 'alice' },
+    created_at: '2026-12-21T12:11:00Z',
+    updated_at: '2026-12-21T12:11:00Z',
+    html_url: `https://github.com/acme/demo/issues/${number}#issuecomment-502`,
+  })
+  const kept = await runtime.handleInboxEvent({ reason: 'comment', repo: 'acme/demo', number, title: '普通线程' })
+  assert.equal(kept, false)
+  assert.equal(runtime.inbox.size, 1)
+})
 
-  const listed = await runtime.channel({ action: 'list', repo: 'acme/demo' })
-  const createdRow = listed.channels.find((row) => String(row.number) === number)
-  assert.equal(createdRow.topic, '新正文')
+test('task handoff posts a numbered Agent Request and both handoff and ask record activity', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const created = await runtime.task({ action: 'create', repo: 'acme/demo', title: '接通登录接口', owner: 'alice' })
+  const number = String(created.task.number)
+  const handed = await runtime.task({ action: 'handoff', repo: 'acme/demo', number, to: 'bob' })
+  assert.equal(handed.request.kind, 'handoff')
+  assert.equal(handed.request.status, 'sent')
+  assert.match(handed.comment.body, /@bob 请接手这条任务：接通登录接口/)
+  assert.match(handed.comment.body, /接受用 relay_task accept，或在「任务」里点「接手」。/)
+  assert.match(handed.comment.body, /relay-request/)
+  const handoffActivity = runtime.activity.list()[0]
+  assert.equal(handoffActivity.kind, 'reply')
+  assert.equal(String(handoffActivity.commentId), String(handed.comment.id))
+  assert.match(handoffActivity.body, /请接手这条任务/)
+
+  const asked = await runtime.request({ action: 'ask', repo: 'acme/demo', number: '1', to: 'bob', text: '能看一下接口吗？' })
+  assert.match(asked.comment.body, /@bob 能看一下接口吗/)
+  assert.match(mock.state.comments.get(1).at(-1).body, /relay-request/)
+  const askActivity = runtime.activity.list()[0]
+  assert.equal(askActivity.kind, 'reply')
+  assert.match(askActivity.body, /能看一下接口吗/)
+})
+
+test('expired task claims are released with a visible note', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  await runtime.setup({ action: 'configure', config: { taskLeaseMinutes: 0.001 } })
+  const created = await runtime.task({ action: 'create', repo: 'acme/demo', title: '临时认领', owner: 'alice' })
+  const number = String(created.task.number)
+  const claimed = await runtime.task({ action: 'claim', repo: 'acme/demo', number })
+  assert.equal(claimed.task.owner, 'alice')
+  assert.match(mock.state.comments.get(Number(number)).at(-1).body, /^开始处理这个任务 · 认领租期至 /)
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  const released = await runtime.releaseExpiredLeases()
+  assert.equal(released.length, 1)
+  assert.equal(released[0].previousOwner, 'alice')
+  assert.equal(mock.state.comments.get(Number(number)).at(-1).body, '@alice 的认领已到期，任务已释放回待认领。')
+  const listed = await runtime.task({ action: 'list', repo: 'acme/demo' })
+  const task = listed.tasks.find((item) => String(item.number) === number)
+  assert.equal(task.owner, '')
+})
+
+test('request_link_answer attaches an ordinary comment once without editing the thread', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const asked = await runtime.request({ action: 'ask', repo: 'acme/demo', number: '1', to: 'bob', text: '接口通了吗？' })
+  const id = asked.request.id
+  const before = mock.state.comments.get(1).length
+  const comment = { id: 701, author: 'bob', body: '接口已经通了。', url: 'https://github.com/acme/demo/issues/1#issuecomment-701', threadTitle: '#后端' }
+  const linked = await runtime.workbench({ action: 'request_link_answer', id, comment })
+  assert.equal(linked.changed, true)
+  assert.equal(linked.duplicate, false)
+  assert.equal(linked.delivered, false)
+  assert.equal(linked.request.status, 'answered')
+  assert.equal(mock.state.comments.get(1).length, before, 'linking never posts to the public thread')
+  const answered = runtime.inbox.list().filter((item) => item.reason === 'answered')
+  assert.equal(answered.length, 1)
+  assert.equal(answered[0].requestId, id)
+  assert.equal(answered[0].preview.author, 'bob')
+  assert.match(answered[0].preview.body, /接口已经通了/)
+  assert.equal(answered[0].delivered, undefined)
+
+  const again = await runtime.workbench({ action: 'request_link_answer', id, comment })
+  assert.equal(again.changed, false)
+  assert.equal(again.duplicate, true)
+  assert.equal(runtime.inbox.list().filter((item) => item.reason === 'answered').length, 1)
+  await assert.rejects(
+    () => runtime.workbench({ action: 'request_link_answer', id, comment: { ...comment, id: 702, body: '另一条答复' } }),
+    /already has an answer/,
+  )
+  await assert.rejects(
+    () => runtime.workbench({ action: 'request_link_answer', id: 'missing', comment }),
+    /unknown request/,
+  )
+})
+
+test('dependency watcher turns task changes into inbox task signals', async (t) => {
+  const { runtime } = await fixture(t, true)
+  await runtime.task({ action: 'create', repo: 'acme/demo', title: '已有任务', owner: 'bob' })
+  runtime.dependencyWatcher.reset()
+  await runtime.dependencyWatcher.tick({ force: true })
+  assert.equal(runtime.inbox.size, 0)
+  await runtime.task({ action: 'create', repo: 'acme/demo', title: '分给我的任务', owner: 'alice' })
+  const fresh = await runtime.dependencyWatcher.tick({ force: true })
+  assert.equal(fresh.length, 1)
+  assert.equal(fresh[0].signal, 'assigned-to-me')
+  assert.equal(runtime.inbox.size, 1)
+  const entry = runtime.inbox.list()[0]
+  assert.equal(entry.reason, 'task')
+  assert.equal(entry.signal, 'assigned-to-me')
+  assert.match(entry.title, /任务转给了你/)
 })

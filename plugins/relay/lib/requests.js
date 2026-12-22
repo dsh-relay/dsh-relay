@@ -185,20 +185,47 @@ export class RequestBook {
   }
 
   /** Record an answer; only the first answer to an open request wins. */
-  answer(id, { replyId, answer }) {
+  answer(id, { replyId, answer, author = '', url = '', via = 'reply' }) {
     return this.#run((rows) => {
       const r = rows.find((x) => x.id === id)
       if (!r) return null
       if (r.status === 'answered' || r.status === 'closed') return r
-      return this.#recordAnswer(r, replyId, answer)
+      return this.#recordAnswer(r, replyId, answer, { author, url, via })
     })
   }
 
-  #recordAnswer(row, replyId, answer) {
+  /**
+   * Attach a result that arrived outside Relay (for example on GitHub's web
+   * UI). The requester chooses the comment explicitly; only this machine
+   * records the association, so the public thread stays an ordinary comment.
+   */
+  linkAnswer(id, { replyId, answer, author = '', url = '' } = {}) {
+    return this.#run((rows) => {
+      const r = rows.find((x) => x.id === id)
+      if (!r) throw new Error('unknown request: ' + id)
+      const rid = Number(replyId)
+      if (!Number.isSafeInteger(rid) || rid <= 0) throw new Error('a comment id is required')
+      if (r.commentId != null && String(r.commentId) === String(rid)) throw new Error('a request cannot answer itself')
+      if (r.status === 'closed') throw new Error('this request is closed')
+      if (r.status === 'answered') {
+        if (String(r.replyId) === String(rid)) return { request: r, changed: false, duplicate: true }
+        throw new Error('this request already has an answer')
+      }
+      const text = String(answer ?? '').trim()
+      if (!text) throw new Error('the answer comment is empty')
+      this.#recordAnswer(r, rid, text, { author, url, via: 'manual' })
+      return { request: r, changed: true, duplicate: false }
+    })
+  }
+
+  #recordAnswer(row, replyId, answer, meta = {}) {
     row.status = 'answered'
     row.replyId = replyId
     row.answer = String(answer ?? '').slice(0, 4000)
     row.answeredAt = this.#now()
+    if (meta.author) row.replyAuthor = String(meta.author)
+    if (meta.url) row.replyUrl = String(meta.url)
+    if (meta.via) row.answerVia = String(meta.via)
     return row
   }
 
@@ -218,7 +245,9 @@ export class RequestBook {
         if (!comment.author || comment.replyTo == null) continue
         const row = parents.get(String(comment.replyTo))
         if (!row || row.to.toLowerCase() !== comment.author.toLowerCase()) continue
-        if (row.status === 'sent') matches.push({ comment, row: this.#recordAnswer(row, comment.id, comment.body) })
+        if (row.status === 'sent') matches.push({ comment, row: this.#recordAnswer(row, comment.id, comment.body, {
+          author: comment.author, url: comment.url, via: 'reply',
+        }) })
         else if (String(row.replyId) === String(comment.id)) matches.push({ comment, duplicate: true })
       }
       return matches
