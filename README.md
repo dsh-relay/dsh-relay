@@ -1,6 +1,6 @@
 # dsh-relay · Codex 插件市场
 
-[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`（当前版本 `0.2.5`）。
+[接力 Relay](https://github.com/dsh-relay/dsh-relay) 的 Codex 版，放在一个可直接添加的 Codex 市场源里。仓库只有一个插件：`relay`（当前版本 `0.2.6`）。
 
 Codex 左侧栏的「接力收件箱」直接看通知、跟进、任务和 Agent 请求；右侧 Relay 面板里是项目频道、Issue / PR 线程、Space（公会）、记忆、权限、分支、成员、Agent 动态和设置。当前模型与 `dsh-relay` 0.1.18 对齐：
 
@@ -35,7 +35,7 @@ codex plugin marketplace add /path/to/codex-plugins
 codex plugin add relay@dsh-relay
 ```
 
-装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.2.5`。要新开会话，工具、技能和面板才会加载。
+装好后 `codex plugin list` 应显示 `relay@dsh-relay  installed, enabled  0.2.6`。要新开会话，工具、技能和面板才会加载。
 
 在带 GitHub / Gitee remote 的项目会话里打开 Relay，面板会直接读取当前 Codex 线程的工作目录和这个项目的 git remote，把仓库列在左侧项目树里并自动选中，顶部标出「自动识别」。不需要先运行设置，也不用把仓库写进 `repos`。还没连接账号时，这个项目仍会留在项目树里，主区直接给出连接入口，点一下就会打开对应的令牌表单。
 

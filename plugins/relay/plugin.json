@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "relay",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Bring Relay's GitHub/Gitee issues, channels, follow-ups, local memory, shared tasks, Agent Requests and project context into Codex.",
   "author": {
     "name": "dsh-relay contributors",

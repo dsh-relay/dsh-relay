@@ -184,7 +184,7 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
   }
 
   const initialized = await request('initialize', { protocolVersion: '2025-03-26' })
-  assert.equal(initialized.result.serverInfo.version, '0.2.5')
+  assert.equal(initialized.result.serverInfo.version, '0.2.6')
   const issueCount = mock.state.issues.size
   const panel = await call('relay_panel', {})
   await call('relay_inbox_panel', {})

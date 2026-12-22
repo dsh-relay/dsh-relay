@@ -18,7 +18,7 @@ import {
 } from './side-jump.mjs'
 
 const SERVER_NAME = 'relay'
-const SERVER_VERSION = '0.2.5'
+const SERVER_VERSION = '0.2.6'
 const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const RELAY_ICONS = ['light', 'dark'].map((theme) => ({
   src: `data:image/svg+xml;base64,${readFileSync(join(PLUGIN_ROOT, 'assets', `mark-${theme}.svg`)).toString('base64')}`,

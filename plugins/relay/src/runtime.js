@@ -2428,7 +2428,7 @@ export class RelayRuntime {
     if (action === 'settings') {
       const status = await this.setup({ action: 'status' })
       return {
-        version: '0.2.5',
+        version: '0.2.6',
         status,
         usage: await this.usage.summary(),
         permissions: this.permissions.snapshot(),
