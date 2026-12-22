@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -53,6 +54,57 @@ test('connects with Relay config, lists channels and reads a thread', async (t) 
   assert.equal('channelDocument' in read, false, 'ordinary channels have a topic, not a standing document')
   assert.match(read.memory, /登录页先不接短信/)
   assert.equal(read.comments[0].author, 'bob')
+})
+
+test('a GitHub remote in the current project maps automatically without config.repos', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-project-'))
+  const mock = await startMockGitHub()
+  const threadId = '11111111-2222-4333-8444-555555555555'
+  const codexHome = join(directory, 'codex-home')
+  const checkout = join(directory, 'workspace', 'demo')
+  await mkdir(checkout, { recursive: true })
+  execFileSync('git', ['init', '-q', checkout])
+  execFileSync('git', ['-C', checkout, 'remote', 'add', 'origin', 'https://github.com/acme/demo.git'])
+  const sessionDir = join(codexHome, 'sessions', '2026', '12', '21')
+  await mkdir(sessionDir, { recursive: true })
+  await writeFile(join(sessionDir, `rollout-2026-12-21T10-00-00-${threadId}.jsonl`), JSON.stringify({
+    type: 'session_meta',
+    payload: { id: threadId, cwd: checkout, title: '登录页修复' },
+  }) + '\n')
+  const runtime = new RelayRuntime({
+    configPath: join(directory, 'config.json'),
+    codexHome,
+    env: { CODEX_RELAY_NO_GH: '1' },
+  })
+  t.after(async () => {
+    await runtime.close().catch(() => {})
+    await mock.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+  await runtime.setup({
+    action: 'configure',
+    config: { repos: [], token: 'test-token', apiBase: mock.url, cacheSeconds: 0 },
+  })
+  const context = { threadId }
+
+  const mapped = await runtime.setup({ action: 'project_context' }, context)
+  assert.equal(mapped.source, 'thread')
+  assert.equal(mapped.repo, 'acme/demo')
+  assert.equal(mapped.projectRepo, 'acme/demo')
+  assert.equal(mapped.activeRepo, 'acme/demo')
+
+  const panel = await runtime.panelData({}, context)
+  assert.deepEqual(panel.repos, [])
+  assert.equal(panel.repo, 'acme/demo')
+  assert.equal(panel.projectContext.repo, 'acme/demo')
+  assert.ok(panel.channels.some((channel) => channel.title === '#后端'))
+  assert.equal(panel.hasCredentials, true)
+  assert.deepEqual(panel.credentialProviders, ['github'])
+  assert.equal(panel.connectionError, '')
+
+  const list = await runtime.listThreads({}, context)
+  assert.equal(list.repo, 'acme/demo')
+  assert.ok(list.threads.length > 0)
 })
 
 test('channel reads report a read-only viewer without changing thread content', async (t) => {
@@ -270,6 +322,8 @@ test('inbox panel data polls notifications and returns follow-ups and tasks', as
   const first = await runtime.inboxPanelData({})
   assert.equal(first.repo, 'acme/demo')
   assert.equal(first.login, 'alice')
+  assert.equal(first.hasCredentials, true)
+  assert.deepEqual(first.credentialProviders, ['github'])
   assert.equal(first.connectionError, '')
   assert.ok(Date.parse(first.polledAt))
   assert.equal(first.inbox.length, 1)
@@ -298,7 +352,9 @@ test('inbox panel opens offline with an empty inbox and a connection error', asy
   assert.deepEqual(panel.inbox, [])
   assert.deepEqual(panel.followups, [])
   assert.deepEqual(panel.tasks, [])
-  assert.match(panel.connectionError, /credentials/i)
+  assert.equal(panel.hasCredentials, false)
+  assert.deepEqual(panel.credentialProviders, [])
+  assert.match(panel.connectionError, /还没有连接 GitHub 或 Gitee/)
 })
 
 test('opening the panel never creates remote issues and channels remain editable topics', async (t) => {

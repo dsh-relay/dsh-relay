@@ -12,7 +12,7 @@
 ## 和 DSH 0.1.18 对齐的部分
 
 - **频道**：不再有 `relay_document`、`relay_conventions` 工具，也不再补建项目文档频道或写 `.pair/CONVENTIONS.md`；工作区记忆里的 `conventions` 槽位保留。读取旧频道正文和评论时，末尾的 `relay-channel-doc` / `relay-doc-proposal` 标记会被剥掉，只留下人写的内容；Agent 请求和标签的隐藏标记也不会显示在面板，编辑评论保存时会自动保留原标记。
-- **项目上下文**：Codex 没有 DSH 的 Session 和 workspace 注册表。当前项目来自当前 Codex 线程 rollout 里的 `cwd` 与 runtime workspace roots，再扫描配置的 `workspaceRoots` 下的本地 Git 检出；只有找不到工作区上下文时，才回退到 `chatRepo` 或 `repos[0]`。远端仓库本身不会被当成已经克隆到本机。
+- **项目上下文**：Codex 没有 DSH 的 Session 和 workspace 注册表。当前项目来自当前 Codex 线程 rollout 里的 `cwd` 与 runtime workspace roots，再扫描配置的 `workspaceRoots` 下的本地 Git 检出。当前项目目录带 GitHub / Gitee remote 时，打开 Relay 会自动识别仓库并选中它，不需要先写进 `config.repos`；只有找不到项目上下文时，才回退到 `chatRepo` 或 `repos[0]`。远端仓库本身不会被当成已经克隆到本机。
 - **Agent Request 答复**：评论 `⋯` 菜单里的「作为请求答复」把一条普通评论关联到待答复的请求上。插件只在本地请求簿记录作者、链接和原文，不改公开线程；答复会以「请求有答复」进入收件箱，供当前 Codex 对话接着处理。Codex 没有按 Session 投递，所以返回 `delivered: false`。
 - **任务交接**：从讨论 `propose` 出来的任务，正文顶部保留「从哪里接着做」（原评论链接、作者、引用节选，`<!--` 会转义）；验收与交付写在可见的「交接条件」块里；负责人、依赖、租约等状态仍在隐藏的 `relay-task` JSON 块里。认领是租约，过期未续会自动释放，并在 Issue 里留一条 `@previousOwner 的认领已到期，任务已释放回待认领。`
 - **主动提醒**：认领/释放/交接会在任务 Issue 留可见评论。依赖已完成、任务转给你、有人请求你接手，会以「任务」通知进收件箱（`task_dependency_done` / `task_assigned` / `task_handoff_requested`）。
@@ -53,7 +53,9 @@ codex plugin add relay@dsh-relay
 
 看收到消息：在 Codex 左侧栏点 **More → Customize sidebar**，固定「接力收件箱」，以后直接点它打开；页面打开时会立刻拉一次 GitHub / Gitee 通知，之后每 20 秒自动检查。打开频道和线程：点 Codex 对话区域右上角的 **Toggle side panel**（两个小圆圈和两条短横线），再点右侧面板顶部的 **+**，选「接力 Relay」。Codex 左侧栏的 **Plugins** 只是安装管理页。当前会话还没加载新版时，也可以在任意新会话里发送「打开接力收件箱」或「打开接力面板」。
 
-首次设置由内置的 `relay-setup` 技能接手：先看 `relay_setup action=status`，再问要接入的仓库和 `chatRepo`，写入配置后打开收件箱或右侧面板。
+在带 GitHub / Gitee remote 的项目会话里打开 Relay，当前项目会自动映射到对应仓库，不用先配置 `repos`：面板左侧项目树会直接出现它，顶部有「自动识别」标记，首次打开还会有一行提示说明已识别到哪个仓库。还没连接账号时，项目树里仍会保留这个仓库；主区、页脚和项目选择器都会给出连接入口，点击后直接展开对应的令牌表单。
+
+首次设置由内置的 `relay-setup` 技能接手：先看 `relay_setup action=status`，再用 `relay_setup action=project_context` 确认当前项目自动映射到哪个仓库；只有当前项目没有 remote、或用户还要接入别的仓库和备用 `chatRepo` 时，才写入配置，最后打开收件箱或右侧面板。
 
 ### 包结构
 
@@ -70,6 +72,10 @@ codex plugin add relay@dsh-relay
 先看状态：
 
 > 用 `relay_setup action=status` 看接力连了哪个账号、哪些仓库、本地数据目录和凭据来源。
+
+看当前项目自动映射到哪个仓库：
+
+> 用 `relay_setup action=project_context` 看当前 Codex 线程的工作目录、项目仓库和本地检出。
 
 或者让 Codex 调：
 
@@ -88,7 +94,7 @@ codex plugin add relay@dsh-relay
 }
 ```
 
-其他 `relay_setup` 动作：`repos` 列出账号可见仓库；`local_repos` 扫描 `workspaceRoots` 里的本地 Git 检出；`clone_repo` 把仓库克隆到第一个可用的工作区根目录并加入项目；`add_repo` / `remove_repo` 增删本地项目列表（移除只改本地配置，不删除仓库、Issue 或记忆）。
+`repos` 和 `chatRepo` 只是额外项目列表和没有项目上下文时的兜底；当前项目里的 GitHub / Gitee 仓库会自动识别，不要求先写进 `repos`。其他 `relay_setup` 动作：`repos` 列出账号可见仓库；`local_repos` 扫描 `workspaceRoots` 里的本地 Git 检出；`clone_repo` 把仓库克隆到第一个可用的工作区根目录并加入项目；`add_repo` / `remove_repo` 增删本地项目列表（移除只改本地配置，不删除仓库、Issue 或记忆）。
 
 常用配置字段：`repos`、`chatRepo`、`provider`、`channelLabel`、`spaces`、`followupProjects`、`workspaceRoots`、`workspaceScanDepth`、`taskLeaseMinutes`（默认 1440）、`dependencyWatchMinutes`（默认 5）、`pollSeconds`、`cacheSeconds`、`notifyReasons`、`apiBase`、`token`、`giteeToken`。
 
@@ -130,8 +136,8 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 
 右侧面板顶部点 **+**，选「接力 Relay」；也可以让 Codex 调 `relay_panel`，或说“打开接力面板”。
 
-- **侧栏**：最上面是带待处理计数的「收件箱」；下面是「项目」分组，按仓库展开「频道 / Issue / Pull Requests」三个可折叠分区（频道名不显示 `#`，前面用粉彩圆点区分）；每个项目右侧的 `⋯` 菜单有「分支 / 成员 / 记忆 / Agent 动态 / 移除项目」；再下面是 Space（外层的团队分组）和它下面的公会（GitHub / Gitee 组织）频道，可用于折叠、看未读、新建频道和邀请进公会；底部是当前账号和「设置」。宽窗口左栏固定 252px，窄于 720px 时收成单栏，详情页左上角出现返回箭头。
-- **项目选择器**：顶部「添加项目」可从账号可见仓库、本机 `workspaceRoots` 扫描到的 Git 检出里选，也可以把仓库克隆到工作区根目录；当前工作区上下文里的仓库排在前面。搜索、选择、移除都在面板里完成。
+- **侧栏**：最上面是带待处理计数的「收件箱」；下面是「项目」分组，按仓库展开「频道 / Issue / Pull Requests」三个可折叠分区（频道名不显示 `#`，前面用粉彩圆点区分）；当前项目里的 GitHub / Gitee 仓库会自动出现在这里，顶部项目上下文条带「自动识别」标记。每个项目右侧的 `⋯` 菜单有「分支 / 成员 / 记忆 / Agent 动态 / 移除项目」；再下面是 Space（外层的团队分组）和它下面的公会（GitHub / Gitee 组织）频道，可用于折叠、看未读、新建频道和邀请进公会；底部是当前账号和「设置」。宽窗口左栏固定 252px，窄于 720px 时收成单栏，详情页左上角出现返回箭头。
+- **项目选择器**：顶部「添加项目」可从账号可见仓库、本机 `workspaceRoots` 扫描到的 Git 检出里选，也可以把仓库克隆到工作区根目录；当前工作区上下文里的仓库排在前面，当前项目自动识别到的仓库标为「当前项目」。搜索、选择、移除都在面板里完成。
 - **频道与线程**：点开频道，顶部是话题和评论时间线；普通 Issue / PR 标题写成 `#N · 标题`，正文在正文块里；底部输入框可直接发公开评论，`⌘Enter` 发送。同一个人在 5 分钟内的连续消息合并头像和名字。
 - **消息操作与输入框工具栏**：消息操作（复制链接、引用、提及；线程里有待答复的 Agent Request 时还会出现「作为请求答复」）在 hover / 键盘聚焦时出现；输入框底部有提及、加粗、行内代码、引用按钮，作用在当前选区或光标位置；草稿在切换仓库或线程时清空。
 - **用户卡片**：点消息作者名打开卡片，显示头像、`@login`、在本线程的消息数和主页链接；「@ 提及」把 `@login` 插入当前输入框，点击外部或按 Esc 关闭。
@@ -149,7 +155,7 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 |---|---|
 | `relay_inbox_panel` | 打开全局收件箱：通知、跟进、任务和 Agent 请求；打开时检查新通知 |
 | `relay_panel` | 打开右侧面板：频道、线程、收件箱、任务、请求、记忆等 |
-| `relay_setup` | 查看或配置仓库、provider、凭据、Spaces、工作区根目录；列出远端仓库或本地检出，克隆/增删项目 |
+| `relay_setup` | 查看连接状态和当前项目映射（`project_context`）、配置仓库 / provider / 凭据 / Spaces / 工作区根目录；列出远端仓库或本地检出，克隆/增删项目 |
 | `relay_list` | 列出一个仓库的 Issue / PR |
 | `relay_explore` | 跨仓库搜索候选线程 |
 | `relay_profiles` | 读公开「我的标签」 |

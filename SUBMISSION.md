@@ -61,7 +61,7 @@
 | --- | --- | --- | --- | --- |
 | `relay_panel` | true | false | true | 读取配置、频道、任务、跟进和本地收件箱并渲染右侧面板；读项目上下文和仓库信息，不写外部数据。 |
 | `relay_inbox_panel` | true | false | true | 读取配置、频道、任务、跟进和本地收件箱，并现场拉一次 GitHub / Gitee 通知来渲染全局收件箱；不写外部数据。 |
-| `relay_setup` | false | true | true | `configure` 写本地配置并可覆盖已有字段和令牌；`add_repo` / `remove_repo` 改本地项目列表；`status` / `repos` 会查连接。 |
+| `relay_setup` | false | true | true | `configure` 写本地配置并可覆盖已有字段和令牌；`add_repo` / `remove_repo` 改本地项目列表；`status` / `project_context` / `repos` 读取连接、当前项目和账号仓库。 |
 | `relay_list` | true | false | true | 只列仓库 Issue / PR。 |
 | `relay_explore` | true | false | true | 只搜索仓库里的 Issue / PR。 |
 | `relay_profiles` | true | false | true | 只读频道评论里的公开「我的标签」。 |
@@ -90,8 +90,8 @@
 
 | # | 场景 | 用户提示 | 预期工具 | 预期结果 |
 | --- | --- | --- | --- | --- |
-| 1 | 连接检查、项目上下文与凭据脱敏 | 检查接力连接，看看当前 Codex 项目的本地检出和已配置仓库。 | `relay_setup action=status`、`relay_setup action=local_repos`、`relay_workbench action=project_context` | 返回 provider、登录名、仓库、数据目录和凭据来源，不返回任何 token 值；`project_context` 返回当前线程 rollout 的 `cwd` / workspace root、`workspaceRoots` 扫到的 `checkouts` 和 `activeRepo`，没有本地检出时不会假装远端仓库在本机。 |
-| 2 | 打开全局收件箱与右侧面板 | 打开接力收件箱看看有没有新消息；再打开接力面板看配置的频道。 | `relay_inbox_panel`、`relay_panel` | 左侧栏固定「接力收件箱」后直接打开 `ui://relay/inbox.html`，默认是收件箱，打开时检查通知、页面可见时每 20 秒刷新；右侧面板顶部 `+` 能选「接力 Relay」，打开 `ui://relay/panel.html` 显示项目树、频道、Space 和设置；两个页面都不加载外部脚本，打开面板不会自动创建 Issue。 |
+| 1 | 连接检查、项目上下文与凭据脱敏 | 检查接力连接，看看当前 Codex 项目的本地检出和已配置仓库。 | `relay_setup action=status`、`relay_setup action=project_context`、`relay_setup action=local_repos` | 返回 provider、登录名、仓库、数据目录和凭据来源，不返回任何 token 值；`project_context` 返回当前线程 rollout 的 `cwd` / workspace root、`workspaceRoots` 扫到的 `checkouts` 和 `activeRepo`；当前项目带 GitHub / Gitee remote 时，即使 `config.repos` 为空也会映射到 `repo` / `activeRepo`，没有本地检出时不会假装远端仓库在本机。 |
+| 2 | 打开全局收件箱与右侧面板 | 打开接力收件箱看看有没有新消息；再打开接力面板看配置的频道。 | `relay_inbox_panel`、`relay_panel` | 左侧栏固定「接力收件箱」后直接打开 `ui://relay/inbox.html`，默认是收件箱，打开时检查通知、页面可见时每 20 秒刷新；右侧面板顶部 `+` 能选「接力 Relay」，在项目会话里打开 `ui://relay/panel.html` 时自动映射当前项目的 GitHub / Gitee 仓库并标出「自动识别」，`config.repos` 为空也能直接显示项目树和频道；两个页面都不加载外部脚本，打开面板不会自动创建 Issue。 |
 | 3 | 读频道并剥掉旧项目文档标记 | 列出测试仓库的频道，读「后端」频道和一条带旧文档尾标的频道。 | `relay_channel action=list`、`relay_read` | 频道只有标题、话题和评论；旧正文末尾的 `relay-channel-doc` 和旧评论末尾的 `relay-doc-proposal` 不出现在读取结果里，普通正文与评论原样返回；返回 `viewerCanWrite`；不出现 `channelDocument` / `isDocument`，也不调用 `relay_document` / `relay_conventions`（工具已移除）。 |
 | 4 | 收件箱只放行一条，并忽略自己的评论 | 看一眼收件箱，把第 1 条交给当前会话，其他的留着；我刚发的评论不要提醒我。 | `relay_inbox action=poll/list/accept` | 通知条目带 `preview`（作者与摘要）、`triggerId`，频道通知带 `isChannel`；自己发的评论不再进收件箱；只 `accept seq=1` 并返回该线程与 `handoffPrompt`，其他条目还在。 |
 | 5 | 经本人明确要求发布评论 | 读一下测试仓库的 #12，然后把我写的这句发出去：「收到，我明早补一版说明。」直接发。 | `relay_read`、`relay_reply` | 读线程后调用一次 `relay_reply`，评论与用户原句一致并带 Agent 标记，返回评论编号或链接。 |
@@ -110,7 +110,7 @@
 
 ## 演示视频脚本（约 2 分钟）
 
-1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/codex-plugins`，安装「接力 Relay」，新开会话运行 Setup，展示 `relay_setup action=status` 返回账号、仓库和凭据来源，不显示 token。
+1. 在 Codex 桌面端 Plugins 里添加 `dsh-relay/codex-plugins`，安装「接力 Relay」，新开一个带 GitHub remote 的项目会话，展示打开面板就直接出现当前项目仓库和「自动识别」提示；再运行 Setup，展示 `relay_setup action=status` 和 `project_context` 返回账号、仓库和凭据来源，不显示 token。
 2. 在 Codex 左侧栏打开「接力收件箱」（没看到就先演示 **More → Customize sidebar** 固定），展示收件箱、跟进、任务和自动检查提示，只把一条交给 Codex，其余留着。
 3. 点右侧面板顶部 `+`，选「接力 Relay」，展示侧栏、项目树、Space、频道和线程；在一条待答复的 Agent Request 旁边把普通评论「作为请求答复」关联进来，展示收件箱多出一条「请求有答复」而线程没有改动。
 4. 在任务页展示从讨论建出的任务：正文顶部的原评论链接、节选和「交接条件」；认领后显示租期，请求 bob 接手后出现编号请求和「接手」按钮。

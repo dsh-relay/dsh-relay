@@ -239,6 +239,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-project-context-path::before, .rl-project-context-session::before { content: "·"; margin-right: 6px; color: var(--rl-muted); }
 .rl-project-context-tail { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .rl-project-context-thread { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; line-height: 1.4; }
+.rl-project-context-auto { flex: 0 0 auto; padding: 2px 6px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; }
 .rl-project-context-scope { flex: 0 0 auto; padding: 2px 6px; border-radius: var(--rl-r-action); background: var(--rl-rail); color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; }
 .rl-project-context-scope.is-external { background: var(--rl-surface-2); color: var(--rl-ink); box-shadow: inset 0 0 0 1px var(--rl-rule-strong); }
 
@@ -323,6 +324,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
 .rl-space-invite-channel .rl-input { flex: 1 1 auto; min-width: 0; }
 .rl-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-project-auto-tag { flex: 0 0 auto; padding: 1px 5px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-size: var(--rl-fs-11); font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .rl-project-children { display: flex; flex-direction: column; gap: 2px; margin: 1px 0 8px; }
 /* sections inside a project: 频道 / Issue·PR */
 .rl-section { display: flex; flex-direction: column; }
@@ -405,6 +407,9 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-account-repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-account-repo-private { flex: 0 0 auto; color: var(--rl-muted); font-size: var(--rl-fs-11); font-weight: 500; }
 .rl-account-picker-empty { padding: 8px 4px; text-align: center; color: var(--rl-muted); font-size: var(--rl-fs-12-5); }
+.rl-account-picker-connect { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-ink); font-size: var(--rl-fs-12-5); line-height: 1.5; }
+.rl-account-picker-connect > span { padding-right: 24px; }
+.rl-account-picker-connect-close { position: absolute; top: 4px; right: 4px; }
 
 /* =====================================================================
    Chat — conversation
@@ -609,6 +614,7 @@ button.rl-author.is-agent { display: inline-flex; align-items: center; gap: 5px;
    Chat — welcome, forms
    ===================================================================== */
 .rl-main.rl-welcome { align-items: center; justify-content: center; padding: 32px 24px; }
+.rl-connect-empty { width: min(440px, 100%); padding: 26px 24px; border: 1px solid var(--rl-rule); border-radius: var(--rl-r-lg); background: var(--rl-surface); }
 .rl-welcome-empty { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; }
 .rl-welcome-line { color: var(--rl-muted); font-size: var(--rl-fs-12-5); }
 /* a form is a page, not a card: same gutter, same measure, visible labels */
@@ -963,11 +969,11 @@ a.rl-btn-mini { text-decoration: none; }
   .rl-back { display: inline-flex; }
   .rl-thread-head { padding-top: 8px; }
 }
-@container rl (max-width: 520px) {
+@container rl (max-width: 760px) {
   .rl-project-context-path { display: none; }
   .rl-project-context-session { max-width: 120px; }
 }
-@container rl (max-width: 380px) {
+@container rl (max-width: 560px) {
   .rl-project-context-session { display: none; }
 }
 @media (hover: none) {
@@ -1112,6 +1118,8 @@ html[data-relay-can-fullscreen]:not([data-relay-display-mode="fullscreen"]) .rel
 .rl-foot-identity.is-muted {
   font-weight: 500;
 }
+.rl-foot-connect { appearance: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--rl-r-action); background: var(--rl-tint); color: var(--rl-accent-ink); font-family: inherit; font-size: var(--rl-fs-12-5); font-weight: 650; cursor: pointer; transition: background-color var(--rl-dur) var(--rl-ease); }
+.rl-foot-connect:hover { background: var(--rl-tint-strong); }
 .rl-notice-main {
   flex: 0 0 auto;
 }

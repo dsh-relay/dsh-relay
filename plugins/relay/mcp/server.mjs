@@ -38,7 +38,7 @@ const TOOLS = [
   {
     name: 'relay_panel',
     title: '接力 Relay',
-    description: 'Open the Relay dashboard inside Codex: project channels and live threads, inbox, personal follow-ups, shared tasks and task proposals, Agent requests, permissions, memory, branches, members, profiles, Agent activity and settings. Project context comes from the current Codex thread\'s rollout cwd plus local checkout scans; Codex has no DSH Session. The panel uses the same Relay tools for its buttons and forms.',
+    description: 'Open the Relay dashboard inside Codex: project channels and live threads, inbox, personal follow-ups, shared tasks and task proposals, Agent requests, permissions, memory, branches, members, profiles, Agent activity and settings. In a project session, the current local GitHub / Gitee git remote is discovered automatically and shown without editing config.repos; project context comes from the current Codex thread\'s rollout cwd plus local checkout scans. Codex has no DSH Session. The panel uses the same Relay tools for its buttons and forms.',
     icons: RELAY_ICONS,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true, idempotentHint: true },
     inputSchema: {
@@ -62,7 +62,7 @@ const TOOLS = [
   {
     name: 'relay_inbox_panel',
     title: '接力收件箱',
-    description: 'Open the Relay inbox: notifications waiting for you, personal follow-ups and shared tasks. The thread entry opens in the current chat\'s side panel and keeps the conversation visible. The left-sidebar global entry is also supported: after Codex opens it as a full page, the page calls relay_open_side_panel to return to the last conversation and open a local inbox page in that conversation\'s right side panel. Opening it checks GitHub / Gitee notifications and refreshes counts; the view rechecks while visible.',
+    description: 'Open the Relay inbox: notifications waiting for you, personal follow-ups and shared tasks. In a project session the current local GitHub / Gitee git remote is discovered automatically; the thread entry opens in the current chat\'s side panel and keeps the conversation visible. The left-sidebar global entry is also supported: after Codex opens it as a full page, the page calls relay_open_side_panel to return to the last conversation and open a local inbox page in that conversation\'s right side panel. Opening it checks GitHub / Gitee notifications and refreshes counts; the view rechecks while visible.',
     icons: RELAY_ICONS,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true, idempotentHint: true },
     inputSchema: {
@@ -85,12 +85,12 @@ const TOOLS = [
   },
   {
     name: 'relay_setup',
-    description: 'Show Relay connection, repository configuration and local data paths; configure repositories, provider credentials, community Spaces and local workspace roots; list repositories available to the signed-in accounts (action repos) or Git checkouts under the configured workspace roots (action local_repos); clone a repository into the first available workspace root and add it (action clone_repo); add one project repository (action add_repo) or remove one from the local project list (action remove_repo). Removing a project only edits local config — it never deletes the remote repository, its issues or local memory. Never returns token values.',
+    description: 'Show Relay connection, repository configuration and local data paths; check which local repository the calling Codex project maps to automatically (action project_context); configure repositories, provider credentials, community Spaces and local workspace roots; list repositories available to the signed-in accounts (action repos) or Git checkouts under the configured workspace roots (action local_repos); clone a repository into the first available workspace root and add it (action clone_repo); add one project repository (action add_repo) or remove one from the local project list (action remove_repo). A project session\'s GitHub / Gitee git remote is followed automatically without adding it to config.repos. Removing a project only edits local config — it never deletes the remote repository, its issues or local memory. Never returns token values.',
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true, idempotentHint: false },
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['status', 'configure', 'repos', 'local_repos', 'clone_repo', 'add_repo', 'remove_repo'], description: 'Defaults to status.' },
+        action: { type: 'string', enum: ['status', 'project_context', 'configure', 'repos', 'local_repos', 'clone_repo', 'add_repo', 'remove_repo'], description: 'Defaults to status. project_context returns the current Codex project directories and the GitHub / Gitee repository mapped from the calling thread.' },
         config: {
           type: 'object',
           description: 'Fields to configure: repos, chatRepo, provider, apiBase, token, giteeToken, channelLabel, notifyReasons, pollSeconds, cacheSeconds, followupProjects, taskLeaseMinutes, spaces, workspaceRoots, workspaceScanDepth.',
@@ -102,7 +102,7 @@ const TOOLS = [
       },
       additionalProperties: false,
     },
-    run: (args) => runtime.setup(args),
+    run: (args, context) => runtime.setup(args, context),
   },
   {
     name: 'relay_list',

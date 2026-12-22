@@ -337,7 +337,7 @@
 
   function welcomeSeen() {
     try {
-      return window.localStorage.getItem('dsh-relay/welcome-seen-v2') === '1';
+      return window.localStorage.getItem('dsh-relay/welcome-seen-v3') === '1';
     } catch (_) {
       return true;
     }
@@ -345,7 +345,7 @@
 
   function dismissWelcome() {
     try {
-      window.localStorage.setItem('dsh-relay/welcome-seen-v2', '1');
+      window.localStorage.setItem('dsh-relay/welcome-seen-v3', '1');
     } catch (_) { /* private mode */ }
     setState({});
   }
@@ -1759,13 +1759,14 @@
 
   function openProjectPicker() {
     clearProjectSearchTimer();
+    const connected = !needsCredentials();
     setState({
       projectPickerOpen: true,
       projectQuery: '',
       projectProvider: 'all',
       projectSource: 'account',
       projectChoices: [],
-      projectChoicesLoading: true,
+      projectChoicesLoading: connected,
       projectChoicesError: '',
       localProjects: [],
       localRoots: [],
@@ -1779,7 +1780,7 @@
       projectActionError: '',
       removeProjectTarget: '',
     });
-    void loadProjectChoices('', { fresh: true, focus: true });
+    if (connected) void loadProjectChoices('', { fresh: true, focus: true });
     void loadLocalProjects({ background: true });
   }
 
@@ -2718,6 +2719,9 @@
       settingsError: '',
       ...(Array.isArray(result?.permissions) ? { permissions: result.permissions, permissionsError: '' } : {}),
     });
+    if (state.view === 'settings' && state.settingsTokenTab) {
+      window.setTimeout(() => root.querySelector('#relay-settings-token')?.focus?.(), 0);
+    }
   }
 
   function defaultFollowupDraft() {
@@ -2843,7 +2847,15 @@
       ...(view === 'activity' ? { activity: null, activityError: '' } : {}),
       ...(view === 'branches' ? { branches: null, branchesError: '' } : {}),
       ...(view === 'members' ? { members: null, membersError: '' } : {}),
-      ...(view === 'settings' ? { settings: null } : {}),
+      ...(view === 'settings'
+        ? {
+            settings: null,
+            settingsTokenTab: '',
+            settingsToken: '',
+            settingsError: '',
+            settingsNote: '',
+          }
+        : {}),
     };
   }
 
@@ -2902,7 +2914,8 @@
 
   /* ---- notices / labels ---- */
   function noticeHtml() {
-    if (state.error) return `<div class="rl-notice rl-error" role="alert">${escapeHtml(state.error)}</div>`;
+    const connectionOnly = needsCredentials() && state.error === state.data?.connectionError;
+    if (state.error && !connectionOnly) return `<div class="rl-notice rl-error" role="alert">${escapeHtml(state.error)}</div>`;
     if (state.busy && state.notice) return `<div class="rl-notice" role="status">${escapeHtml(state.notice)}</div>`;
     if (state.flash) return `<div class="rl-notice" role="status">${escapeHtml(state.flash)}</div>`;
     return '';
@@ -3103,10 +3116,16 @@
 
   function projectChildrenHtml(repo) {
     const target = repo || state.repo;
+    if (needsCredentials(target)) {
+      return `<section class="rl-section">
+        <div class="rl-empty rl-empty-compact"><span class="rl-empty-hint">连接 ${providerLabel(target)} 后显示频道和 Issue。</span></div>
+      </section>`;
+    }
     const channels = channelRowsForRepo(target);
     const threads = threadRowsForRepo(target);
     const issues = threads.filter((thread) => !thread.isPull);
-    const pulls = threads.filter((thread) => thread.isPull);
+    // Closed/merged PRs stay in history; the working list only shows open ones.
+  const pulls = threads.filter((thread) => thread.isPull && String(thread.state || 'open') === 'open');
     const channelsOpen = projectSectionOpen(target, 'channels');
     const issuesOpen = projectSectionOpen(target, 'issues');
     const pullsOpen = projectSectionOpen(target, 'pulls');
@@ -3194,21 +3213,24 @@
     const query = String(state.projectQuery || '').trim();
     const visible = visibleProjectChoices();
     const repos = state.data?.repos || [];
+    const projectRepo = currentProjectRepo();
     const rows = visible.map((choice) => {
       const ref = projectChoiceRef(choice);
       const provider = projectChoiceProvider(choice);
-      const configured = Boolean(choice.configured) || repos.some((item) => sameRepoRef(item, ref));
+      const autoProject = Boolean(projectRepo) && sameRepoRef(ref, projectRepo);
+      const configured = autoProject || Boolean(choice.configured) || repos.some((item) => sameRepoRef(item, ref));
       return `<button class="rl-account-repo ${configured ? 'is-configured' : ''}" type="button" role="listitem" data-project-choice="${escapeHtml(ref)}" data-configured="${configured ? 'true' : 'false'}" title="${escapeHtml(choice.description || ref)}"${state.projectActionBusy ? ' disabled' : ''}>
         <span class="rl-account-repo-provider is-${escapeHtml(provider)}">${provider === 'gitee' ? 'Gitee' : 'GitHub'}</span>
         <span class="rl-account-repo-name">${escapeHtml(repoLabel(ref))}</span>
         ${choice.source === 'local' ? '<span class="rl-account-repo-source">本地</span>' : ''}
-        ${configured ? '<span class="rl-account-repo-state">已添加</span>' : ''}
+        ${autoProject ? '<span class="rl-account-repo-state" title="当前项目自动识别">当前项目</span>' : (configured ? '<span class="rl-account-repo-state">已添加</span>' : '')}
         ${choice.private ? '<span class="rl-account-repo-private">Private</span>' : ''}
       </button>`;
     });
     const exactChoice = visible.some((choice) => sameRepoRef(projectChoiceRef(choice), query));
     if (REPO_REF_RE.test(query) && !exactChoice) {
-      const configured = repos.some((item) => sameRepoRef(item, query));
+      const configured = repos.some((item) => sameRepoRef(item, query))
+        || (Boolean(projectRepo) && sameRepoRef(query, projectRepo));
       rows.push(`<button class="rl-account-repo rl-account-repo-direct" type="button" role="listitem" data-project-direct="${escapeHtml(query)}" title="${configured ? '打开已添加的项目' : '直接添加这个仓库'}"${state.projectActionBusy ? ' disabled' : ''}>
         <span class="rl-account-repo-name">${configured ? '打开' : '直接添加'} ${escapeHtml(repoLabel(query))}</span>
       </button>`);
@@ -3226,6 +3248,7 @@
   function localProjectListHtml() {
     const tokens = String(state.projectQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     const repos = state.data?.repos || [];
+    const projectRepo = currentProjectRepo();
     const visible = (state.localProjects || []).filter((item) => {
       if (!tokens.length) return true;
       const haystack = [item.repo, item.path, item.name, projectChoiceProvider(item)].join(' ').toLowerCase();
@@ -3234,14 +3257,15 @@
     const rows = visible.map((item) => {
       const ref = projectChoiceRef(item);
       const provider = projectChoiceProvider(item);
-      const configured = Boolean(item.configured) || repos.some((entry) => sameRepoRef(entry, ref));
+      const autoProject = Boolean(projectRepo) && sameRepoRef(ref, projectRepo);
+      const configured = autoProject || Boolean(item.configured) || repos.some((entry) => sameRepoRef(entry, ref));
       return `<button class="rl-account-repo rl-local-repo ${configured ? 'is-configured' : ''}" type="button" role="listitem" data-project-choice="${escapeHtml(ref)}" data-configured="${configured ? 'true' : 'false'}" title="${escapeHtml(item.path || ref)}"${state.projectActionBusy ? ' disabled' : ''}>
         <span class="rl-account-repo-provider is-${escapeHtml(provider)}">${provider === 'gitee' ? 'Gitee' : 'GitHub'}</span>
         <span class="rl-account-repo-main">
           <span class="rl-account-repo-name">${escapeHtml(repoLabel(ref))}</span>
           <span class="rl-account-repo-path">${escapeHtml(item.path || '')}</span>
         </span>
-        ${configured ? '<span class="rl-account-repo-state">已添加</span>' : ''}
+        ${autoProject ? '<span class="rl-account-repo-state" title="当前项目自动识别">当前项目</span>' : (configured ? '<span class="rl-account-repo-state">已添加</span>' : '')}
       </button>`;
     });
     if (!rows.length) {
@@ -3298,6 +3322,15 @@
     return String(first || '').replace(/[\\/]+$/, '') === String(second || '').replace(/[\\/]+$/, '');
   }
 
+  function projectPickerConnectHtml() {
+    const target = connectionTarget();
+    return `<div class="rl-account-picker-connect" role="status">
+      <button class="rl-btn rl-icon-btn rl-account-picker-close rl-account-picker-connect-close" type="button" data-project-action="close" title="关闭" aria-label="关闭添加项目">${Icons.close(13)}</button>
+      <span>连接 ${target.label} 后搜索仓库。</span>
+      <button class="rl-btn rl-btn-primary rl-btn-mini" type="button" data-connect-provider="${target.id}">连接 ${target.label}</button>
+    </div>`;
+  }
+
   function projectPickerHtml() {
     const choices = state.projectChoices || [];
     const providers = [...new Set(choices.map((choice) => projectChoiceProvider(choice)))];
@@ -3334,10 +3367,18 @@
         </div>`
       : '';
     if (state.projectSource === 'clone') {
+      const cloneBody = needsCredentials()
+        ? projectPickerConnectHtml()
+        : `${cloneProjectHtml()}<button class="rl-btn rl-btn-icon-btn rl-account-picker-close" type="button" data-project-action="close" title="关闭" aria-label="关闭添加项目">${Icons.close(13)}</button>`;
       return `<div class="rl-account-picker" id="relay-project-picker" role="region" aria-label="添加项目">
         ${sourceTabs}
-        ${cloneProjectHtml()}
-        <button class="rl-btn rl-btn-icon-btn rl-account-picker-close" type="button" data-project-action="close" title="关闭" aria-label="关闭添加项目">${Icons.close(13)}</button>
+        ${cloneBody}
+      </div>`;
+    }
+    if (state.projectSource === 'account' && needsCredentials()) {
+      return `<div class="rl-account-picker" id="relay-project-picker" role="region" aria-label="添加项目">
+        ${sourceTabs}
+        ${projectPickerConnectHtml()}
       </div>`;
     }
     return `<div class="rl-account-picker" id="relay-project-picker" role="region" aria-label="添加项目">
@@ -3564,10 +3605,16 @@
         </div>`
         : '<div class="rl-empty rl-empty-compact"><span class="rl-empty-hint">正在打开接力…</span></div>';
     } else if (!orderedList.length) {
+      const context = state.projectContext;
+      const hasDir = hasWorkspaceContext(context);
+      const hasDetected = Boolean(context?.repo) || (Array.isArray(context?.repos) && context.repos.length > 0);
+      const emptyTitle = hasDir && !hasDetected ? '没有识别到 GitHub / Gitee 仓库' : '还没有项目';
+      const emptyHint = hasDir && !hasDetected
+        ? '给当前项目的 git 仓库加一个 remote，也可以点下方「添加项目」选一个。'
+        : '打开项目会话会自动识别，也可以点下方「添加项目」选一个。';
       projects = `<div class="rl-empty rl-empty-compact">
-        <span class="rl-empty-title">还没有项目</span>
-        <span class="rl-empty-hint">点下面的「添加项目」选一个仓库。</span>
-        <button class="rl-btn rl-btn-mini rl-empty-cta" type="button" data-add-project>${Icons.plus(13)} 添加项目</button>
+        <span class="rl-empty-title">${emptyTitle}</span>
+        <span class="rl-empty-hint">${emptyHint}</span>
       </div>`;
     } else {
       projects = orderedList.map((repo) => {
@@ -3587,10 +3634,12 @@
         const removing = Boolean(state.projectActionBusy) && sameRepoRef(state.projectActionBusy, repo);
         const label = projectDisplayLabel(repo, orderedList);
         const menuOpen = state.projectMenu === repo;
+        const autoMapped = isAutoMappedRepo(repo);
         return `<div class="rl-project-row-wrap">
             <button class="rl-project-row${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}${dropping ? ' is-drop-target' : ''}" type="button" data-repo="${escapeHtml(repo)}" data-project-toggle="${escapeHtml(repo)}" draggable="true" aria-expanded="${open ? 'true' : 'false'}" title="${escapeHtml(providerLabel(repo) + ' · ' + repoLabel(repo))}">
               <span class="rl-project-caret${open ? ' is-open' : ''}" aria-hidden="true">${Icons.chevron(12)}</span>
               <span class="rl-project-name">${escapeHtml(label)}</span>
+              ${autoMapped ? '<span class="rl-project-auto-tag" title="从当前项目的 git remote 自动识别">自动识别</span>' : ''}
               ${!open && unread ? `<span class="rl-team-unread rl-project-unread" aria-label="${unread} 个未读" title="${unread} 个项目未读">${unread > 99 ? '99+' : unread}</span>` : ''}
             </button>
             <div class="rl-menu-wrap rl-project-menu-wrap${menuOpen ? ' is-open' : ''}">
@@ -3612,7 +3661,10 @@
       }).join('');
     }
     const notice = noticeHtml();
-    let identity = '<span class="rl-foot-identity is-muted">未连接账号</span>';
+    const target = connectionTarget();
+    let identity = needsCredentials()
+      ? `<button class="rl-foot-connect" type="button" data-connect-provider="${target.id}">连接 ${target.label}</button>`
+      : '<span class="rl-foot-identity is-muted">未连接账号</span>';
     if (login) {
       const tone = avatarTone(login);
       identity = `<span class="rl-avatar rl-foot-avatar" style="background:${tone[0]};color:${tone[1]}" aria-hidden="true">${escapeHtml(String(login).slice(0, 1).toUpperCase())}</span>
@@ -5503,6 +5555,29 @@
     return savedWorkspaceRepoChoice(context) || '';
   }
 
+  function currentProjectRepo(context = state.projectContext) {
+    if (!hasWorkspaceContext(context)) return '';
+    return projectAnchor(context) || '';
+  }
+
+  function needsCredentials() {
+    if (!state.data) return false;
+    const repo = state.repo || currentProjectRepo();
+    const providers = Array.isArray(state.data.credentialProviders) ? state.data.credentialProviders : null;
+    if (repo && providers) return !providers.includes(repoProvider(repo));
+    return state.data.hasCredentials === false;
+  }
+
+  function isAutoMappedRepo(repo) {
+    const anchor = state.projectContext?.source === 'thread' ? projectAnchor(state.projectContext) : '';
+    return Boolean(anchor) && sameRepoRef(anchor, repo);
+  }
+
+  function connectionTarget(repo = state.repo || currentProjectRepo()) {
+    const id = repoProvider(repo);
+    return { id, label: id === 'gitee' ? 'Gitee' : 'GitHub' };
+  }
+
   function selectRepo(repo, explicit = '') {
     if (!repo) return;
     const source = repoSourceFor(repo, explicit);
@@ -5660,6 +5735,9 @@
       projectRepo: projectAnchor(context),
       chatRepo: defaultChatRepo(context),
     });
+    const autoAnchor = context.source === 'thread' ? projectAnchor(context) : '';
+    const autoMapped = Boolean(autoAnchor) && state.repoSource === 'project'
+      && sameRepoRef(state.repo, autoAnchor);
     const projectLine = `<div class="rl-project-context" role="status" aria-label="项目上下文" title="${escapeHtml(title)}">
       <div class="rl-project-context-main">
         <span class="rl-project-context-icon" aria-hidden="true">${Icons.note(14)}</span>
@@ -5669,6 +5747,7 @@
       </div>
       ${(repoTail || scopeLabel) ? `<div class="rl-project-context-tail">
         ${repoTail ? `<span class="rl-project-context-thread" title="${escapeHtml(repoTail)}">${escapeHtml(repoTail)}</span>` : ''}
+        ${autoMapped ? '<span class="rl-project-context-auto" title="从当前项目的 git remote 或本地检出自动识别">自动识别</span>' : ''}
         ${scopeLabel ? `<span class="rl-project-context-scope ${internal ? '' : 'is-external'}">${escapeHtml(scopeLabel)}</span>` : ''}
       </div>` : ''}
     </div>`;
@@ -5678,6 +5757,9 @@
 
   function mainHtml() {
     const contextBar = `${projectContextHtml()}${chatHintHtml()}`;
+    if (needsCredentials() && state.view !== 'settings') {
+      return `<section class="rl-main-slot" aria-label="接力">${contextBar}${connectionOnboardingHtml()}</section>`;
+    }
     const wrap = (inner) => {
       const notice = noticeHtml();
       return `<section class="rl-main-slot" aria-label="接力">${contextBar}${notice ? `<div class="rl-notice-main">${notice}</div>` : ''}${inner}</section>`;
@@ -5702,6 +5784,16 @@
         }
         return `<section class="rl-main-slot">${contextBar}<div class="rl-main"><div class="rl-empty"><span class="rl-empty-title">正在打开接力…</span></div></div></section>`;
       }
+      if (!state.repo) {
+        const hasDir = hasWorkspaceContext();
+        const emptyTitle = hasDir ? '当前项目没有识别到 GitHub / Gitee 仓库' : '还没有可显示的项目';
+        return `<section class="rl-main-slot">${contextBar}${notice ? `<div class="rl-notice-main">${notice}</div>` : ''}
+          <div class="rl-main"><div class="rl-empty">
+            <span class="rl-empty-title">${emptyTitle}</span>
+            <button class="rl-btn rl-btn-mini rl-empty-cta" type="button" data-add-project>${Icons.plus(13)} 添加项目</button>
+          </div></div>
+        </section>`;
+      }
       return `<section class="rl-main-slot">${contextBar}${notice ? `<div class="rl-notice-main">${notice}</div>` : ''}
         <div class="rl-main"><div class="rl-empty">
           <span class="rl-empty-title">选择一个频道</span>
@@ -5713,9 +5805,32 @@
     return `<section class="rl-main-slot" aria-label="接力">${contextBar}${notice ? `<div class="rl-notice-main">${notice}</div>` : ''}${threadHtml()}</section>`;
   }
 
+  function connectionOnboardingHtml() {
+    const target = connectionTarget();
+    const repo = state.repo || currentProjectRepo();
+    const title = repo
+      ? `连接 ${target.label} 后打开当前项目`
+      : `连接 ${target.label} 后打开接力`;
+    const hint = repo
+      ? `已自动识别 ${repoLabel(repo)}，不用手动添加。连接账号后，会直接读取这个仓库的频道、Issue 和 PR。`
+      : '连接账号后，在带 GitHub / Gitee remote 的项目会话里打开，会自动识别仓库，不用手动添加。';
+    return `<div class="rl-main rl-welcome">
+      <div class="rl-empty rl-connect-empty">
+        <span class="rl-empty-title">${escapeHtml(title)}</span>
+        <span class="rl-empty-hint">${escapeHtml(hint)}</span>
+        <button class="rl-btn rl-btn-primary rl-empty-cta" type="button" data-connect-provider="${target.id}">连接 ${escapeHtml(target.label)}</button>
+      </div>
+    </div>`;
+  }
+
   function chatHintHtml() {
-    if (!state.data || hasWorkspaceContext() || state.repoSource === 'manual') return '';
-    return '<div class="rl-chat-hint">接力跟着当前项目的 git 仓库走（GitHub / Gitee）。当前会话不在本地项目里 —— 打开一个项目会话，或在左侧「添加项目」选一个仓库。</div>';
+    if (!state.data || state.repoSource === 'manual') return '';
+    const context = state.projectContext;
+    if (!hasWorkspaceContext(context)) {
+      return '<div class="rl-chat-hint">接力会跟随当前项目里的 GitHub / Gitee 仓库。当前会话不在本地项目里 —— 打开项目会话会自动识别；也可以在左侧「添加项目」选一个仓库。</div>';
+    }
+    if (projectAnchor(context)) return '';
+    return '<div class="rl-chat-hint">当前项目没有找到 GitHub / Gitee remote。给这个 git 仓库加一个 remote，或在左侧「添加项目」选一个仓库。</div>';
   }
 
   function fieldIdentity(node) {
@@ -5804,9 +5919,15 @@
     const welcomeRepo = state.repo || state.data?.repo || state.data?.chatRepo
       || (Array.isArray(state.data?.repos) ? state.data.repos[0] : '') || '';
     const showWelcome = Boolean(state.data?.login) && !welcomeSeen() && Boolean(welcomeRepo);
+    const autoProject = state.repoSource === 'project' && state.projectContext?.source === 'thread'
+      ? projectAnchor(state.projectContext)
+      : '';
+    const welcomeText = autoProject
+      ? `已连接到接力。当前项目的 ${providerLabel(autoProject)} 仓库 <strong>${escapeHtml(repoLabel(autoProject))}</strong> 已自动识别，不用手动添加。`
+      : '已连接到接力。在带 GitHub / Gitee 仓库的项目会话里打开，会自动识别当前项目。';
     root.className = 'relay-shell rl-root';
     root.innerHTML = `<div class="rl-chat-hint rl-welcome-card"${showWelcome ? '' : ' hidden'}>
-      <span class="rl-grow">已连接到接力。</span>
+      <span class="rl-grow">${welcomeText}</span>
       <button type="button" class="rl-btn rl-btn-ghost rl-btn-mini" data-dismiss-welcome>知道了</button>
     </div>
     <div class="rl-body ${hasSelection ? 'has-selection' : ''}">
@@ -6836,6 +6957,14 @@
     } catch (_) {}
   }
 
+  function openConnectionSettings(provider) {
+    const id = provider === 'gitee' ? 'gitee' : 'github';
+    closeProjectPicker();
+    if (state.view !== 'settings') switchView('settings');
+    setState({ settingsTokenTab: id, settingsToken: '', settingsError: '', settingsNote: '' });
+    if (state.settings) window.setTimeout(() => root.querySelector('#relay-settings-token')?.focus?.(), 0);
+  }
+
   function saveSettingsToken(provider) {
     if (state.settingsBusy) return;
     const token = String(root.querySelector('#relay-settings-token')?.value || '').trim();
@@ -6888,6 +7017,9 @@
 
   function bind() {
     root.querySelectorAll('[data-dismiss-welcome]').forEach((node) => node.addEventListener('click', () => dismissWelcome()));
+    root.querySelectorAll('[data-connect-provider]').forEach((node) => node.addEventListener('click', () => {
+      openConnectionSettings(node.dataset.connectProvider);
+    }));
     root.querySelectorAll('[data-nav]').forEach((node) => node.addEventListener('click', () => {
       const nav = node.dataset.nav;
       if (nav === 'channels') {
@@ -7040,6 +7172,7 @@
           focusProjectSearch();
         }
       } else if (source === 'account') {
+        if (needsCredentials()) return;
         if (!state.projectChoices.length && !state.projectChoicesLoading) {
           void loadProjectChoices('', { focus: true });
         } else {
@@ -8105,11 +8238,13 @@
 
   function snapshotIdentity(payload, previous = {}) {
     const data = {};
-    for (const key of ['login', 'provider', 'repos', 'chatRepo', 'repo', 'spaces']) {
+    for (const key of ['login', 'provider', 'repos', 'chatRepo', 'repo', 'spaces', 'hasCredentials', 'credentialProviders']) {
       data[key] = payload[key] !== undefined ? payload[key] : previous[key];
     }
     if (!Array.isArray(data.repos)) data.repos = [];
     if (!Array.isArray(data.spaces)) data.spaces = [];
+    if (typeof data.hasCredentials !== 'boolean') data.hasCredentials = true;
+    if (!Array.isArray(data.credentialProviders)) data.credentialProviders = null;
     data.connectionError = payload.connectionError ? String(payload.connectionError) : '';
     return data;
   }

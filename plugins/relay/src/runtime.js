@@ -576,7 +576,7 @@ export class RelayRuntime {
       this.tokens = { github: githubToken || '', gitee: giteeToken || '' }
       this.clients = clients
       if (!Object.keys(clients).length) {
-        this.connectionError = 'No GitHub or Gitee credentials are available.'
+        this.connectionError = '还没有连接 GitHub 或 Gitee。请在面板「设置」里填写令牌；GitHub 也可以先在本机运行 gh auth login。'
         this.service = null
         return this
       }
@@ -646,7 +646,7 @@ export class RelayRuntime {
 
   requireService() {
     if (!this.service) {
-      throw new Error(`Relay is not connected. ${this.connectionError || 'Configure a repository and credentials with relay_setup.'}`)
+      throw new Error(`接力还没连接。${this.connectionError || '请先用 relay_setup 配置仓库和凭据。'}`)
     }
     return this.service
   }
@@ -932,7 +932,7 @@ export class RelayRuntime {
     return `${parsed.provider}:${parsed.bare.toLowerCase()}`
   }
 
-  async setup(args = {}) {
+  async setup(args = {}, context = {}) {
     await this.init()
     const action = args.action || 'status'
     if (action === 'status') {
@@ -966,6 +966,9 @@ export class RelayRuntime {
         },
       }
     }
+    if (action === 'project_context') {
+      return this.projectContext(args, context)
+    }
     if (action === 'local_repos') {
       return this.localProjects()
     }
@@ -979,7 +982,7 @@ export class RelayRuntime {
       const configured = Array.isArray(this.config.repos) ? [...this.config.repos] : []
       const provider = this.config.provider === 'gitee' ? 'gitee' : 'github'
       if (!this.service) {
-        return { repos: [], configured, provider, error: this.connectionError || 'Relay is not connected.' }
+        return { repos: [], configured, provider, error: this.connectionError || '接力还没连接。' }
       }
       let choices = []
       let error = ''
@@ -1097,7 +1100,7 @@ export class RelayRuntime {
       await this.connect({ force: true })
       return this.setup({ action: 'status' })
     }
-    throw new Error('action must be status, configure, repos, local_repos, clone_repo, add_repo or remove_repo')
+    throw new Error('action must be status, project_context, configure, repos, local_repos, clone_repo, add_repo or remove_repo')
   }
 
   tasksFor() {
@@ -2597,6 +2600,8 @@ export class RelayRuntime {
       followups: (await this.followups.list().catch(() => [])).map(summarizeFollowup),
       proposals,
       projectContext,
+      hasCredentials: Object.values(this.clients).some(Boolean),
+      credentialProviders: Object.keys(this.clients),
       connectionError: status.connectionError || channelError,
     }
   }
@@ -2666,6 +2671,8 @@ export class RelayRuntime {
       activity,
       invitations,
       projectContext,
+      hasCredentials: Object.values(this.clients).some(Boolean),
+      credentialProviders: Object.keys(this.clients),
       ...(invitationsError ? { invitationsError } : {}),
       connectionError: errors.join(' · '),
       polledAt: new Date().toISOString(),

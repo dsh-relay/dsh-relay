@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import readline from 'node:readline'
@@ -58,6 +58,7 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   assert.deepEqual(inboxPanel._meta['openai/ui'].entrypoints, [{ type: 'thread' }, { type: 'global' }])
   assert.equal(inboxPanel._meta['openai/iconStyle'], 'color')
   assert.equal(inboxPanel._meta['openai/outputTemplate'], 'ui://relay/inbox.html')
+  assert.ok(listed.result.tools.find((tool) => tool.name === 'relay_setup').inputSchema.properties.action.enum.includes('project_context'))
   assert.ok(listed.result.tools.some((tool) => tool.name === 'relay_request'))
   assert.ok(listed.result.tools.some((tool) => tool.name === 'relay_inbox'))
   for (const tool of listed.result.tools) {
@@ -132,6 +133,8 @@ test('MCP server exposes the Relay toolset and can use offline memory', async (t
   assert.ok(Array.isArray(inboxPanelResult.result.structuredContent.followups))
   assert.ok(Array.isArray(inboxPanelResult.result.structuredContent.tasks))
   assert.equal(typeof inboxPanelResult.result.structuredContent.polledAt, 'string')
+  assert.equal(inboxPanelResult.result.structuredContent.hasCredentials, false)
+  assert.deepEqual(inboxPanelResult.result.structuredContent.credentialProviders, [])
   assert.equal(typeof inboxPanelResult.result.structuredContent.connectionError, 'string')
 
   await call('relay_memory_write', {
@@ -208,4 +211,81 @@ test('MCP channels round-trip a topic through a mock GitHub without creating ext
   assert.match(mock.state.comments.get(Number(number)).find((comment) => String(comment.id) === String(askedComment.id)).body, /<!-- relay-request /)
   const missing = await request('tools/call', { name: 'relay_document', arguments: { action: 'read' } })
   assert.equal(missing.result.isError, true)
+})
+
+test('MCP project_context maps the calling thread GitHub remote with empty repos', async (t) => {
+  const mock = await startMockGitHub()
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-mcp-project-'))
+  const threadId = '11111111-2222-4333-8444-555555555555'
+  const codexHome = join(directory, 'codex-home')
+  const checkout = join(directory, 'workspace', 'demo')
+  await mkdir(checkout, { recursive: true })
+  execFileSync('git', ['init', '-q', checkout])
+  execFileSync('git', ['-C', checkout, 'remote', 'add', 'origin', 'https://github.com/acme/demo.git'])
+  const sessionDir = join(codexHome, 'sessions', '2026', '12', '21')
+  await mkdir(sessionDir, { recursive: true })
+  await writeFile(join(sessionDir, `rollout-2026-12-21T10-00-00-${threadId}.jsonl`), JSON.stringify({
+    type: 'session_meta',
+    payload: { id: threadId, cwd: checkout, title: '登录页修复' },
+  }) + '\n')
+  const configPath = join(directory, 'config.json')
+  await writeFile(configPath, JSON.stringify({
+    provider: 'github',
+    repos: [],
+    token: 'test-token',
+    apiBase: mock.url,
+    cacheSeconds: 0,
+  }))
+  const child = spawn(process.execPath, [join(pluginRoot, 'mcp', 'server.mjs')], {
+    env: {
+      ...process.env,
+      CODEX_RELAY_CONFIG: configPath,
+      CODEX_RELAY_STATE_DIR: directory,
+      CODEX_HOME: codexHome,
+      CODEX_RELAY_NO_GH: '1',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  t.after(async () => {
+    child.kill()
+    await mock.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+  const lines = readline.createInterface({ input: child.stdout })
+  const pending = new Map()
+  lines.on('line', (line) => {
+    const message = JSON.parse(line)
+    pending.get(message.id)?.(message)
+    pending.delete(message.id)
+  })
+  let id = 0
+  const request = (method, params) => new Promise((resolve, reject) => {
+    id += 1
+    pending.set(id, resolve)
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    setTimeout(() => reject(new Error(`timeout: ${method}`)), 3000).unref()
+  })
+  const call = async (name, args, meta = {}) => {
+    const response = await request('tools/call', {
+      name,
+      arguments: args,
+      _meta: { threadId, ...meta },
+    })
+    if (response.result.isError) throw new Error(response.result.content[0].text)
+    return JSON.parse(response.result.content[0].text)
+  }
+
+  await request('initialize', { protocolVersion: '2025-03-26' })
+  const mapped = await call('relay_setup', { action: 'project_context' })
+  assert.equal(mapped.source, 'thread')
+  assert.equal(mapped.repo, 'acme/demo')
+  assert.equal(mapped.projectRepo, 'acme/demo')
+
+  const panel = await call('relay_panel', {})
+  assert.deepEqual(panel.repos, [])
+  assert.equal(panel.repo, 'acme/demo')
+  assert.equal(panel.projectContext.repo, 'acme/demo')
+  assert.equal(panel.hasCredentials, true)
+  assert.deepEqual(panel.credentialProviders, ['github'])
+  assert.ok(panel.channels.some((channel) => channel.title === '#后端'))
 })

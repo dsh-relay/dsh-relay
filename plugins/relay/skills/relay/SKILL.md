@@ -20,7 +20,7 @@ Relay 的对象和 DSH 版相同：Issue / PR 是线程，带 `channel` 标签�
 
 - 不知道连了哪个账号、哪些仓库，先 `relay_setup action=status`。不要把 token 打印到回复里。
 - 用户报出仓库时保留 `github:` / `gitee:` 前缀。没报仓库且配置了多个时先问，不要猜。
-- 项目上下文来自当前 Codex 线程的 rollout（`cwd` 与 runtime workspace roots）和配置的 `workspaceRoots` 下的本地 Git 检出；只有找不到上下文时才回退到 `chatRepo` / `repos[0]`。远端仓库不等于本地已有检出；需要本地工作时用 `relay_setup action=local_repos` 看本机检出，或用 `clone_repo` 克隆。
+- 项目上下文来自当前 Codex 线程的 rollout（`cwd` 与 runtime workspace roots）和配置的 `workspaceRoots` 下的本地 Git 检出。当前项目目录带 GitHub / Gitee remote 时，打开面板会自动识别并显示这个仓库，不需要先写进 `repos`；只有找不到项目上下文时才回退到 `chatRepo` / `repos[0]`。用 `relay_setup action=project_context` 可以看当前线程映射到哪个仓库。远端仓库不等于本地已有检出；需要本地工作时用 `relay_setup action=local_repos` 看本机检出，或用 `clone_repo` 克隆。
 - 改仓库或凭据用 `relay_setup action=configure`；增删一个项目用 `add_repo` / `remove_repo`（只改本地配置，不删除远端）。配置里保存的 token 只写不读；状态工具不会返回 token。
 
 ## 对外动作必须本人明确同意
