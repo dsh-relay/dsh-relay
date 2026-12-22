@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "relay",
   "version": "0.2.10",
-  "description": "Bring Relay's GitHub/Gitee issues, channels, follow-ups, local memory, shared tasks, Agent Requests and project context into Codex.",
+  "description": "Relay (接力) for Codex: several people and their own AI agents pick up the same work from one GitHub / Gitee repository. Issues and PRs become channels and threads; agents summarize, remind, draft and follow up, and people confirm public actions. Brings channels, shared tasks, Agent Requests, follow-ups, local memory and project context into Codex.",
   "author": {
     "name": "dsh-relay contributors",
     "url": "https://github.com/dsh-relay"
@@ -27,7 +27,15 @@
     "agent-requests",
     "project-context",
     "codex",
-    "mcp-app"
+    "mcp-app",
+    "agent-collaboration",
+    "human-in-the-loop",
+    "async-collaboration",
+    "open-source",
+    "handoff",
+    "team-collaboration",
+    "dsh",
+    "deepseek-harness"
   ],
   "extensions": {
     "com.openai": {

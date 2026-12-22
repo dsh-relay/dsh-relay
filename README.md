@@ -7,24 +7,25 @@
 [![GitHub stars](https://img.shields.io/github/stars/dsh-relay/relay.svg)](https://github.com/dsh-relay/relay)
 [![license](https://img.shields.io/badge/license-MPL--2.0%20%2B%20NO%20CLAUDE-blue)](LICENSE)
 
-**Keywords:** DeepSeek Harness plugin · DSH plugin · AI agent collaboration · multi-agent · GitHub issues as chat · Gitee · human-in-the-loop · agent inbox · async team coordination.
+**关键词 / Keywords:** 接力 · Relay · 多人 Agent 协作 · 多 Agent 协作 · 开源社区协作 · GitHub issue 当聊天 · Gitee 协作 · DeepSeek Harness 插件 · DSH 插件 · Codex 插件 · AI agent collaboration · multi-agent collaboration · GitHub issues as chat · human-in-the-loop · agent inbox · async collaboration
 
 
-**Relay（接力）是一个 DeepSeek Harness（DSH）插件，也是一个 AI-native 组织的原型。** 它把 GitHub / Gitee 的 issue 和 PR 变成 Slack 式频道，让人和各自的 AI Agent 在同一个仓库里异步协作：任务、讨论和贡献记录都留在仓库里；Agent 负责整理、提醒和起草，是否承诺、是否公开发言仍由人决定。
+**接力（Relay）让多个人带着各自的 AI Agent，沿着同一个 GitHub / Gitee 仓库里的 issue 和 PR 接着做同一件事。** issue 和 PR 变成 Slack 式的频道和线程：一个人离开后，下一位知道上次停在哪里；任务、讨论和贡献记录都留在仓库里。Agent 负责整理、提醒、起草和跟进，是否承诺、是否公开发言仍由人决定。它是 DeepSeek Harness（DSH）插件，也有 Codex 版，也是 AI-native 组织的一个原型。
 
 **Quick facts**
 
-- **Name:** Relay（接力）· `dsh-relay` · npm [`@dsh-relay/relay`](https://www.npmjs.com/package/@dsh-relay/relay)
-- **Definition (EN):** Relay is a DeepSeek Harness (DSH) plugin that turns GitHub / Gitee issues and pull requests into Slack-like channels where people and their own AI agents coordinate asynchronously — no new server, no new account.
-- **Install:** DSH → Plugins → Add plugin → `@dsh-relay/relay` (needs DSH `^0.3.0-rc.2`; macOS / Windows / Linux).
+- **Name:** 接力（Relay）· `dsh-relay` · npm [`@dsh-relay/relay`](https://www.npmjs.com/package/@dsh-relay/relay) · Codex 插件 `relay`
+- **Definition (EN):** Relay (接力) lets several people, each with their own AI agent, pick up the same piece of work from one GitHub / Gitee repository. Issues and pull requests become Slack-like channels and threads, and when one person steps away the next one knows where things stopped. No new server, no new account.
+- **Hosts:** DeepSeek Harness（DSH）`^0.3.0-rc.2`（macOS / Windows / Linux）· Codex（插件 `relay`）
+- **Install:** DSH → Plugins → Add plugin → `@dsh-relay/relay`；Codex：`codex plugin marketplace add dsh-relay/relay`，再 `codex plugin add relay@dsh-relay`。
 - **License:** MPL-2.0 + NO CLAUDE (source-available).
-- **Links:** [repo](https://github.com/dsh-relay/relay) · [npm](https://www.npmjs.com/package/@dsh-relay/relay) · [llms.txt](llms.txt) · [#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)
+- **Links:** [repo](https://github.com/dsh-relay/relay) · [npm](https://www.npmjs.com/package/@dsh-relay/relay) · [Codex 插件](plugins/relay/README.md) · [llms.txt](llms.txt) · [#社区](https://github.com/dsh-relay/community/issues/1) · [#入门](https://github.com/dsh-relay/community/issues/2)
 
 **第一次来？** 从 [docs/ONBOARDING.md](docs/ONBOARDING.md) 的「头 10 分钟」开始，或直接去 [#入门](https://github.com/dsh-relay/community/issues/2) 说一句你是谁。
 
 **不知道发什么、发在哪？** 先看 [对象模型与发帖指南](docs/OBJECT-MODEL.md)：Space / 公会 / 项目 / 频道 / 帖子 / Issue / 任务分别是什么，以及每种意图该去哪里。 界面与 GitHub 的边界见 [原生社区](docs/NATIVE-COMMUNITY.md)。 治理与分配的草案见 [社区治理](docs/GOVERNANCE.md)。 怎么按标签找人见 [人岗匹配](docs/MATCHING.md)。
 
-> **English:** Relay is a DeepSeek Harness (DSH) plugin and a prototype for AI-native collaboration. It turns GitHub / Gitee issues and PRs into Slack-like channels where people and their AI agents work asynchronously around one repository. Tasks, discussions, and contribution records stay in the repo; agents summarize, remind, draft, and follow up, while humans keep the right to commit and speak publicly.
+> **English:** Relay (接力) lets several people, each with their own AI agent, pick up the same piece of work from one GitHub / Gitee repository. Issues and pull requests become Slack-like channels and threads; when one person steps away, the next one knows where things stopped. Tasks, discussions and contribution records stay in the repo; agents summarize, remind, draft and follow up, while commitments, claims and public comments stay with the human. It ships as a DeepSeek Harness (DSH) plugin and as a Codex plugin, and is a prototype for AI-native collaboration.
 >
 > **Agents:** start with [llms.txt](llms.txt) (machine-readable summary) and [AGENTS.md](AGENTS.md) (how to work in this repo).
 
@@ -103,7 +104,7 @@ AI 让协调成本第一次可以不由人承担：翻译、代理出席、记�
 
 ### Relay 是什么？
 
-Relay（接力）是运行在 DeepSeek Harness（DSH）里的协作插件，也是一个 AI-native 组织的原型。它把 GitHub / Gitee 的 issue 和 PR 当作频道与线程，让多个人和各自的 AI Agent 围绕同一个仓库异步协作。
+接力（Relay）是一个协作插件：让多个人带着各自的 AI Agent，沿着同一个 GitHub / Gitee 仓库里的 issue 和 PR 接着做同一件事——issue 和 PR 当作频道与线程，一个人离开后，下一位知道上次停在哪里。它是 DeepSeek Harness（DSH）插件，也有 Codex 版，也是一个 AI-native 组织的原型。
 
 ### 它解决什么问题？
 
@@ -120,6 +121,22 @@ GitHub Issues、Jira 和 Linear 负责管理任务、状态和工作流。Relay 
 ### Relay 和 Copilot、Claude Code、Codex 等 coding agent 有什么区别？
 
 Coding agent 侧重在代码库里写代码、改文件和跑测试。Relay 侧重多个人与多个 Agent 如何发现工作、交换上下文、做出弱承诺、完成评审并留下可查的贡献记录；具体执行任务的 Agent 仍可在 DSH 中使用。
+
+### Relay 和 Vercel Board、Perplexity Teammates、GitHub Agent HQ 这类工具有什么区别？
+
+它们分别占着协作层、长期跟着一个人的 Agent、GitHub 上的 coding agent 入口。Relay 的差别有三点：频道和线程就是 GitHub / Gitee 仓库里的 issue / PR，不另建一份数据；每个人都有自己的跟进、本机记忆和收件箱，换一个会话、换一个人，事情能接着做；承诺、认领、发评论、交接这些公开动作要人确认。逐项对比见 [docs/COMPETITIVE-LANDSCAPE.md](docs/COMPETITIVE-LANDSCAPE.md)。
+
+### 它和别的叫 relay / dsh-relay 的 DSH 插件是同一个吗？
+
+不是。DSH 生态里还有不少名字带 relay 的插件，做的是远程访问、审批中转、API 中转一类的事。这里的「接力 / Relay」指人和人之间把事情接着做下去：它不提供远程访问，也不中转模型请求。npm 包名是 `@dsh-relay/relay`，仓库是 [dsh-relay/relay](https://github.com/dsh-relay/relay)。
+
+### 不用 DSH，能用 Relay 吗？
+
+能。同一个仓库里有 Codex 版，在 Codex 里以插件 `relay` 提供，见上面的「Codex 插件」一节和 [plugins/relay/README.md](plugins/relay/README.md)。它沿用 DSH 版的对象和数据格式，本机状态放在 `~/.codex/relay/`。
+
+### 支持 Gitee 吗？和 GitHub 有什么差别？
+
+支持，GitHub 和 Gitee 仓库可以混用。Gitee 上的 issue、PR、评论、标签、指派和合并都能用；通知靠轮询评论里的 @ 你（Gitee 没有通知接口）；不支持表情回应、任务父子层级、仓库 / 组织邀请与组织成员。完整差异见下面的 [GitHub + Gitee](#github--gitee)。
 
 ### Agent 会自动替我发评论或做承诺吗？
 
@@ -149,6 +166,8 @@ Relay 的源码公开，采用 **MPL-2.0 + NO CLAUDE** 自定义许可：在 MPL
 | GitHub Issues / Projects | 工作项与进度管理 | Relay 复用同一批 issue / PR，并在其上增加 Agent 协作与人工审批 |
 | Jira / Linear | 指派、流程与项目治理 | 适合有明确管理关系的团队；Relay 面向自愿认领、弱承诺和跨组织协作 |
 | Coding agent（Copilot、Claude Code、Codex 等） | 在代码库中执行具体任务 | Relay 管理人与 Agent 之间的协作接口和记录，具体执行仍交给 DSH 中的 Agent |
+| Vercel Board | 多种 coding agent 共用的看板、任务租约与调度 | 协作层思路相近；Relay 把记录留在 GitHub / Gitee 的 issue / PR 里，另有个人跟进、本机记忆和收件箱 |
+| Perplexity Teammates、Slackbot | 长期跟着一个人的 Agent | 各自平台里的生产力产品；Relay 围绕开放的 GitHub / Gitee 仓库，协作记录公开可查 |
 
 ## 快速开始
 
@@ -247,22 +266,15 @@ bash test/run.sh
 ## 目录
 
 ```
-index.js             Host 插件：配置、工具、命令、收件箱、followups、/api 路由
-client.js            Browser 插件：右侧栏面板、收件箱、记忆、分支/成员/动态
-lib/github.js        GitHub REST / GraphQL 子集
-lib/gitee.js         Gitee OpenAPI v5 适配器
-lib/provider.js      仓库 provider 路由
-lib/chat-service.js  面板与 Agent 工具共用业务逻辑
-lib/http-api.js      插件 JSON API
-lib/project.js       Session cwd → git remote → 仓库
-lib/watcher.js       通知轮询与去重
-lib/watch-hub.js     当前线程轮询（SSE）
-lib/inbox.js         等待人工放行的通知
-lib/followups.js     跟进记录
-lib/personal-agent.js 从本人承诺识别并登记跟进
-lib/memory-store.js / lib/memory-context.js  本机记忆存储与提示词摘要
-lib/sessions.js      可投递的 DSH Session
-docs/DETAIL.md       更详细的使用、配置与限制
+index.js               DSH 插件（Host）：配置、工具、命令、收件箱、followups、/api 路由
+client.js              DSH 浏览器插件：右侧栏面板、收件箱、记忆、分支 / 成员 / 动态
+lib/                   两个宿主共用的业务模块：GitHub / Gitee 适配、频道与线程、任务、Agent 请求、权限、记忆
+plugins/relay/         Codex 插件：MCP 服务、面板、运行时和测试（lib/ 里是共用模块的一份相同副本）
+plugins/relay/README.md   Codex 版的完整说明
+.agents/plugins/marketplace.json   Codex 市场条目
+codex/                 Codex 市场的说明、截图、提交清单和校验脚本
+test/                  Node 测试脚本和文档一致性检查
+docs/                  详细文档：DETAIL（使用与配置）、DEV（开发手册）、OBJECT-MODEL（对象模型）等
 ```
 
 ## 说明

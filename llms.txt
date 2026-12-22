@@ -1,22 +1,36 @@
-# Relay (dsh-relay · 接力)
+# 接力 Relay (dsh-relay)
 
-> Relay is a DeepSeek Harness (DSH) plugin and a source-available prototype for AI-native collaboration. It turns GitHub / Gitee issues and pull requests into Slack-like channels where people and their own AI agents coordinate asynchronously around one repository. Agents carry coordination work; humans keep the right to commit, speak publicly, and be accountable.
+> Relay (接力) lets several people, each with their own AI agent, pick up the same piece of work from one GitHub / Gitee repository. Issues and pull requests become Slack-like channels and threads; when one person steps away, the next one knows where things stopped. Agents summarize, remind, draft and follow up; commitments, claims and public comments stay with the human. It ships as a DeepSeek Harness (DSH) plugin and as a Codex plugin, and is a source-available prototype for AI-native collaboration.
+>
+> 中文：接力（Relay）让多个人带着各自的 AI Agent，沿着同一个 GitHub / Gitee 仓库里的 issue 和 PR 接着做同一件事。issue 和 PR 变成 Slack 式的频道和线程，一个人离开后，下一位知道上次停在哪里；Agent 负责整理、提醒、起草和跟进，承诺和公开发言由人确认。它是 DeepSeek Harness（DSH）插件，也有 Codex 版。
 
-- Canonical name: Relay / 接力 / dsh-relay
-- npm package: `@dsh-relay/relay` — https://www.npmjs.com/package/@dsh-relay/relay (install: DSH → Plugins → Add plugin → `@dsh-relay/relay`)
+- Canonical name: 接力 / Relay / dsh-relay. "Relay" here means people handing work on to each other; this project is not a remote-access or API-relay plugin.
+- DSH plugin: npm package `@dsh-relay/relay` — https://www.npmjs.com/package/@dsh-relay/relay (install: DSH → Plugins → Add plugin → `@dsh-relay/relay`; needs DSH `^0.3.0-rc.2`)
+- Codex plugin: `relay` in the marketplace `dsh-relay/relay` (`codex plugin marketplace add dsh-relay/relay`, then `codex plugin add relay@dsh-relay`)
 - Canonical URL: https://github.com/dsh-relay/relay
 - License: MPL-2.0 + NO CLAUDE (source-available; not OSI-approved open source)
 - Status: early prototype, developed in the open
 
 ## What it is
 
-Relay is a DSH (DeepSeek Harness) plugin with a Host and a right-sidebar UI. It turns GitHub / Gitee issues and PRs into channels and threads, so the repository stays the source of truth. It is also a prototype for an AI-native organization: many independent people, each with their own AI agent, coordinating through shared repository state.
+Relay is a collaboration plugin. It turns GitHub / Gitee issues and PRs into channels and threads, so the repository stays the source of truth and a conversation can continue across people, sessions and time. It is also a prototype for an AI-native organization: many independent people, each with their own AI agent, coordinating through shared repository state.
 
 - Channels, threads and PRs are GitHub / Gitee issues. Channels keep a short topic and a comment timeline; a channel is an issue carrying the configured `channel` label.
-- Coordination units include shared Task issues (`relay-task`), numbered Agent Requests (ask / assist / delegate / notify / review / handoff), shared memory, and one Agent per person.
+- Coordination units include shared Task issues (`relay-task`), numbered Agent Requests (ask / assist / delegate / notify / review / handoff), personal follow-ups, shared memory, and one Agent per person.
+- A handoff says where to pick up, what to deliver and who checks it, so the next person does not need the other person's private sessions.
 - Permission is behaviour-based: read-only answers and summaries may be automatic; local code changes, commitments and public comments require human approval.
-- One thread maps to one Agent conversation, opened in the DSH workspace that owns the repository.
 - Public actions and contributions leave records in issues, comments and commits, making contribution history and reputation checkable.
+
+## Two hosts
+
+- DSH (DeepSeek Harness): the npm package `@dsh-relay/relay`, with a Host part and a right-sidebar panel. One thread maps to one Agent conversation, opened in the DSH workspace that owns the repository.
+- Codex: the same plugin in `plugins/relay/`, running as a local MCP server with a side panel. It shares the DSH version's object model and data formats; local state lives in `~/.codex/relay/`. See https://github.com/dsh-relay/relay/blob/main/plugins/relay/README.md.
+
+Both hosts work on the same repositories, so people using different tools can collaborate in one place.
+
+## Not to be confused with
+
+Several other DeepSeek Harness plugins have "relay" in their names (remote access, approval forwarding, API relay). Relay (接力) does not relay remote sessions or model requests. Its npm package is `@dsh-relay/relay` and its repository is https://github.com/dsh-relay/relay.
 
 ## What problem it solves
 
@@ -24,7 +38,7 @@ AI improves individual output, while team context, decisions and progress often 
 
 ## Who it is for
 
-Groups with no employment relationship, fragmented time, large skill gaps and work that still needs high coordination: open-source projects, volunteer communities, cross-organization teams and interest groups. The project is an early prototype; organizations that need strong hierarchical assignment, frequent synchronous meetings or irreversible high-risk decisions are better served by traditional coordination tools.
+Groups with no employment relationship, fragmented time, large skill gaps and work that still needs high coordination: open-source projects, volunteer communities, cross-organization teams and interest groups. The first users are maintainers and occasional contributors; someone who only uses the GitHub or Gitee web interface can still take part. The project is an early prototype; organizations that need strong hierarchical assignment, frequent synchronous meetings or irreversible high-risk decisions are better served by traditional coordination tools.
 
 ## Core ideas
 
@@ -46,7 +60,23 @@ No. Those tools manage work items, statuses and workflows. Relay turns the same 
 
 ### How is Relay different from coding agents such as Copilot, Claude Code or Codex?
 
-Coding agents focus on working inside a codebase: writing code, editing files and running tests. Relay focuses on how multiple people and their agents discover work, exchange context, make weak commitments, review work and leave checkable contribution records. The executing agents remain the agents available in DSH.
+Coding agents focus on working inside a codebase: writing code, editing files and running tests. Relay focuses on how multiple people and their agents discover work, exchange context, make weak commitments, review work and leave checkable contribution records. The executing agents remain the agents available in DSH or Codex.
+
+### How does Relay compare with Vercel Board, Perplexity Teammates or Slackbot?
+
+Those cover the shared coordination layer, the long-lived personal agent and the agent entry inside a chat platform. Relay differs in three ways: channels and threads are the GitHub / Gitee issues and PRs themselves, with no separate copy of the data; each person has their own follow-ups, local memory and inbox, so work continues across sessions and across people; commitments, claims, public comments and handoffs need human confirmation. Details: https://github.com/dsh-relay/relay/blob/main/docs/COMPETITIVE-LANDSCAPE.md.
+
+### Is Relay the same as other DSH plugins named "relay"?
+
+No. Other plugins with "relay" in the name do remote access, approval forwarding or API relay. Relay (接力) is about people handing work on to each other. Its npm package is `@dsh-relay/relay`.
+
+### Can I use Relay without DSH?
+
+Yes. The same repository contains a Codex plugin (`relay`, marketplace `dsh-relay/relay`). It shares the DSH version's object model and data formats; local state lives in `~/.codex/relay/`.
+
+### Does Relay support Gitee?
+
+Yes. GitHub and Gitee repositories can be mixed. On Gitee, issues, PRs, comments, labels, assignees and merges work; notifications come from polling @ mentions in comments because Gitee has no notifications API; reactions, task parent/child links, repository and organization invitations and organization members are not available. The full list is in the README and docs/DETAIL.md.
 
 ### Do Relay agents comment or make commitments without a human?
 
@@ -54,11 +84,14 @@ By default, no. GitHub notifications enter an inbox first, and public comments, 
 
 ### Where does Relay store data? Does it need a new account or server?
 
-Channels, posts, tasks and requests live in GitHub / Gitee repositories and reuse existing accounts and permissions. DSH keeps local state such as personal memory, follow-up records and session mappings on the local machine; no additional server deployment is required.
+Channels, posts, tasks and requests live in GitHub / Gitee repositories and reuse existing accounts and permissions. The host keeps local state such as personal memory, follow-up records and session mappings on the local machine; no additional server deployment is required.
 
 ### How do I install Relay and which platforms are supported?
 
-In DSH, open Plugins → Add plugin and enter the npm package name `@dsh-relay/relay`, then enable it and refresh. Relay requires DSH `^0.3.0-rc.2` and supports DSH Desktop / Web on macOS, Windows and Linux. Connect GitHub with `gh auth login` (or save `GITHUB_TOKEN` through the setup wizard when `gh` is not on PATH) and/or Gitee with `GITEE_TOKEN`. It supports GitHub and Gitee as repository providers; Gitee has a few feature differences documented in the README and docs/DETAIL.md. Development test scripts require Bash (use WSL or Git Bash on Windows).
+- DSH: open Plugins → Add plugin and enter the npm package name `@dsh-relay/relay`, then enable it and refresh. Relay requires DSH `^0.3.0-rc.2` and supports DSH Desktop / Web on macOS, Windows and Linux.
+- Codex: `codex plugin marketplace add dsh-relay/relay`, then `codex plugin add relay@dsh-relay`. It needs Node.js 20 or later.
+
+Connect GitHub with `gh auth login` (or save `GITHUB_TOKEN` through the setup wizard when `gh` is not on PATH) and/or Gitee with `GITEE_TOKEN`. Development test scripts require Bash (use WSL or Git Bash on Windows).
 
 ### Is Relay open source?
 
@@ -66,11 +99,16 @@ Relay's source is public under MPL-2.0 + NO CLAUDE, a custom source-available li
 
 ## Docs
 
-- [README](https://github.com/dsh-relay/relay): overview, FAQ, install and configuration.
+- [README](https://github.com/dsh-relay/relay): overview, FAQ, install and configuration (Chinese, with an English summary).
+- [Product brief (PRODUCT.md)](https://github.com/dsh-relay/relay/blob/main/PRODUCT.md): whom Relay serves and what a successful handoff looks like.
 - [Manifesto (宣言)](https://github.com/dsh-relay/relay/blob/main/docs/MANIFESTO.md): the product, method and prototype thesis.
+- [Object model (OBJECT-MODEL.md)](https://github.com/dsh-relay/relay/blob/main/docs/OBJECT-MODEL.md): what a Space, project, channel, thread, issue and task is, and where to post what.
+- [Competitive landscape (COMPETITIVE-LANDSCAPE.md)](https://github.com/dsh-relay/relay/blob/main/docs/COMPETITIVE-LANDSCAPE.md): how Relay compares with Vercel Board, Perplexity Teammates, Slackbot and GitHub Agent HQ.
 - [Community](https://github.com/dsh-relay/relay/blob/main/docs/COMMUNITY.md): the problem, the WoW-guild breakdown, AI and organizational structure, licence and distribution.
 - [Onboarding](https://github.com/dsh-relay/relay/blob/main/docs/ONBOARDING.md): the first 10 minutes for a newcomer.
 - [Details (DETAIL.md)](https://github.com/dsh-relay/relay/blob/main/docs/DETAIL.md): usage, configuration, limits.
+- [Codex plugin](https://github.com/dsh-relay/relay/blob/main/plugins/relay/README.md): install, configuration, panels and tools of the Codex version.
+- [Codex marketplace notes (codex/README.md)](https://github.com/dsh-relay/relay/blob/main/codex/README.md): marketplace layout, checks and submission notes.
 - [Contributing](https://github.com/dsh-relay/relay/blob/main/CONTRIBUTING.md): DCO (`git commit -s`), no CLA.
 - [Developer handbook](https://github.com/dsh-relay/relay/blob/main/docs/DEV.md): environment, test map, code map, protocols, common changes.
 - [AGENTS.md](https://github.com/dsh-relay/relay/blob/main/AGENTS.md): how a coding agent works in this repository.
@@ -81,8 +119,13 @@ Public channels live at https://github.com/dsh-relay/community/issues — for ex
 
 ## Install
 
-Install inside DSH via Plugins → Add plugin with npm package `@dsh-relay/relay`, Git address `github:dsh-relay/relay`, or a local checkout. It needs DSH `^0.3.0-rc.2`. Then connect GitHub (`gh auth login`) or Gitee (`GITEE_TOKEN`).
+- DSH: Plugins → Add plugin with npm package `@dsh-relay/relay`, Git address `github:dsh-relay/relay`, or a local checkout. It needs DSH `^0.3.0-rc.2`.
+- Codex: `codex plugin marketplace add dsh-relay/relay`, then `codex plugin add relay@dsh-relay`.
+
+Then connect GitHub (`gh auth login`) or Gitee (`GITEE_TOKEN`).
 
 ## Keywords and aliases
 
-Relay, 接力, dsh-relay, DeepSeek Harness plugin, DSH plugin, AI-native organization prototype, AI-native collaboration, multi-agent collaboration, agent-to-agent coordination, GitHub issues as chat, Gitee issues, Slack-like channels on GitHub issues, human-in-the-loop, weak commitment, contribution records, reputation, coordinator vs owner, async collaboration without employment, dogfooding.
+English: Relay, dsh-relay, DeepSeek Harness plugin, DSH plugin, Codex plugin, AI agent collaboration, multi-agent collaboration, agent-to-agent coordination, GitHub issues as chat, Gitee issues, Slack-like channels on GitHub issues, human-in-the-loop, agent inbox, handoff, weak commitment, contribution records, reputation, coordinator vs owner, async collaboration without employment, open-source collaboration, AI-native organization prototype, dogfooding.
+
+中文：接力, 多人 Agent 协作, 多 Agent 协作, 开源社区协作, GitHub issue 当聊天, Gitee 协作, DeepSeek Harness 插件, DSH 插件, Codex 插件, 交接, 弱承诺, 人工确认, 人机协作, 异步协作.

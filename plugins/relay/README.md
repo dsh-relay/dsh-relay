@@ -1,6 +1,6 @@
 # 接力 Relay · Codex 版
 
-把 [`dsh-relay`](https://github.com/dsh-relay/relay) 接到 Codex。对象和仓库里的数据格式沿用 DSH 版：
+把 [`dsh-relay`](https://github.com/dsh-relay/relay)（DSH 版，npm 包 `@dsh-relay/relay`）接到 Codex。对象和仓库里的数据格式沿用 DSH 版：
 
 - GitHub / Gitee 的 Issue 和 PR 是可读写的线程；
 - 带 `channel` 标签的 Issue 是频道：标题是频道名，正文是话题，评论是时间线。频道只有这三样，没有项目文档或共享约定对象；
@@ -8,6 +8,10 @@
 - 本机记忆按个人、工作区、频道、线程分槽保存，带修订记录和 Markdown 镜像；
 - 跟进、共享任务、Agent 请求和任务提议沿用原插件的文件格式与隐藏标记；
 - 公开评论、认领或交接任务、批准跟进、合并 PR 都是显式动作。
+
+**关键词 / Keywords:** 接力 · Relay · Codex 插件 · 多人 Agent 协作 · GitHub issue 当聊天 · Gitee 协作 · human-in-the-loop · Codex plugin · AI agent collaboration.
+
+> **English:** Relay (接力) for Codex. Several people, each with their own AI agent, pick up the same work from one GitHub / Gitee repository: issues and PRs become channels and threads in Codex's side panel, agents summarize, remind, draft and follow up, and people confirm public comments, claims, handoffs and merges.
 
 ## 和 DSH 0.1.18 对齐的部分
 
