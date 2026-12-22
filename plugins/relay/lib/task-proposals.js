@@ -3,9 +3,8 @@
  * Nothing is created in the tracker until the human confirms; a confirmed
  * proposal is created through Tasks.create (same path as the tool).
  */
-import { promises as fs } from 'node:fs'
-import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { readList, writeList } from './list-file.js'
 
 const REPO_RE = /^(?:(?:github|gitee):)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const DEP_RE = /^(?:(?:github|gitee):)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[A-Za-z0-9_-]{1,40}$/
@@ -51,25 +50,11 @@ export class TaskProposals {
 
   #run(fn) {
     const work = this.#tail.then(async () => {
-      if (!this.#rows) {
-        try {
-          const data = JSON.parse(await fs.readFile(this.file, 'utf8'))
-          if (data.version !== 1 || !Array.isArray(data.items)) throw new Error('unsupported proposals file')
-          this.#rows = data.items
-        } catch (err) {
-          if (err.code !== 'ENOENT') throw err
-          this.#rows = []
-        }
-      }
+      if (!this.#rows) this.#rows = await readList(this.file, { what: 'proposals' })
       const rows = this.#rows.map((p) => ({ ...p }))
       const value = fn(rows)
       if (JSON.stringify(rows) !== JSON.stringify(this.#rows)) {
-        await fs.mkdir(dirname(this.file), { recursive: true, mode: 0o700 })
-        const tmp = `${this.file}.${randomUUID()}.tmp`
-        try {
-          await fs.writeFile(tmp, JSON.stringify({ version: 1, items: rows }), { mode: 0o600, flag: 'wx' })
-          await fs.rename(tmp, this.file)
-        } catch (err) { await fs.unlink(tmp).catch(() => {}); throw err }
+        await writeList(this.file, rows)
         this.#rows = rows
       }
       return structuredClone(value)

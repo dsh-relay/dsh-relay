@@ -20,7 +20,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
-import { dirname } from 'node:path'
+import { readList, writeList } from './list-file.js'
 import { qualifyRepoRef } from './workspace-match.js'
 
 export const REQUEST_KINDS = ['ask', 'assist', 'delegate', 'notify', 'review', 'handoff']
@@ -76,27 +76,6 @@ export function visibleBody(body) {
 }
 
 /**
- * Split a thread's comments into requests and their answers.
- * @returns {{ requests: Array<object>, replies: Array<object> }}
- */
-export function splitRequests(comments = []) {
-  const requests = []
-  for (const c of comments) {
-    const meta = parseRequestBody(c.body)
-    if (!meta || c.id == null) continue
-    requests.push({ ...meta, commentId: Number(c.id), author: c.author || '', text: visibleBody(c.body) })
-  }
-  const byId = new Map(requests.map((r) => [r.commentId, r]))
-  const replies = []
-  for (const c of comments) {
-    if (c.replyTo == null) continue
-    const req = byId.get(Number(c.replyTo))
-    if (req) replies.push({ requestId: req.id, requestCommentId: req.commentId, replyId: Number(c.id), author: c.author || '', text: String(c.body ?? '') })
-  }
-  return { requests, replies }
-}
-
-/**
  * The local book of requests this machine sent and the answers it received.
  * One Host owns the file; only a committed snapshot replaces the in-memory one.
  */
@@ -114,30 +93,17 @@ export class RequestBook {
     const work = this.#tail.then(async () => {
       if (!this.#rows) {
         try {
-          const data = JSON.parse(await fs.readFile(this.file, 'utf8'))
-          if (data.version !== 1 || !Array.isArray(data.items)) throw new Error('unsupported request file')
-          this.#rows = data.items
+          this.#rows = await readList(this.file, { what: 'request' })
         } catch (err) {
-          if (err.code === 'ENOENT') this.#rows = []
-          else {
-            // Preserve an unreadable file instead of overwriting it on the next write.
-            await fs.rename(this.file, `${this.file}.corrupt-${Date.now()}`).catch(() => {})
-            this.#rows = []
-          }
+          // Preserve an unreadable file instead of overwriting it on the next write.
+          await fs.rename(this.file, `${this.file}.corrupt-${Date.now()}`).catch(() => {})
+          this.#rows = []
         }
       }
       const rows = this.#rows.map((r) => ({ ...r }))
       const value = fn(rows)
       if (JSON.stringify(rows) !== JSON.stringify(this.#rows)) {
-        await fs.mkdir(dirname(this.file), { recursive: true, mode: 0o700 })
-        const tmp = `${this.file}.${randomUUID()}.tmp`
-        try {
-          await fs.writeFile(tmp, JSON.stringify({ version: 1, items: rows }), { mode: 0o600, flag: 'wx' })
-          await fs.rename(tmp, this.file)
-        } catch (err) {
-          await fs.unlink(tmp).catch(() => {})
-          throw err
-        }
+        await writeList(this.file, rows)
         this.#rows = rows
       }
       return structuredClone(value)
@@ -263,10 +229,4 @@ export class RequestBook {
       return r
     })
   }
-}
-
-/** One-line human summary of a request row. */
-export function describeRequest(r) {
-  const who = r.kind === 'ask' || r.kind === 'review' ? `${r.from} → ${r.to}` : `${r.from} → ${r.to}`
-  return `[${r.status}] ${who} ${r.kind} ${r.repo}#${r.number} (${r.id})`
 }

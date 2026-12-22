@@ -169,11 +169,6 @@ export function taskFromIssue({ repo, number, title, state, body, labels = [], a
   }
 }
 
-/** Tasks whose dependencies are not all done — the blocked list for the digest. */
-export function blockedTasks(tasks, isDone) {
-  return tasks.filter((t) => t.status !== 'done' && Array.isArray(t.deps) && t.deps.some((d) => !isDone(d)))
-}
-
 /**
  * Task operations on a ProviderRouter. Every write goes straight to the
  * tracker (no local copy): the issue is the shared truth, the local machine

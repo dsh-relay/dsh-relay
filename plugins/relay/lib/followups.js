@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
-import { dirname } from 'node:path'
+import { readList, writeList } from './list-file.js'
 
 const HOUR = 3600000
 const POLL = 5 * 60000
@@ -85,28 +84,14 @@ export class Followups {
   #run(fn) {
     const work = this.#tail.then(async () => {
       if (!this.#rows) {
-        try {
-          const data = JSON.parse(await fs.readFile(this.file, 'utf8'))
-          if (data.version !== 1 || !Array.isArray(data.items) || !data.items.every(validRecord) ||
-              new Set(data.items.map(r => r.id)).size !== data.items.length) throw new Error('unsupported follow-up file')
-          this.#rows = data.items
-        } catch (err) {
-          if (err.code !== 'ENOENT') throw err
-          this.#rows = []
-        }
+        this.#rows = await readList(this.file, { what: 'follow-up', validate: (items) => {
+          if (!items.every(validRecord) || new Set(items.map(r => r.id)).size !== items.length) throw new Error('unsupported follow-up file')
+        } })
       }
       const rows = this.#rows.map(item => ({ ...item }))
       const value = fn(rows)
       if (JSON.stringify(rows) !== JSON.stringify(this.#rows)) {
-        await fs.mkdir(dirname(this.file), { recursive: true, mode: 0o700 })
-        const tmp = `${this.file}.${randomUUID()}.tmp`
-        try {
-          await fs.writeFile(tmp, JSON.stringify({ version: 1, items: rows }), { mode: 0o600, flag: 'wx' })
-          await fs.rename(tmp, this.file)
-        } catch (err) {
-          await fs.unlink(tmp).catch(() => {})
-          throw err
-        }
+        await writeList(this.file, rows)
         this.#rows = rows
       }
       return structuredClone(value)
