@@ -154,4 +154,28 @@ try {
 }
 ok('scripts/gitee-issue.mjs sends GET tokens in the query and honours DSH_HOME credentials')
 
+// 8. Discovery metadata names one repository, one package and the same Codex
+//    manifest everywhere. The last rename left package.json on the old slug
+//    until a release went out.
+const canonical = 'https://github.com/dsh-relay/relay'
+assert.equal(pkg.homepage, `${canonical}#readme`, 'package.json homepage')
+assert.equal(pkg.repository?.url, 'git+https://github.com/dsh-relay/relay.git', 'package.json repository.url')
+const discoveryFiles = [
+  'README.md', 'llms.txt', 'package.json', 'AGENTS.md',
+  'plugins/relay/README.md', 'plugins/relay/plugin.json', 'plugins/relay/.codex-plugin/plugin.json',
+  '.agents/plugins/marketplace.json', 'codex/README.md', 'codex/SUBMISSION.md', 'codex/PRIVACY.md', 'codex/TERMS.md',
+]
+for (const file of discoveryFiles) {
+  assert.ok(!read(file).includes('dsh-relay/dsh-relay'), `${file} still names the old repository dsh-relay/dsh-relay`)
+}
+for (const file of ['README.md', 'llms.txt', 'package.json', 'plugins/relay/README.md']) {
+  assert.ok(read(file).includes(pkg.name), `${file} does not name the npm package ${pkg.name}`)
+}
+assert.ok(read('llms.txt').includes(`Canonical URL: ${canonical}`), 'llms.txt canonical URL')
+const portable = JSON.parse(read('plugins/relay/plugin.json'))
+const legacy = JSON.parse(read('plugins/relay/.codex-plugin/plugin.json'))
+assert.deepEqual(legacy.keywords, portable.keywords, 'the legacy Codex manifest has different keywords')
+assert.equal(legacy.description, portable.description, 'the legacy Codex manifest has a different description')
+ok('public metadata names one repository, one package and the same Codex manifest')
+
 console.log(`docs check: ${passed} passed`)
