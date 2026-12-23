@@ -419,6 +419,16 @@ window.__ModuleLoader__.load({
       "等待 Agent 生成草稿…": "Waiting for the Agent to draft…",
       "初始化中…": "Initializing…",
       "初始化项目记忆": "Initialize project memory",
+      "自动同步": "Auto-sync",
+      "自动同步 · {when}": "Auto-sync · {when}",
+      " · 来自 {file}": " · from {file}",
+      " 等 {count} 个文件": " and {count} more files",
+      " · {count} 个槽位保留手写": " · {count} slots kept as written by you",
+      "未找到项目文档，无法自动同步": "No project documents found; auto-sync has nothing to read",
+      "未找到本地检出，无法自动同步": "No local checkout found; auto-sync has nothing to read",
+      "自动同步失败：{error}": "Auto-sync failed: {error}",
+      "自动同步尚未运行": "Auto-sync has not run yet",
+      "同步中…": "Syncing…",
       " 的 Agent": "’s Agent",
       " · 请求 @": " · requested @",
       " · 等 ": " · waiting on ",
@@ -2896,6 +2906,10 @@ button.rl-inbox-main { appearance: none; padding: 0; border: 0; background: tran
 .rl-memory-scope-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 8px 10px 2px; }
 .rl-memory-scope-title { color: var(--rl-ink); font-size: var(--rl-fs-13-5); font-weight: 700; line-height: 1.4; white-space: nowrap; }
 .rl-memory-scope-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 500; }
+/* one line under the workspace title: where the automatic document sync stands */
+.rl-memory-sync { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px 2px; }
+.rl-memory-sync .rl-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-memory-sync.is-warn .rl-meta { color: var(--rl-danger-ink); }
 /* first run: the Agent drafts the empty slots — a group like the scopes, its draft an inset */
 .rl-memory-init { gap: 10px; }
 .rl-memory-init-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 0; }
@@ -5162,6 +5176,8 @@ a.rl-btn-mini { text-decoration: none; }
       const [initBusy, setInitBusy] = useState(false)
       const [initError, setInitError] = useState('')
       const [initNote, setInitNote] = useState('')
+      const [autoSync, setAutoSync] = useState(null)
+      const [syncBusy, setSyncBusy] = useState(false)
       const repo = facts.repo || meRepo
 
       useEffect(() => {
@@ -5193,6 +5209,7 @@ a.rl-btn-mini { text-decoration: none; }
           const list = (d && Array.isArray(d.contexts)) ? d.contexts : []
           setContexts(list)
           setMaxChars((d && d.limits && d.limits.maxSlotChars) || 4000)
+          setAutoSync((d && d.autoSync) || null)
           const next = {}
           for (const ctx of list) for (const slot of ctx.slots || []) next[ctx.scope + ':' + slot.slot] = slot.content || ''
           setDrafts(next)
@@ -5289,7 +5306,34 @@ a.rl-btn-mini { text-decoration: none; }
         return rank(a.scope) - rank(b.scope)
       })
       const repoDisplay = String(repo || '').replace(/^(?:github|gitee):/i, '')
-      const byWord = (who) => (who === 'agent' ? 'Agent' : '你')
+      const byWord = (who) => (who === 'agent' ? 'Agent' : who === 'auto' ? tr('自动同步') : '你')
+      const autoSynced = Boolean(autoSync && (autoSync.status === 'synced' || autoSync.status === 'partial'))
+      // Workspace memory follows the project's own documents; this line says
+      // where that stands and offers to re-read them now.
+      const syncText = () => {
+        const status = (autoSync && autoSync.status) || 'idle'
+        if (status !== 'synced' && status !== 'partial') {
+          if (status === 'no-docs') return tr('未找到项目文档，无法自动同步')
+          if (status === 'no-path') return tr('未找到本地检出，无法自动同步')
+          if (status === 'error') return tr('自动同步失败：{error}', { error: (autoSync && autoSync.error) || '' })
+          return tr('自动同步尚未运行')
+        }
+        const sources = (autoSync && autoSync.sources) || []
+        const when = autoSync && autoSync.at ? tr(relativeWhen(new Date(autoSync.at).toISOString())) : ''
+        const file = sources.length > 1 ? sources[0] + tr(' 等 {count} 个文件', { count: sources.length }) : (sources[0] || '')
+        const manual = autoSync && Array.isArray(autoSync.manual) && autoSync.manual.length
+          ? tr(' · {count} 个槽位保留手写', { count: autoSync.manual.length })
+          : ''
+        return tr('自动同步 · {when}', { when }) + (file ? tr(' · 来自 {file}', { file }) : '') + manual
+      }
+      const syncNow = () => {
+        if (syncBusy) return
+        setSyncBusy(true); setError('')
+        api('/memory/sync', { method: 'POST', body: { repo: repo || undefined } })
+          .then((d) => { if (d && d.panel) setAutoSync(d.panel.autoSync || null); setRefreshTick((v) => v + 1) })
+          .catch((e) => setError(String((e && e.message) || e)))
+          .finally(() => setSyncBusy(false))
+      }
 
       return h('div', { className: 'rl-root rl-page' },
         h(PageBar, { title: '记忆', onBack: props && props.onBack, meta: repoDisplay ? h(RepoLine, { strip, repo: repoDisplay }) : null }),
@@ -5298,7 +5342,7 @@ a.rl-btn-mini { text-decoration: none; }
           // First run on this project: the Agent drafts the empty workspace
           // slots; a flat group like the scopes below, the accent on its one
           // forward action (start, then apply).
-          canInit ? h('section', { className: 'rl-group rl-memory-init' },
+          canInit && !autoSynced ? h('section', { className: 'rl-group rl-memory-init' },
             h('div', { className: 'rl-memory-init-head' },
               h('div', { className: 'rl-memory-init-copy' },
                 h('h3', { className: 'rl-section-title' }, '初始化项目记忆'),
@@ -5345,6 +5389,10 @@ a.rl-btn-mini { text-decoration: none; }
                 h('h3', { className: 'rl-memory-scope-title' }, ctx.label),
                 note ? h('span', { className: 'rl-memory-scope-note', title: ctx.scope === 'workspace' ? repo : undefined }, note) : null,
               ),
+              ctx.scope === 'workspace' && autoSync ? h('div', { className: 'rl-memory-sync' + (autoSync.status === 'error' || autoSync.status === 'no-path' ? ' is-warn' : '') },
+                h('span', { className: 'rl-meta', title: (autoSync.sources || []).join('\n') }, syncText()),
+                h('button', { type: 'button', className: 'rl-btn rl-btn-mini rl-btn-ghost', disabled: syncBusy, onClick: syncNow }, syncBusy ? tr('同步中…') : tr('刷新')),
+              ) : null,
               h('div', { className: 'rl-memory-slots' }, (ctx.slots || []).map((slot) => {
                 const key = ctx.scope + ':' + slot.slot
                 const draft = drafts[key] ?? ''

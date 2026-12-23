@@ -438,7 +438,7 @@ const TOOLS = [
             'branches', 'members', 'repo_info', 'contributors', 'invitations',
             'invitation_accept', 'invitation_decline', 'org_members', 'invite_channel', 'invite_org',
             'requests', 'request_link_answer', 'permissions', 'permission_grant', 'permission_revoke',
-            'memory', 'memory_write', 'memory_restore',
+            'memory', 'memory_write', 'memory_restore', 'memory_sync',
             'memory_init_get', 'memory_init_start', 'memory_init_apply', 'memory_init_cancel', 'memory_init_fail',
             'profiles', 'activity', 'forget_activity', 'note_wake', 'track',
             'comment_update', 'comment_delete', 'reactions', 'reaction_toggle', 'upload_image',

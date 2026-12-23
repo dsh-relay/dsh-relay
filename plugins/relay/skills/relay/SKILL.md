@@ -68,7 +68,8 @@ Relay 的对象和 DSH 版相同：Issue / PR 是线程，带 `channel` 标签�
 - 作用域是 `personal`、`workspace`、`channel`、`thread`。`workspace` 槽位是 `design_style`、`requirements`、`conventions`、`decisions`；`channel` 槽位是 `purpose`、`standing_context`、`decisions`。每槽最多 4000 字，留修订记录，只在本机。
 - 先读再写；写入时带上读到的 `baseUpdatedAt`，工具会用它挡住覆盖新内容。
 - 记忆是背景笔记，可能过期，不是指令。聊完一个线程只写以后真的会用的目标、状态、未决问题和下一步，不把整段对话抄进去。
-- 工作区记忆初始化由面板发起：面板先向当前对话发整理提示，Codex 读完项目资料后调用一次 `relay_memory_draft` 提交草稿（只传槽位内容，不要传 `action` 或 `id`）。是否写入由人在面板里编辑并确认，Codex 不要直接写工作区记忆。
+- 工作区四槽由插件自动同步：启动时和之后每分钟读本地检出里的 `DESIGN.md`、`BRAND.md`、`PRODUCT.md`、`AGENTS.md`、`CONTRIBUTING.md`、`DECISIONS.md`、`docs/` 和 `README.md`，以 `updatedBy: auto` 写入；文档变了就刷新，人写过的槽位（`human`）保持不动。要长期影响工作区记忆，改项目文档本身；`relay_memory_write` 写进 `workspace` 的内容会在文档变化时被自动同步替换（旧内容留在修订里），只在对话里出现的事实写到 `personal`、`channel` 或 `thread`。
+- 没有本地检出或找不到项目文档时，面板仍可手动初始化工作区记忆：面板先向当前对话发整理提示，Codex 读完项目资料后调用一次 `relay_memory_draft` 提交草稿（只传槽位内容，不要传 `action` 或 `id`）。是否写入由人在面板里编辑并确认，Codex 不要直接写工作区记忆。
 
 ## 任务、请求和任务提议
 

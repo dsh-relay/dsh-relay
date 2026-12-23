@@ -12,6 +12,7 @@ import { normalizeIssueNumber, normalizeRepo } from '../lib/github.js'
 import { Followups } from '../lib/followups.js'
 import { MemoryStore, SCOPE_LABELS, SCOPE_SLOTS, scopeKey } from '../lib/memory-store.js'
 import { buildDigest, resolveScopes, searchMemory } from '../lib/memory-context.js'
+import { MemorySync } from '../lib/memory-sync.js'
 import { Projects } from '../lib/projects.js'
 import { Tasks, taskBodyFromSource } from '../lib/tasks.js'
 import { RequestBook, buildRequestBody, newRequestId, parseRequestBody, visibleBody } from '../lib/requests.js'
@@ -386,6 +387,10 @@ export class RelayRuntime {
     this.permissions = new Permissions()
     this.tokens = { github: '', gitee: '' }
     this.background = new Set()
+    this.memorySync = null
+    this.knownRepoPaths = new Map()
+    this.memoryPathCache = null
+    this.memoryPathCacheAt = 0
   }
 
   async loadConfig() {
@@ -414,6 +419,12 @@ export class RelayRuntime {
         mirrorDir: this.config.memoryFilesDir || join(this.dataDir, 'memory'),
       })
       await this.memoryStore.load()
+      this.memorySync = new MemorySync({
+        store: this.memoryStore,
+        stateFile: join(dirname(memoryFile), 'memory-sync.json'),
+        now: () => this.now(),
+      })
+      await this.memorySync.load()
       this.inboxFile = memoryFile.endsWith('memory.json')
         ? memoryFile.replace(/memory\.json$/, 'inbox.json')
         : `${memoryFile}.inbox.json`
@@ -500,6 +511,7 @@ export class RelayRuntime {
     this.timer.unref?.()
     this.maintenanceTimer = setInterval(() => {
       void (async () => {
+        await this.syncMemoryProjects().catch(() => {})
         if (!this.service) return
         await this.releaseExpiredLeases().catch(() => {})
         await this.dependencyWatcher?.tick().catch(() => {})
@@ -636,6 +648,7 @@ export class RelayRuntime {
   async startBackground() {
     await this.init()
     if (this.closed) return false
+    void this.syncMemoryProjects().catch(() => {})
     const prefs = this.notifications?.prefs()
     if (!prefs?.enabled || !this.notificationSupport().supported) return false
     await this.connect()
@@ -1047,6 +1060,7 @@ export class RelayRuntime {
       }
       if (checkouts.length >= 60) break
     }
+    for (const row of checkouts) this.noteRepoPath(row.repo, row.path)
     const repos = [...current.values()]
     const projectRepo = repo || (repos.length === 1 ? repos[0] : '')
     const fallback = workspace ? '' : canonical(this.config.chatRepo) || canonical(this.config.repos?.[0])
@@ -1159,6 +1173,52 @@ export class RelayRuntime {
 
   memoryLogin(repo = '') {
     return this.viewers[this.memoryProvider(repo)]?.login || '@local'
+  }
+
+  /** Remember where a repo is checked out locally, so workspace memory can refresh from its documents. */
+  noteRepoPath(repo, path) {
+    if (!repo || !path) return
+    try {
+      this.knownRepoPaths.set(this.repoKeyOf(repo), resolve(String(path)))
+    } catch { /* an unparsable repo ref simply has no local path */ }
+  }
+
+  /** Local checkout path for a repo: known checkouts first, then a cached scan of the workspace roots. */
+  async repoPathFor(repo) {
+    if (!repo) return ''
+    const key = this.repoKeyOf(repo)
+    const known = this.knownRepoPaths.get(key)
+    if (known) return known
+    if (!this.memoryPathCache || Date.now() - this.memoryPathCacheAt > 60_000) {
+      this.memoryPathCache = await this.localProjects().catch(() => ({ repos: [] }))
+      this.memoryPathCacheAt = Date.now()
+    }
+    const row = (this.memoryPathCache.repos || []).find((item) => this.repoKeyOf(item.repo) === key)
+    if (!row?.path) return ''
+    this.noteRepoPath(repo, row.path)
+    return row.path
+  }
+
+  /** Refresh the workspace memory of every configured repo from its local documents. */
+  async syncMemoryProjects({ force = false } = {}) {
+    await this.init()
+    if (this.closed || !this.memorySync) return { ok: false, results: [] }
+    const repos = [...new Set([...(this.config.repos || []), this.config.chatRepo].filter(Boolean))]
+    const results = []
+    for (const repo of repos) {
+      let target
+      try {
+        target = this.memoryTarget({ scope: 'workspace', repo })
+      } catch { continue }
+      const path = await this.repoPathFor(repo).catch(() => '')
+      if (!path) {
+        this.memorySync.markMissing(target.key, repo)
+        results.push({ repo, key: target.key, status: 'no-path', path: '', wrote: [], kept: [], sources: [] })
+        continue
+      }
+      results.push({ repo, ...await this.memorySync.syncRepo({ key: target.key, repo, path, force }) })
+    }
+    return { ok: true, results, at: new Date().toISOString() }
   }
 
   async persistConfig(next) {
@@ -1486,7 +1546,8 @@ export class RelayRuntime {
     const rootCommentId = args.rootCommentId == null ? '' : String(args.rootCommentId).trim()
     const keys = []
     if (login) keys.push({ scope: 'personal', key: scopeKey({ scope: 'personal', provider, login }) })
-    if (repo) keys.push({ scope: 'workspace', key: scopeKey({ scope: 'workspace', provider, repo }) })
+    const workspaceKey = repo ? scopeKey({ scope: 'workspace', provider, repo }) : ''
+    if (workspaceKey) keys.push({ scope: 'workspace', key: workspaceKey })
     if (repo && number) {
       keys.push({ scope: 'channel', key: scopeKey({ scope: 'channel', provider, repo, number }) })
       keys.push({ scope: 'thread', key: scopeKey({ scope: 'thread', provider, repo, number, rootCommentId }) })
@@ -1496,6 +1557,7 @@ export class RelayRuntime {
       repo,
       number,
       rootCommentId,
+      autoSync: workspaceKey && this.memorySync ? this.memorySync.info(workspaceKey) : null,
       contexts: keys.map(({ scope: itemScope, key }) => ({
         scope: itemScope,
         key,
@@ -2761,6 +2823,10 @@ export class RelayRuntime {
     if (action === 'project_context') return this.projectContext(args, context)
     if (action === 'memory') return this.memoryPanel(args, context)
     if (action === 'memory_write') return this.memoryHumanWrite(args, context)
+    if (action === 'memory_sync') {
+      const sync = await this.syncMemoryProjects({ force: true })
+      return { ...sync, panel: await this.memoryPanel(args, context) }
+    }
     if (action === 'memory_restore') return this.memoryRestore(args, context)
     if (action === 'memory_init_get') return this.memoryInitGet(args, context)
     if (action === 'memory_init_start') return this.memoryInitStart(args, context)

@@ -2733,6 +2733,20 @@
     await refreshMemoryInit(current);
   }
 
+  /** Re-read the project documents now and refresh the workspace slots. */
+  async function syncMemoryNow() {
+    if (state.memorySyncBusy) return;
+    setState({ memorySyncBusy: true, memoryError: '' });
+    try {
+      await call('relay_workbench', { action: 'memory_sync', ...repoArg() });
+      await loadMemory();
+    } catch (error) {
+      setState({ memoryError: String(error?.message || error) });
+    } finally {
+      setState({ memorySyncBusy: false });
+    }
+  }
+
   async function startMemoryInit() {
     if (!memoryInitAvailable() || state.memoryInitBusy) return;
     if (!canSendToConversation() || typeof window.relayMcp?.sendMessage !== 'function') {
@@ -5203,6 +5217,29 @@
     </section>`;
   }
 
+  /** One line on the workspace group: where the auto-sync stands and a button to refresh now. */
+  function memoryAutoSyncHtml() {
+    const sync = state.memory?.autoSync;
+    if (!sync) return '';
+    const status = sync.status || 'idle';
+    const source = (sync.sources || [])[0] || '';
+    const count = (sync.sources || []).length;
+    let text = '';
+    if (status === 'synced' || status === 'partial') {
+      const from = source ? ` · 来自 ${source}${count > 1 ? ` 等 ${count} 个文件` : ''}` : '';
+      const manual = (sync.manual || []).length ? ` · ${sync.manual.length} 个槽位保留手写` : '';
+      text = `自动同步 · ${sync.at ? relativeWhen(sync.at) : ''}${from}${manual}`;
+    } else if (status === 'no-docs') text = '未找到项目文档，无法自动同步';
+    else if (status === 'no-path') text = '未找到本地检出，无法自动同步';
+    else if (status === 'error') text = `自动同步失败：${sync.error || '未知错误'}`;
+    else if (status === 'idle') text = '自动同步尚未运行';
+    if (!text) return '';
+    return `<div class="rl-memory-sync${status === 'error' || status === 'no-path' ? ' is-warn' : ''}">
+      <span class="rl-meta" title="${escapeHtml((sync.sources || []).join('\n'))}">${escapeHtml(text)}</span>
+      <button class="rl-btn rl-btn-mini rl-btn-ghost" type="button" data-memory-sync${state.memorySyncBusy ? ' disabled' : ''}>${state.memorySyncBusy ? '同步中…' : '刷新'}</button>
+    </div>`;
+  }
+
   function memoryPageHtml() {
     const contexts = Array.isArray(state.memory?.contexts)
       ? state.memory.contexts.filter((ctx) => ctx && (ctx.scope === 'workspace' || ctx.scope === 'personal'))
@@ -5210,19 +5247,21 @@
     const rank = { workspace: 0, personal: 1 };
     contexts.sort((a, b) => (rank[a.scope] ?? 9) - (rank[b.scope] ?? 9));
     const maxChars = Number(state.memory?.limits?.maxSlotChars) || 4000;
-    const byWord = (who) => (who === 'agent' ? 'Agent' : '你');
+    const byWord = (who) => (who === 'agent' ? 'Agent' : who === 'auto' ? '自动同步' : '你');
+    const autoSynced = ['synced', 'partial'].includes(state.memory?.autoSync?.status);
     let body = '';
     if (state.memoryError) body = `<div class="rl-notice rl-error" role="alert">${escapeHtml(state.memoryError)}</div>`;
     else if (!state.memory) body = '<div class="rl-empty"><span class="rl-empty-title">正在读取记忆…</span></div>';
-    else if (!contexts.length) body = `${memoryInitHtml()}<div class="rl-empty"><span class="rl-empty-title">还没有可编辑的记忆。</span></div>`;
+    else if (!contexts.length) body = `${autoSynced ? '' : memoryInitHtml()}<div class="rl-empty"><span class="rl-empty-title">还没有可编辑的记忆。</span></div>`;
     else {
-      body = memoryInitHtml() + contexts.map((ctx) => {
+      body = (autoSynced ? '' : memoryInitHtml()) + contexts.map((ctx) => {
         const note = ctx.scope === 'personal' ? '所有项目通用' : (ctx.scope === 'workspace' ? repoLabel(state.repo) : '');
         return `<section class="rl-memory-scope">
           <div class="rl-memory-scope-head">
             <h2 class="rl-memory-scope-title">${escapeHtml(ctx.label || MEMORY_SCOPE_NAMES[ctx.scope] || ctx.scope)}</h2>
             ${note ? `<span class="rl-memory-scope-note" title="${escapeHtml(state.repo)}">${escapeHtml(note)}</span>` : ''}
           </div>
+          ${ctx.scope === 'workspace' ? memoryAutoSyncHtml() : ''}
           <div class="rl-memory-slots">
             ${(ctx.slots || []).map((slot) => {
               const key = `${ctx.scope}:${slot.slot}`;
@@ -8323,6 +8362,10 @@
     root.querySelectorAll('[data-memory-restore]').forEach((node) => node.addEventListener('click', () => {
       if (node.disabled) return;
       restoreMemorySlot(node.dataset.memoryScope, node.dataset.memorySlot, Number(node.dataset.memoryRestore));
+    }));
+    root.querySelectorAll('[data-memory-sync]').forEach((node) => node.addEventListener('click', () => {
+      if (node.disabled) return;
+      void syncMemoryNow();
     }));
     root.querySelectorAll('[data-memory-init-start]').forEach((node) => node.addEventListener('click', () => {
       if (node.disabled) return;

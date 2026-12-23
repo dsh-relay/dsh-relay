@@ -352,6 +352,7 @@ refs:
 - `GET /api/relay/memory?scope=…&repo=…&number=…&rootCommentId=…` → 记忆槽位（含 revisions）与摘要；`scope` 省略时返回当前可用的四层
 - `POST /api/relay/memory/write` `{repo?, number?, rootCommentId?, scope, slot, content}` → 人编辑记忆（`updatedBy: human`）
 - `POST /api/relay/memory/restore` `{repo?, number?, rootCommentId?, scope, slot, index}` → 恢复该槽位的一条历史修订
+- `POST /api/relay/memory/sync` `{repo?}` → 立即按本地项目文档重读并刷新工作区记忆，返回同步结果与最新的 `/memory` 数据
 - `GET /api/relay/events?repo=…&number=12` → `text/event-stream`：当前线程变了就推一条 `event: thread`
 
 ## Agent 记忆（本机）
@@ -366,6 +367,8 @@ Agent 被唤醒（@ / 手动 / 通知）时，会把当前相关的本机记忆�
 | 任务上下文（仅 Issue/PR 线程；不再用于频道及其消息串） | 目标 / 当前状态 / 未决问题 / 下一步 |
 
 - 存储：本机 `~/.dsh/relay/memory.json`（可用配置 `memoryFile` 覆盖），权限 0600，原子写入；每槽位最多 4000 字符，保留最近 20 条修订。
+- 项目文档自动同步：插件启动时和之后每分钟，对 `config.repos` 与 `config.chatRepo` 里的每个仓库，经 Workspace 注册表找到本地检出（`workspaceForRepo`），直接读文档、不调用模型，提炼工作区四个槽位并以 `updatedBy: auto` 写入：`DESIGN.md` / `BRAND.md` → 设计风格与思路，`PRODUCT.md`（缺省回退 `README.md`）→ 需求与边界，`AGENTS.md` / `CLAUDE.md` / `CONTRIBUTING.md` / `docs/DEV.md` / 测试类 `docs/*.md` / `package.json` / `go.mod` → 约定，`DECISIONS.md` / `docs/ARCHITECTURE.md` / `docs/adr/*.md` / `PRODUCT.md` 的方向与边界 / `AGENTS.md` 的架构段 → 关键决策。另有最多 5 篇按文件名匹配的 `docs/*.md`（设计、需求、约定、决策）作为补充。文档内容指纹记在 `memory.json` 旁的 `memory-sync.json`，没变就跳过；人写过的槽位（`human`）不会被覆盖，Agent 写过的（`agent`）随文档刷新，旧内容留在修订历史里。多个进程共享同一份状态文件，写入带文件锁与乐观并发保护。
+- 面板与自动同步：工作区记忆标题下显示一行同步状态（上次同步时间、来源文件、保留的手写槽位；没有本地检出、找不到文档或出错时给出对应提示），右侧「刷新」调用 `POST /api/relay/memory/sync` 立即重读。自动同步成功过（`synced` / `partial`）时不再显示手动「初始化项目记忆」，避免两套入口并存；没有本地检出或没有项目文档时仍可手动初始化。
 - 摘要预算：我的工作方式 800 / 项目上下文 2000 / 频道上下文 600 / 任务上下文 1000 字符；超预算截断并标记「…（已截断）」；空槽位不注入。
 - 过期：频道上下文保留 30 天，任务上下文保留 14 天；重写槽位会刷新过期时间。过期内容不再注入摘要或参与关键词检索，修订历史仍留在本机，面板标记「已过期」；我的工作方式与项目上下文不过期。
 - 并发保护：`relay_memory_write` 和 `POST /api/relay/memory/write` 可带 `baseUpdatedAt`（来自上一次读取的槽位 `updatedAt`）；槽位在此之后被别人改过时拒绝覆盖并返回明确错误，需重新读取后再写。

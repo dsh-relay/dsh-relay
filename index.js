@@ -44,6 +44,7 @@ import { findWorkspaceForRepo, findWorkspaceForDirectory, qualifyRepoRef, sameDi
 import { cloneRepo, suggestProjectPath } from './lib/clone-project.js'
 import { WatchHub } from './lib/watch-hub.js'
 import { MemoryStore, SCOPE_SLOTS, SCOPE_LABELS, scopeKey, MAX_SLOT_CHARS } from './lib/memory-store.js'
+import { MemorySync } from './lib/memory-sync.js'
 import { buildDigest, resolveScopes, searchMemory, DIGEST_BUDGETS } from './lib/memory-context.js'
 import { Projects } from './lib/projects.js'
 import { Tasks, taskBodyFromSource } from './lib/tasks.js'
@@ -532,6 +533,12 @@ export function apply(ctx, config) {
     file: String(config.memoryFile ?? '').trim() || memoryDefault('memory.json'),
     mirrorDir: String(config.memoryFilesDir ?? '').trim() || join(dshHome(), 'relay', 'memory'),
   })
+  // Workspace memory is refreshed from each project's own documents (DESIGN.md,
+  // PRODUCT.md, AGENTS.md ...); sync state sits next to memory.json.
+  const memorySync = new MemorySync({
+    store: memoryStore,
+    stateFile: join(dirname(memoryStore.file), 'memory-sync.json'),
+  })
   // Pending notifications survive a restart. Kept next to memory.json, not in
   // GitHub: an ignored/delivered notification must not come back next launch.
   // Default memory.json → sibling inbox.json; a custom memoryFile keeps its
@@ -815,13 +822,15 @@ export function apply(ctx, config) {
     const rootCommentId = args.rootCommentId == null ? '' : String(args.rootCommentId)
     const keys = []
     if (login) keys.push({ scope: 'personal', key: scopeKey({ scope: 'personal', provider, login }) })
-    if (repo) keys.push({ scope: 'workspace', key: scopeKey({ scope: 'workspace', provider, repo }) })
+    const workspaceKey = repo ? scopeKey({ scope: 'workspace', provider, repo }) : ''
+    if (workspaceKey) keys.push({ scope: 'workspace', key: workspaceKey })
     if (repo && number) {
       keys.push({ scope: 'channel', key: scopeKey({ scope: 'channel', provider, repo, number }) })
       keys.push({ scope: 'thread', key: scopeKey({ scope: 'thread', provider, repo, number, rootCommentId }) })
     }
     return {
       provider, repo, number, rootCommentId,
+      autoSync: workspaceKey ? memorySync.info(workspaceKey) : null,
       contexts: keys.map(({ scope: s, key }) => ({ scope: s, key, label: SCOPE_LABELS[s], slots: memoryStore.listScope(key) })),
       digest: memoryDigest({ repo, provider, login, number, rootCommentId }),
       limits: MEMORY_LIMITS,
@@ -1069,6 +1078,30 @@ export function apply(ctx, config) {
       defaultProvider: state.provider || config.provider || 'github',
       scanRepo: workspaceCheckouts,
     })
+  }
+
+  /** Refresh the workspace memory of every configured repo from its local documents. */
+  const syncMemoryProjects = async ({ force = false } = {}) => {
+    await state.ready
+    const repos = [...new Set([...(config.repos ?? []), config.chatRepo].filter(Boolean))]
+    const results = []
+    for (const repo of repos) {
+      const key = scopeKey({ scope: 'workspace', provider: memoryProvider(repo), repo })
+      const project = await workspaceForRepo(repo).catch(() => null)
+      const path = project?.checkout || project?.path || ''
+      if (!path) {
+        memorySync.markMissing(key, repo)
+        results.push({ repo, key, status: 'no-path', path: '', wrote: [], kept: [], sources: [] })
+        continue
+      }
+      results.push({ repo, ...await memorySync.syncRepo({ key, repo, path, force }) })
+    }
+    return { ok: true, results, at: new Date().toISOString() }
+  }
+  const memoryHttpSync = async (args = {}) => {
+    await state.ready
+    const out = await syncMemoryProjects({ force: true })
+    return { ...out, panel: await memoryHttpGet(args) }
   }
 
   /**
@@ -2294,6 +2327,7 @@ export function apply(ctx, config) {
       memoryGet: memoryHttpGet,
       memoryWrite: memoryHttpWrite,
       memoryRestore: memoryHttpRestore,
+      memorySync: memoryHttpSync,
       memoryInitStart,
       memoryInitGet,
       memoryInitApply,
@@ -2752,7 +2786,17 @@ export function apply(ctx, config) {
     timer.unref?.()
     return () => { disposed = true; clearInterval(timer) }
   })
-  ctx.effect(() => ctx.provide('relay', { inbox, followups, activity, memoryStore, state, onEvent, deliverEvent, threadNeedsProject, createProjectForRepo, formatEntry, projects, permissions, requestBook, tasksFor, dependencyWatcher, requestWindows, READONLY_TOOLS , memoryInitStart, memoryInitGet, memoryInitSubmit, memoryInitApply, memoryInitCancel, workspaceForRepo }))
+  ctx.effect(() => ctx.provide('relay', { inbox, followups, activity, memoryStore, memorySync, syncMemoryProjects, state, onEvent, deliverEvent, threadNeedsProject, createProjectForRepo, formatEntry, projects, permissions, requestBook, tasksFor, dependencyWatcher, requestWindows, READONLY_TOOLS , memoryInitStart, memoryInitGet, memoryInitSubmit, memoryInitApply, memoryInitCancel, workspaceForRepo }))
+  // Workspace memory follows the project's own documents: refresh once the
+  // plugin is up and then every minute from each configured repo's checkout.
+  ctx.effect(() => {
+    let disposed = false
+    const check = () => { if (!disposed) syncMemoryProjects().catch((err) => warn('relay: memory sync failed:', String(err?.message ?? err))) }
+    state.ready.then(check)
+    const timer = setInterval(check, 60000)
+    timer.unref?.()
+    return () => { disposed = true; clearInterval(timer) }
+  })
   ctx.effect(() => {
     let disposed = false
     const check = () => {
