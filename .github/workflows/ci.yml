@@ -1,0 +1,41 @@
+# CI for dsh-relay. Nothing here needs DSH: the tests run on plain Node with
+# the four @deepseek-ai/* packages the Host imports stood in by
+# test/dsh-stubs, so every test file executes on a plain checkout. The run
+# inside DSH (real packages) is still required before a release — see
+# docs/RELEASING.md.
+#
+# Line coverage of the plugin's own sources must stay at or above the
+# threshold in test/coverage.sh.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # release.yml calls the same checks for a tag instead of copying them.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Tests and coverage, i18n audit, pack check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No install step: the package has no dependencies, and its peer
+      # dependencies (@deepseek-ai/*) ship with DSH, not with npm.
+      # test/coverage.sh runs the syntax check and every test file under V8
+      # coverage, then fails when line coverage of lib/ + index.js + client.js
+      # is below its threshold.
+      - name: Syntax check, tests and line coverage
+        run: bash test/coverage.sh
+      - name: English UI audit (no new string without a translation)
+        run: node test/i18n-audit.mjs
+      - name: npm pack check
+        run: node test/pack-check.mjs

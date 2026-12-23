@@ -1,0 +1,62 @@
+# Release for dsh-relay. A tag is a person's decision: the version bump and
+# the tag are pushed by hand, and the publish job waits in the `npm`
+# environment for the reviewer configured in the repository settings.
+#
+# The checks are not copied: this workflow calls the same CI workflow that
+# runs on every push. Only the publish job carries an environment — CI and
+# any future issue automation stay out of the Deployments page, so that page
+# only ever lists real releases.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+# One publish at a time: a second tag queues behind the first instead of
+# racing it to the registry.
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # npm keeps a published version forever: a tag that disagrees with
+      # package.json, or a release with no changelog entry, is stopped here
+      # before anything is uploaded.
+      - name: The tag must match package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json ${version}"
+            exit 1
+          fi
+      - name: CHANGELOG must have this version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if ! grep -qx "## ${version}" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## ${version}' section"
+            exit 1
+          fi
+      - name: Publish to npm
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
