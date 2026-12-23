@@ -1347,7 +1347,10 @@ export function apply(ctx, config) {
         // see the new comment, not a cached copy from before the change.
         state.service.router?.invalidateThread?.(ev.repo, ev.number)
         const { thread, comments } = await state.service.getThread({ repo: ev.repo, number: ev.number })
-        const latest = comments.length ? comments[comments.length - 1] : null
+        const triggered = ev.triggerId != null
+          ? comments.find((comment) => String(comment.id) === String(ev.triggerId))
+          : null
+        const latest = triggered || (comments.length ? comments[comments.length - 1] : null)
         const text = latest ? latest.body : (thread?.body || '')
         // A channel (label channel) is a persistent topic, not a task: it gets
         // channel memory only. Mark the event so digests / prompts skip the
@@ -1388,7 +1391,12 @@ export function apply(ctx, config) {
           // after the mention is what wakes the Agent instead. Keep who said
           // it and a short excerpt so the inbox row explains itself.
           if (latest && viewerLogin && String(latest.author || '').toLowerCase() === String(viewerLogin).toLowerCase()) return
-          const parked = inbox.push({ ...ev, ...(latest ? { preview: { author: String(latest.author || ''), body: inboxSnippet(latest.body) }, triggerId: String(latest.id) } : {}) })
+          const eventPreview = ev.preview && typeof ev.preview === 'object' && ev.preview.body != null
+            ? { author: String(ev.preview.author || latest?.author || ''), body: inboxSnippet(ev.preview.body) }
+            : null
+          const parked = inbox.push({ ...ev, ...(eventPreview
+            ? { preview: eventPreview, ...(latest ? { triggerId: String(latest.id) } : {}) }
+            : (latest ? { preview: { author: String(latest.author || ''), body: inboxSnippet(latest.body) }, triggerId: String(latest.id) } : {})) })
           log('relay: mention is for the human, not the Agent (add “/agent” after @you to wake the Agent)', `#${parked.seq}`, `${ev.repo}#${ev.number}`)
           return
         }

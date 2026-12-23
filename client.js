@@ -164,6 +164,9 @@ window.__ModuleLoader__.load({
       "创建第一个频道": "Create first channel",
       "已关闭": "Closed",
       "未读": "Unread",
+      "全部已读": "Mark all as read",
+      "标记中…": "Marking…",
+      "只去掉未读点，事项仍留在「需要你处理」": "Only clears unread dots; items stay in “Needs you”",
       "频道名不能为空": "Channel name cannot be empty",
       "频道名": "Channel name",
       "创建频道": "Create channel",
@@ -864,15 +867,50 @@ window.__ModuleLoader__.load({
       return { showTitleBar: false, identity: connected && viewer ? String(viewer) : '' }
     }
 
-    /** A channel is unread when it was never read, or was updated after the last read. */
-    function isChannelUnread(c, key, readMap) {
-      return c.updatedAt ? (!readMap[key] || Date.parse(c.updatedAt) > readMap[key]) : false
+    /**
+     * A channel is unread when it was never read, or updated after the last
+     * read. `verdicts` (key → { at, unread }) settles the rows whose
+     * `updatedAt` moved because of the viewer's own comment: those stay read.
+     */
+    function isChannelUnread(c, key, readMap, verdicts) {
+      if (!c || !c.updatedAt) return false
+      const seenAt = readMap[key]
+      if (!seenAt) return true
+      const updatedAt = Date.parse(c.updatedAt)
+      if (!(updatedAt > seenAt)) return false
+      const verdict = verdicts && verdicts[key]
+      if (verdict && verdict.at === updatedAt && typeof verdict.unread === 'boolean') return verdict.unread
+      return true
+    }
+
+    /**
+     * `updatedAt` moves on edits, labels and the viewer's own comments (typed
+     * in the panel, or written by the viewer's agent on another host). Unread
+     * means someone else commented after `seenAt`. A thread read whose own
+     * `updatedAt` predates the row's cannot answer that yet — returns null so
+     * the caller asks again once the read cache turns over.
+     */
+    function unreadVerdictFromDetail(detail, { seenAt, updatedAt, logins } = {}) {
+      const mine = (Array.isArray(logins) ? logins : [logins])
+        .map((login) => String(login || '').trim().toLowerCase())
+        .filter(Boolean)
+      if (!mine.length) return null
+      const detailAt = Date.parse((detail && (detail.updatedAt || (detail.thread && detail.thread.updatedAt))) || '') || 0
+      const rowAt = Date.parse(updatedAt || '') || 0
+      if (!detailAt || detailAt < rowAt) return null
+      const comments = Array.isArray(detail && detail.comments) ? detail.comments : []
+      const unread = comments.some((comment) => {
+        const at = Date.parse((comment && comment.createdAt) || '') || 0
+        if (!(at > seenAt)) return false
+        return !mine.includes(String((comment && comment.author) || '').trim().toLowerCase())
+      })
+      return { unread }
     }
 
     /** How many of a repo's channels are unread; keys are `repo#number` like readMap. */
-    function teamUnreadCount(list, repo, readMap) {
+    function teamUnreadCount(list, repo, readMap, verdicts) {
       let n = 0
-      for (const c of list) if (isChannelUnread(c, repoRefKeyForContext(repo) + '#' + c.number, readMap)) n++
+      for (const c of list) if (isChannelUnread(c, repoRefKeyForContext(repo) + '#' + c.number, readMap, verdicts)) n++
       return n
     }
 
@@ -2035,7 +2073,7 @@ window.__ModuleLoader__.load({
      * Archived and closed items are never picked. Returns { mode, number } or
      * null when the repo has nothing to open → the one-line empty state.
      */
-    function pickDefaultSelection({ repo, last, channels, threads, readMap, archived, provider = 'github' } = {}) {
+    function pickDefaultSelection({ repo, last, channels, threads, readMap, archived, verdicts, provider = 'github' } = {}) {
       const arch = Array.isArray(archived) ? archived : []
       const isOpen = (x) => x && x.state !== 'closed' && x.state !== 'rejected'
       const isArchived = (n) => arch.includes(repoRefKeyForContext(repo || '') + '#' + n)
@@ -2054,7 +2092,7 @@ window.__ModuleLoader__.load({
         if (last.mode !== 'channels' && inThr) return { mode: 'threads', number: inThr.number }
       }
       const map = readMap && typeof readMap === 'object' ? readMap : {}
-      const unread = chan.find((c) => isChannelUnread(c, repoRefKeyForContext(repo || '') + '#' + c.number, map))
+      const unread = chan.find((c) => isChannelUnread(c, repoRefKeyForContext(repo || '') + '#' + c.number, map, verdicts))
       if (unread) return { mode: 'channels', number: unread.number }
       if (chan.length) return { mode: 'channels', number: chan[0].number }
       if (thr.length) return { mode: 'threads', number: thr[0].number }
@@ -2357,6 +2395,9 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-channels .rl-item { padding-left: 20px; }
 .rl-space-group .rl-space-channels .rl-item { padding-left: 32px; }
 .rl-project-children .rl-section .rl-item { padding-left: 36px; }
+/* Issue / PR rows carry no colour dot, so they take the dot's 6px and its 8px
+   gap to line up with the channel names above them. */
+.rl-project-children .rl-section .rl-thread-list .rl-item { padding-left: 50px; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 0 8px; padding: 8px; border-radius: var(--rl-r-action); background: var(--rl-bg); display: flex; flex-direction: column; gap: 6px; }
 .rl-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2364,7 +2405,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 /* sections inside a project: 频道 / Issue·PR */
 .rl-section { display: flex; flex-direction: column; }
 .rl-section + .rl-section { margin-top: 2px; }
-.rl-section .rl-empty { padding: 8px 8px 10px 36px; align-items: flex-start; text-align: left; font-size: var(--rl-fs-11-5); line-height: 1.5; }
+.rl-section .rl-empty { padding: 8px 8px 10px 50px; align-items: flex-start; text-align: left; font-size: var(--rl-fs-11-5); line-height: 1.5; }
 .rl-project-children .rl-empty-cta { min-height: 28px; margin-top: 4px; padding: 0 10px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); box-shadow: none; }
 .rl-section-head { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 6px 1px 24px; }
 .rl-section-head .rl-section-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-11); }
@@ -2390,15 +2431,15 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rl-item-title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-thread-list .rl-item-title { align-items: flex-start; }
-.rl-thread-list .rl-item-title-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; overflow-wrap: anywhere; }
+/* One line, the rest in the hover tooltip: the sidebar is a label column. */
+.rl-thread-list .rl-item-title-text { line-height: 1.4; }
 .rl-thread-list { gap: 3px; }
 .rl-thread-list .rl-item { padding-top: 5px; padding-bottom: 5px; border-radius: var(--rl-r-row); background: var(--rl-surface); color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 400; line-height: 1.5; }
 .rl-thread-list .rl-item:hover { background: var(--rl-hover); }
 .rl-thread-list .rl-item.is-active { background: var(--rl-rail-active); font-weight: 500; }
 .rl-thread-list .rl-item.is-unread .rl-item-title-text { color: color-mix(in srgb, var(--rl-ink) 78%, var(--rl-muted)); font-weight: 500; }
 .rl-thread-list .rl-item.is-active .rl-item-title-text { color: var(--rl-ink); }
-.rl-project-children .rl-thread-list .rl-show-more { margin-left: 36px; }
+.rl-project-children .rl-thread-list .rl-show-more { margin-left: 50px; }
 .rl-item.is-unsubscribed .rl-item-title-text, .rl-item.is-archived .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-closed .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-unread .rl-item-title-text { color: var(--rl-ink); font-weight: 700; }
@@ -2482,6 +2523,8 @@ a.rl-menu-item { text-decoration: none; }
 /* message row */
 .rl-msg { position: relative; display: flex; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--rl-r-card); transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-msg:hover, .rl-msg:focus-within { background: var(--rl-hover); }
+@keyframes rl-jump-pulse { 0%, 18% { background: var(--rl-tint-strong); } 100% { background: transparent; } }
+.rl-msg.is-jump-target { animation: rl-jump-pulse 2.6s ease-out; }
 .rl-msg-avatar { position: relative; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1; }
 .rl-msg-avatar-empty { visibility: hidden; }
 .rl-msg-avatar-agent svg { display: block; }
@@ -3166,8 +3209,8 @@ a.rl-btn-mini { text-decoration: none; }
           'aria-current': isSelectedRow(t) ? 'true' : undefined,
           onClick: () => onSelect(t.number), title: raw(hoverDetail(t)),
         },
-          // The title is the thing to scan; it may wrap to two lines. Detailed
-          // issue metadata lives in the hover tooltip instead of crowding rows.
+          // The title is the thing to scan: one line, the full title in the
+          // hover tooltip. Detailed issue metadata lives there too.
           h('div', { className: 'rl-item-title' },
             h('span', { className: 'rl-grow rl-item-title-text' }, raw(t.title)),
             showPullBadge && t.isPull ? h('span', { className: 'rl-badge' }, 'PR') : null,
@@ -3302,7 +3345,7 @@ a.rl-btn-mini { text-decoration: none; }
     const REPLY_PAGE = 10
     const PR_FILE_PAGE = 12
 
-    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number }) {
+    function ThreadView({ detail, loading, error, draft, setDraft, sending, onSend, onWake, wakeNote, wakeOffer, onProjectChoice, projectBusy, onDraftReply, draftNote, channelActions, issueActions, onBack, repo, repoInfo, reactionsEnabled, viewerLogin, onRefresh, onLoadEarlier, members, providerBase, onProposeTask, number, focusComment, onFocusCommentHandled }) {
       const scrollRef = useRef(null)
       const draftRef = useRef(null)
       const menuRef = useRef(null)
@@ -3361,6 +3404,7 @@ a.rl-btn-mini { text-decoration: none; }
       const [newBelow, setNewBelow] = useState(0)  // count of messages that arrived while scrolled up (0 = hidden)
       const [mentionIndex, setMentionIndex] = useState(0)
       const nearBottomRef = useRef(true)
+      const focusLoadsRef = useRef(0)
       const lastThreadRef = useRef('')
       const lastCountRef = useRef(null)
       const forceBottomRef = useRef(false)
@@ -3850,6 +3894,73 @@ a.rl-btn-mini { text-decoration: none; }
         setRootWindow({ key: threadKey, start: Math.max(0, firstRoot - MESSAGE_PAGE) })
       }
 
+      // An inbox notification names the comment that woke it. Grow the visible
+      // window and unfold its thread until that comment is in the DOM, then
+      // put it in view. Do this before the reader settles at the bottom.
+      useEffect(() => {
+        const targetId = String(focusComment || '')
+        if (!targetId || !detail) return
+        const target = timeline.find((c) => String(c.id) === targetId)
+        if (!target) {
+          if (hasEarlier && !loadingEarlier && focusLoadsRef.current < 4) {
+            focusLoadsRef.current += 1
+            void loadEarlier()
+          }
+          return
+        }
+        const rootId = rootIdOf.get(target.id)
+        const rootIndex = roots.findIndex((r) => String(r.id) === String(rootId))
+        if (rootIndex >= 0 && rootIndex < firstRoot) {
+          setRootWindow({ key: threadKey, start: rootIndex })
+          return
+        }
+        if (rootId != null && String(rootId) !== targetId && collapsedThreads[rootId]) {
+          setCollapsedThreads((prev) => ({ ...prev, [rootId]: false }))
+          return
+        }
+        const replies = childrenOf.get(rootId) || []
+        const replyIndex = replies.findIndex((r) => String(r.id) === targetId)
+        if (replyIndex >= 0) {
+          const savedReplyStart = replyStarts[rootId]
+          const replyStart = savedReplyStart == null ? Math.max(0, replies.length - REPLY_PAGE)
+            : Math.max(0, Math.min(savedReplyStart, replies.length - 1))
+          if (replyIndex < replyStart) {
+            setReplyStarts((prev) => ({ ...prev, [rootId]: replyIndex }))
+            return
+          }
+        }
+        const el = scrollRef.current
+        if (!el) return
+        let node = null
+        const nodes = typeof el.querySelectorAll === 'function' ? el.querySelectorAll('.rl-msg[data-comment-id]') : []
+        for (const candidate of nodes) {
+          if (candidate && typeof candidate.getAttribute === 'function'
+            && candidate.getAttribute('data-comment-id') === targetId) {
+            node = candidate
+            break
+          }
+        }
+        if (!node) return
+        const box = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
+        const rect = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null
+        let top = 0
+        if (box && rect && (box.height || rect.height || rect.top || box.top)) {
+          const height = el.clientHeight || box.height || 0
+          top = (el.scrollTop || 0) + (rect.top - box.top) - Math.max(16, (height - rect.height) * 0.35)
+        } else if (typeof node.offsetTop === 'number') {
+          top = node.offsetTop - 24
+        }
+        el.scrollTop = Math.max(0, top)
+        nearBottomRef.current = ((el.scrollHeight || 0) - el.scrollTop - (el.clientHeight || 0)) < 80
+        setNewBelow(0)
+        if (node.classList) node.classList.add('is-jump-target')
+        if (typeof setTimeout === 'function') {
+          setTimeout(() => { try { node.classList.remove('is-jump-target') } catch { /* left the DOM */ } }, 2600)
+        }
+        focusLoadsRef.current = 0
+        if (typeof onFocusCommentHandled === 'function') onFocusCommentHandled()
+      }, [focusComment, detail, threadKey, messageCount, firstRoot, hasEarlier, loadingEarlier, collapsedThreads, replyStarts])
+
       const renderMessage = (c, idx, depth = 0, firstVisible = 0) => {
         // Group against the previous ROOT, looked up by roots index. Reading
         // detail.comments[idx-1] here silently misattributed `prev` whenever a
@@ -3874,7 +3985,7 @@ a.rl-btn-mini { text-decoration: none; }
         // An Agent reply wears its owner's face — the GitHub avatar — with an
         // unmistakable spark badge on top. The name stays the owner's login.
         const agentFace = marks.agent && facts && facts.avatarUrl ? facts.avatarUrl : ''
-        return h('div', { key: c.id, className: 'rl-msg' + (grouped ? ' is-grouped' : '') + (marks.agent ? ' is-agent' : '') + (deleted ? ' rl-msg-deleted' : '') },
+        return h('div', { key: c.id, 'data-comment-id': String(c.id), className: 'rl-msg' + (grouped ? ' is-grouped' : '') + (marks.agent ? ' is-agent' : '') + (deleted ? ' rl-msg-deleted' : '') },
           deleted
             ? h('span', { className: 'rl-msg-avatar rl-msg-avatar-empty', 'aria-hidden': 'true' })
             : grouped
@@ -5892,7 +6003,11 @@ a.rl-btn-mini { text-decoration: none; }
       }
       const back = () => go('chat')
       const openThread = (t) => {
-        if (t && t.repo) inboxJumpStore.set({ repo: t.repo, number: t.number })
+        if (t && t.repo) inboxJumpStore.set({
+          repo: t.repo,
+          number: t.number,
+          commentId: t.commentId || t.triggerId || t.rootCommentId || '',
+        })
         go('chat')
       }
       const viewPane = (v) => v === 'chat'
@@ -6243,10 +6358,20 @@ a.rl-btn-mini { text-decoration: none; }
         if (typeof localStorage === 'undefined') return {}
         try { const r = JSON.parse(localStorage.getItem('dsh-relay/read') || '{}'); return r && typeof r === 'object' ? r : {} } catch { return {} }
       })
+      // Verdicts for rows whose updatedAt moved after a read: { at, unread }.
+      // Only a comment from someone else counts as unread — the viewer's own
+      // comments (typed here or written by their agent elsewhere) do not.
+      const [unreadVerdicts, setUnreadVerdicts] = useState(() => {
+        if (typeof localStorage === 'undefined') return {}
+        try { const v = JSON.parse(localStorage.getItem('dsh-relay/unread-verdicts') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} }
+      })
+      const unreadChecksRef = useRef(null)
+      if (!unreadChecksRef.current) unreadChecksRef.current = new Map()
       const [pinned, setPinned] = useState(() => pinnedStore().read())
       // Archive: "I am done looking at this" — local, per browser, like pin.
       const [archived, setArchived] = useState(() => archivedStore().read())
       const [inboxJump, setInboxJump] = useState(null)
+      const [focusTarget, setFocusTarget] = useState(null)
       const [collapsedProject, setCollapsedProject] = useState('')
       // The last project left open. While browsing a Space channel no project
       // is active, but that project's cached sections stay visible in place.
@@ -6778,7 +6903,7 @@ a.rl-btn-mini { text-decoration: none; }
           const raw = typeof localStorage !== 'undefined' ? (localStorage.getItem(restoreKey) || (repo ? localStorage.getItem('dsh-relay:last:' + repo) : '')) : ''
           if (raw) last = JSON.parse(raw)
         } catch { last = null }
-        const pick = pickDefaultSelection({ repo, last, channels, threads, readMap, archived, provider: status.provider })
+        const pick = pickDefaultSelection({ repo, last, channels, threads, readMap, archived, verdicts: unreadVerdicts, provider: status.provider })
         if (!pick) return
         if (pick.mode === 'channels') selectChannel(pick.number)
         else selectIssue(pick.number)
@@ -6795,6 +6920,9 @@ a.rl-btn-mini { text-decoration: none; }
         if (inboxJump.repo !== repo) {
           if (inboxJump._applied) return
           inboxJumpStore.set({ ...inboxJump, _applied: true })
+          setFocusTarget(inboxJump.commentId
+            ? { repo: inboxJump.repo, number: inboxJump.number, commentId: String(inboxJump.commentId) }
+            : null)
           setOtherRepo(false)
           setThreadRepo(inboxJump.repo)
           setRepo(inboxJump.repo)
@@ -6807,6 +6935,9 @@ a.rl-btn-mini { text-decoration: none; }
         const nstr = String(inboxJump.number)
         const c = channels.find((x) => String(x.number) === nstr)
         const t = threads.find((x) => String(x.number) === nstr)
+        setFocusTarget(inboxJump.commentId
+          ? { repo: inboxJump.repo, number: inboxJump.number, commentId: String(inboxJump.commentId) }
+          : null)
         if (c) selectChannel(c.number)
         else if (t) selectIssue(t.number)
         inboxJumpStore.set(null)
@@ -7122,6 +7253,56 @@ a.rl-btn-mini { text-decoration: none; }
         document.addEventListener('keydown', onKey)
         return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
       }, [spaceInviteOpen])
+      // A row's updatedAt moves for edits, labels and the viewer's own comments
+      // (typed here, or written by the viewer's agent on another host). For a
+      // read row that moved, ask the thread whether someone else commented
+      // after the last read; that verdict settles the unread marker. Kept
+      // above the first early return so the hook order never changes; the body
+      // only touches the row helpers once the panels below were computed.
+      useEffect(() => {
+        if (!status || status.phase === 'loading' || !status.connected) return
+        if (typeof api !== 'function') return
+        const checked = unreadChecksRef.current
+        const now = Date.now()
+        const loginsOf = (r) => {
+          const provider = repoProvider(r, status.provider)
+          const viewer = (status.viewers && status.viewers[provider]) || (provider === (status.provider || 'github') ? status.viewer : null)
+          const login = (viewer && viewer.login) || ''
+          return login ? [login] : []
+        }
+        const repos = [...new Set([...workspaceList, ...teamRepos].filter(Boolean))]
+        for (const r of repos) {
+          const rows = [...(channelsFor(r) || []), ...(threadsFor(r) || [])]
+          for (const row of rows) {
+            if (!row || !row.updatedAt) continue
+            const key = repoRefKey(r) + '#' + row.number
+            const seenAt = readMap[key]
+            const at = Date.parse(row.updatedAt) || 0
+            if (!seenAt || !(at > seenAt)) continue
+            const settled = unreadVerdicts && unreadVerdicts[key]
+            if (settled && settled.at === at) continue
+            const asked = checked.get(key)
+            if (asked && asked.at === at && now - asked.askedAt < 5000) continue
+            const logins = loginsOf(r)
+            if (!logins.length) continue
+            checked.set(key, { at, askedAt: now })
+            const updatedAt = row.updatedAt
+            api('/thread?repo=' + encodeURIComponent(r) + '&number=' + encodeURIComponent(row.number))
+              .then((detail) => {
+                const verdict = unreadVerdictFromDetail(detail, { seenAt, updatedAt, logins })
+                if (!verdict) return
+                setUnreadVerdicts((prev) => {
+                  const cur = prev && prev[key]
+                  if (cur && cur.at === at && cur.unread === verdict.unread) return prev
+                  const next = { ...(prev || {}), [key]: { at, seenAt, unread: verdict.unread } }
+                  try { localStorage.setItem('dsh-relay/unread-verdicts', JSON.stringify(next)) } catch { /* ignore */ }
+                  return next
+                })
+              })
+              .catch(() => { checked.delete(key) })
+          }
+        }
+      }, [status, repo, channels, threads, readMap, unreadVerdicts])
       const openSpaceInvite = () => {
         if (spaceInviteOpen) { setSpaceInviteOpen(false); setSpaceInviteNote(''); return }
         setSpaceInviteOpen(true); setSpaceInviteDraft(''); setSpaceInviteNote('')
@@ -7200,7 +7381,7 @@ a.rl-btn-mini { text-decoration: none; }
           return {
             ...c, repo: r, private: repoPrivate[r],
             pinned: pinned.includes(key), archived: archived.includes(key),
-            unread: isChannelUnread(c, key, readMap),
+            unread: isChannelUnread(c, key, readMap, unreadVerdicts),
             subscribed: !login || !Array.isArray(c.assignees) || c.assignees.includes(login),
           }
         })
@@ -7214,7 +7395,7 @@ a.rl-btn-mini { text-decoration: none; }
         const keyFor = (num) => repoRefKey(r) + '#' + num
         const here = channelsFor(r)
         const issueThreads = threadsFor(r).filter((t) => !here.some((c) => String(c.number) === String(t.number)))
-        const rows = issueThreads.map((t) => ({ ...t, archived: archived.includes(keyFor(t.number)), unread: isChannelUnread(t, keyFor(t.number), readMap) }))
+        const rows = issueThreads.map((t) => ({ ...t, archived: archived.includes(keyFor(t.number)), unread: isChannelUnread(t, keyFor(t.number), readMap, unreadVerdicts) }))
         const isPinnedKey = (num) => pinned.includes(keyFor(num))
         const isArchivedKey = (num) => archived.includes(keyFor(num))
         const sorted = sortForList(rows, isPinnedKey, isArchivedKey)
@@ -7237,7 +7418,7 @@ a.rl-btn-mini { text-decoration: none; }
           for (const c of (list || [])) {
             const key = repoRefKey(r) + '#' + c.number
             const isArchived = archived.includes(key)
-            const isUnread = isChannelUnread(c, key, readMap)
+            const isUnread = isChannelUnread(c, key, readMap, unreadVerdicts)
             if (!isArchived) unread += isUnread ? 1 : 0
             rows.push({
               ...c, repo: r, private: repoPrivate[r],
@@ -7766,6 +7947,11 @@ a.rl-btn-mini { text-decoration: none; }
                       })
                     : h(ThreadView, {
                       key: repo + '#' + selected,
+                      focusComment: focusTarget
+                        && repoRefKey(repo) === repoRefKey(focusTarget.repo)
+                        && String(selected) === String(focusTarget.number)
+                        ? focusTarget.commentId : '',
+                      onFocusCommentHandled: () => setFocusTarget(null),
                       onDraftReply: sessionId && props?.inputActions?.captureInsertion && props.inputActions.insertText
                         ? commentId => insertDraftRequest(props.inputActions, repo, selected, commentId) : null,
                       onProposeTask: proposeTask,
@@ -8439,6 +8625,7 @@ a.rl-btn-mini { text-decoration: none; }
       const { updateInfo, updateBusy, updateNote, applyUpdate } = useUpdateNotice()
       const [accepting, setAccepting] = useState(0)
       const [dismissing, setDismissing] = useState(0)
+      const [markingAll, setMarkingAll] = useState(false)
       const [quiet, setQuiet] = useState({})
       const [projectOffer, setProjectOffer] = useState(null)
       const [projectBusy, setProjectBusy] = useState('')
@@ -8558,7 +8745,7 @@ a.rl-btn-mini { text-decoration: none; }
       const openEntry = (e) => {
         if (!e || !e.repo || e.number == null) return
         track('inbox.open_thread')
-        if (typeof openThread === 'function') openThread({ repo: e.repo, number: e.number, title: e.title || '' })
+        if (typeof openThread === 'function') openThread({ repo: e.repo, number: e.number, title: e.title || '', commentId: e.triggerId || e.rootCommentId || '' })
       }
       // Opening a pending notification is "seen", not "handled": it stays in
       // the queue until a reply is posted (代回 or manually in the thread) or
@@ -8587,6 +8774,7 @@ a.rl-btn-mini { text-decoration: none; }
       const memLabel = (e) => (MEMORY_SLOT_NAMES[e.scope] && MEMORY_SLOT_NAMES[e.scope][e.slot]) || e.slot || ''
 
       const count = inbox.length + followups.filter(r => r.attention).length + invites.length + orgInvites.length
+      const unseenCount = inbox.filter((e) => e && !e.seenAt).length
       const orgInviteUrl = (inviteOrg && inviteOrg.url) || 'https://github.com/settings/organizations'
       const inviteCount = invites.length + orgInvites.length
       const waitingOpen = waiting.filter((t) => t.status !== 'done')
@@ -8604,6 +8792,17 @@ a.rl-btn-mini { text-decoration: none; }
           setTick((v) => v + 1)
         } catch (err) { setActionError(String((err && err.message) || err)) }
         finally { setDismissing(0) }
+      }
+      const markAllSeen = async () => {
+        if (!unseenCount || markingAll) return
+        setMarkingAll(true); setActionError('')
+        try {
+          const result = await api('/inbox/seen-all', { method: 'POST', body: {} })
+          const seenAt = Number(result && result.seenAt) || Date.now()
+          setInbox((prev) => prev.map((e) => e && !e.seenAt ? { ...e, seenAt } : e))
+          track('inbox.seen_all')
+        } catch (err) { setActionError(String((err && err.message) || err)) }
+        finally { setMarkingAll(false) }
       }
       // Quiet sections rest as one summary line; open them only to see detail.
       const quietToggle = (key, label, n) => h('button', {
@@ -8649,7 +8848,15 @@ a.rl-btn-mini { text-decoration: none; }
           // decide, or hand to the Agent, merged and ordered by "only you can
           // do this first": invitations → notifications → approvals.
           h('section', { className: 'rl-inbox-section' },
-            h('h3', { className: 'rl-section-title', 'aria-live': 'polite' }, '需要你处理' + (count ? ' · ' + count : '')),
+            h('div', { className: 'rl-section-head' },
+              h('h3', { className: 'rl-section-title', 'aria-live': 'polite' }, '需要你处理' + (count ? ' · ' + count : '')),
+              unseenCount ? h('button', {
+                type: 'button', className: 'rl-btn rl-btn-ghost rl-btn-mini',
+                disabled: markingAll || accepting !== 0 || dismissing !== 0,
+                title: '只去掉未读点，事项仍留在「需要你处理」',
+                onClick: markAllSeen,
+              }, markingAll ? '标记中…' : '全部已读') : null,
+            ),
             inviteError ? h('div', { className: 'rl-notice rl-error', role: 'alert' }, inviteError) : null,
             inviteCount ? h('div', { className: 'rl-inbox-list' }, [
               ...invites.map((inv) => h('div', { key: 'repo:' + inv.id, className: 'rl-inbox-row' },
@@ -8778,6 +8985,7 @@ a.rl-btn-mini { text-decoration: none; }
       shouldGroup,
       agentLabel,
       isChannelUnread,
+      unreadVerdictFromDetail,
       teamUnreadCount,
       paneChrome,
       SetupWizard,
@@ -8929,7 +9137,11 @@ a.rl-btn-mini { text-decoration: none; }
               openRelayView(view)
             },
             openThread: (t) => {
-              if (t && t.repo) inboxJumpStore.set({ repo: t.repo, number: t.number })
+              if (t && t.repo) inboxJumpStore.set({
+                repo: t.repo,
+                number: t.number,
+                commentId: t.commentId || t.triggerId || t.rootCommentId || '',
+              })
               openRelayView('chat')
             },
           }),

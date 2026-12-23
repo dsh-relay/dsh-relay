@@ -67,15 +67,25 @@ globalThis.FileReader = FakeFileReader
 // selection state shared by every fake element: null = "no selection info".
 const caret = { start: null, end: null }
 const imageInputClicks = []
-const fakeEl = () => ({
-  style: {},
-  getBoundingClientRect: () => ({ top: 8, bottom: 40, left: 8, right: 120, width: 112, height: 32 }),
-  contains: () => false,
-  focus() {}, click() { imageInputClicks.push(1) },
-  scrollTo() {}, scrollHeight: 200, scrollTop: 0,
-  get selectionStart() { return caret.start },
-  get selectionEnd() { return caret.end },
-})
+const fakeScrollNodes = []
+const scrollTopWrites = []
+const fakeEl = () => {
+  const el = {
+    style: {},
+    getBoundingClientRect: () => ({ top: 8, bottom: 40, left: 8, right: 120, width: 112, height: 32 }),
+    contains: () => false,
+    focus() {}, click() { imageInputClicks.push(1) },
+    scrollTo() {}, scrollHeight: 200,
+    querySelectorAll(sel) { return String(sel).includes('[data-comment-id]') ? fakeScrollNodes : [] },
+    get selectionStart() { return caret.start },
+    get selectionEnd() { return caret.end },
+  }
+  Object.defineProperty(el, 'scrollTop', {
+    get() { return this._scrollTop || 0 },
+    set(value) { this._scrollTop = Number(value) || 0; scrollTopWrites.push(this._scrollTop) },
+  })
+  return el
+}
 
 // ---- fetch double -------------------------------------------------------------
 const j = (b) => ({ ok: true, status: 200, json: async () => b, text: async () => JSON.stringify(b) })
@@ -260,6 +270,8 @@ async function t(name, fn) {
   nav.clipboard = undefined
   caret.start = caret.end = null
   imageInputClicks.length = 0
+  fakeScrollNodes.length = 0
+  scrollTopWrites.length = 0
   copied.length = 0
   draftValue = ''
   onSendCalls.length = 0
@@ -394,6 +406,8 @@ const P = () => ({
   providerBase: over.providerBase || 'https://github.com',
   number: over.number,
   onProposeTask: over.onProposeTask,
+  focusComment: over.focusComment || '',
+  onFocusCommentHandled: over.onFocusCommentHandled || null,
 })
 const mountTV = () => runLoop('r', mod.ThreadView, P, { fresh: true, rounds: 6 })
 const settleTV = (rounds = 3) => runLoop('r', mod.ThreadView, P, { fresh: false, rounds })
@@ -494,6 +508,40 @@ await t('long histories open on the newest page and reveal older roots on demand
   tree = await settleTV()
   assert.equal(findAll(tree, byClass('rl-msg')).length, 35, 'the click reveals the older five')
   assert.equal(findAll(tree, (n) => n.type === 'button' && /显示更早的/.test(buttonText(n))).length, 0, 'no further history')
+})
+
+await t('a notification jump reveals older history when its comment sits outside the latest page', async () => {
+  const roots = Array.from({ length: 35 }, (_, i) => ({ id: i + 1, author: 'a' + (i % 3), body: 'm' + i, createdAt: minutesAgo(2000 - i * 3), url: 'u' + i }))
+  over = { comments: roots, focusComment: '2' }
+  const tree = await mountTV()
+  const messages = findAll(tree, byClass('rl-msg')).map((n) => deepText(n).join(''))
+  assert.ok(messages.some((text) => text.includes('m1')), 'the target root was revealed instead of staying on the newest 30')
+})
+
+await t('a notification jump scrolls to the target comment, highlights it and clears the pending target', async () => {
+  const classes = new Set()
+  fakeScrollNodes.push({
+    getAttribute: (key) => key === 'data-comment-id' ? '22' : null,
+    getBoundingClientRect: () => ({ top: 300, height: 40 }),
+    offsetTop: 300,
+    classList: {
+      add: (name) => classes.add(name),
+      remove: (name) => classes.delete(name),
+    },
+  })
+  let handled = 0
+  over = {
+    comments: [
+      { id: 1, author: 'mira', body: 'root', createdAt: minutesAgo(20), url: 'u1' },
+      { id: 22, author: 'bob', body: 'the notified reply', createdAt: minutesAgo(10), url: 'u22' },
+    ],
+    focusComment: '22',
+    onFocusCommentHandled: () => { handled++; over.focusComment = '' },
+  }
+  await mountTV()
+  assert.ok(classes.has('is-jump-target'), 'the target message is marked for the brief highlight')
+  assert.ok(scrollTopWrites.some((value) => value > 0), 'the thread scroller moved to the target')
+  assert.equal(handled, 1, 'the parent is told the jump is done once')
 })
 
 await t('hover bar: picker and ⋯ menu are mutually exclusive and close on Escape/outside', async () => {

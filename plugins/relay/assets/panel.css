@@ -318,6 +318,9 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-space-channels .rl-item { padding-left: 20px; }
 .rl-space-group .rl-space-channels .rl-item { padding-left: 32px; }
 .rl-project-children .rl-section .rl-item { padding-left: 36px; }
+/* Issue / PR rows carry no colour dot, so they take the dot's 6px and its 8px
+   gap to line up with the channel names above them. */
+.rl-project-children .rl-section .rl-item.rl-thread-row { padding-left: 50px; }
 /* Space invite: one repo collaborator invitation, optionally + one channel. */
 .rl-space-invite { margin: 2px 0 8px; padding: 8px; border-radius: var(--rl-r-action); background: var(--rl-bg); display: flex; flex-direction: column; gap: 6px; }
 .rl-space-invite-channel { display: flex; align-items: center; gap: 6px; color: var(--rl-muted); font-size: var(--rl-fs-11-5); white-space: nowrap; }
@@ -334,7 +337,7 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 /* sections inside a project: 频道 / Issue·PR */
 .rl-section { display: flex; flex-direction: column; }
 .rl-section + .rl-section { margin-top: 2px; }
-.rl-section .rl-empty { padding: 8px 8px 10px 36px; align-items: flex-start; text-align: left; font-size: var(--rl-fs-11-5); line-height: 1.5; }
+.rl-section .rl-empty { padding: 8px 8px 10px 50px; align-items: flex-start; text-align: left; font-size: var(--rl-fs-11-5); line-height: 1.5; }
 .rl-project-children .rl-empty-cta { min-height: 28px; margin-top: 4px; padding: 0 10px; border-radius: var(--rl-r-action); font-size: var(--rl-fs-11); box-shadow: none; }
 .rl-section-head { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 6px 1px 24px; }
 .rl-section-head .rl-section-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rl-fs-11); }
@@ -363,15 +366,15 @@ a.rl-repo-name:hover { color: var(--rl-accent-ink); }
 .rl-item.is-unread .rl-channel-dot { box-shadow: 0 0 0 2px var(--rl-tint-strong); }
 .rl-item-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rl-item-title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-thread-list .rl-item-title { align-items: flex-start; }
-.rl-thread-list .rl-item-title-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; overflow-wrap: anywhere; }
+/* One line, the rest in the hover tooltip: the sidebar is a label column. */
+.rl-thread-list .rl-item-title-text { line-height: 1.4; }
 .rl-thread-list { gap: 3px; }
 .rl-thread-list .rl-item { padding-top: 5px; padding-bottom: 5px; border-radius: var(--rl-r-row); background: var(--rl-surface); color: var(--rl-muted); font-size: var(--rl-fs-11-5); font-weight: 400; line-height: 1.5; }
 .rl-thread-list .rl-item:hover { background: var(--rl-hover); }
 .rl-thread-list .rl-item.is-active { background: var(--rl-rail-active); font-weight: 500; }
 .rl-thread-list .rl-item.is-unread .rl-item-title-text { color: color-mix(in srgb, var(--rl-ink) 78%, var(--rl-muted)); font-weight: 500; }
 .rl-thread-list .rl-item.is-active .rl-item-title-text { color: var(--rl-ink); }
-.rl-project-children .rl-thread-list .rl-show-more { margin-left: 36px; }
+.rl-project-children .rl-thread-list .rl-show-more { margin-left: 50px; }
 .rl-item.is-unsubscribed .rl-item-title-text, .rl-item.is-archived .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-closed .rl-item-title-text { color: var(--rl-muted); font-weight: 500; }
 .rl-item.is-unread .rl-item-title-text { color: var(--rl-ink); font-weight: 700; }
@@ -465,6 +468,8 @@ a.rl-menu-item { text-decoration: none; }
 /* message row */
 .rl-msg { position: relative; display: flex; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--rl-r-card); transition: background-color var(--rl-dur) var(--rl-ease); }
 .rl-msg:hover, .rl-msg:focus-within { background: var(--rl-hover); }
+@keyframes rl-jump-pulse { 0%, 18% { background: var(--rl-tint-strong); } 100% { background: transparent; } }
+.rl-msg.is-jump-target { animation: rl-jump-pulse 2.6s ease-out; }
 .rl-msg-avatar { position: relative; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--rl-fs-12-5); font-weight: 600; line-height: 1; }
 .rl-msg-avatar-empty { visibility: hidden; }
 .rl-msg-avatar-agent svg { display: block; }
@@ -1493,14 +1498,9 @@ html[data-relay-can-fullscreen]:not([data-relay-display-mode="fullscreen"]) .rel
   gap: 6px;
   padding-left: 24px;
 }
+/* One line, the rest in the hover tooltip: the sidebar is a label column. */
 .rl-item.rl-thread-row .rl-channel-name {
-  display: -webkit-box;
-  overflow: hidden;
-  white-space: normal;
-  overflow-wrap: anywhere;
   line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .rl-show-more.rl-thread-fold {
   align-self: flex-start;

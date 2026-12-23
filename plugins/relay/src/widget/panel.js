@@ -37,6 +37,7 @@
     notice: '',
     flash: '',
     scrollToBottom: false,
+    focusComment: '',
     draft: '',
     replyTarget: null,
     quoteOriginal: false,
@@ -355,6 +356,7 @@
   const PINNED_KEY = 'relay/pinned';
   const ARCHIVED_KEY = 'relay/archived';
   const READ_KEY = 'relay/read';
+  const UNREAD_VERDICTS_KEY = 'relay/unread-verdicts';
   const LIST_CACHE_KEY = 'relay/list-cache-v2';
   const DETAIL_CACHE_KEY = 'relay/detail-cache-v2';
   const PROJECT_ORDER_KEY = 'relay/project-order';
@@ -438,6 +440,15 @@
     return String(state.data?.login || '').trim();
   }
 
+  /** Every signed-in account (GitHub and Gitee logins differ for some people). */
+  function viewerLogins() {
+    const list = Array.isArray(state.data?.logins) ? state.data.logins : [];
+    const out = list.map((login) => String(login || '').trim().toLowerCase()).filter(Boolean);
+    const single = currentLogin().toLowerCase();
+    if (single && !out.includes(single)) out.push(single);
+    return out;
+  }
+
   function isOwnComment(comment) {
     const login = currentLogin().toLowerCase();
     return Boolean(login && comment?.author && String(comment.author).toLowerCase() === login);
@@ -455,6 +466,10 @@
   state.archived = storedList(ARCHIVED_KEY);
   state.readMap = (() => {
     const value = storageRead(READ_KEY, {});
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  })();
+  state.unreadVerdicts = (() => {
+    const value = storageRead(UNREAD_VERDICTS_KEY, {});
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   })();
   state.projectOrder = storedList(PROJECT_ORDER_KEY);
@@ -560,10 +575,63 @@
     return `${spaceRepoKey(repo)}#${number}`;
   }
 
+  /**
+   * `updatedAt` moves on edits, labels and the viewer's own comments (typed in
+   * the panel, or written by the viewer's agent on another host). Unread means
+   * someone else commented after `seenAt`. A thread read whose own `updatedAt`
+   * predates the row's cannot answer that yet — return null so it is retried.
+   */
+  function unreadVerdictFromDetail(detail, { seenAt, updatedAt, logins } = {}) {
+    const mine = (Array.isArray(logins) ? logins : [logins])
+      .map((login) => String(login || '').trim().toLowerCase())
+      .filter(Boolean);
+    if (!mine.length) return null;
+    const detailAt = Date.parse(detail?.updatedAt || detail?.thread?.updatedAt || '') || 0;
+    const rowAt = Date.parse(updatedAt || '') || 0;
+    if (!detailAt || detailAt < rowAt) return null;
+    const comments = Array.isArray(detail?.comments) ? detail.comments : [];
+    const unread = comments.some((comment) => {
+      const at = Date.parse(comment?.createdAt || '') || 0;
+      if (!(at > seenAt)) return false;
+      return !mine.includes(String(comment?.author || '').trim().toLowerCase());
+    });
+    return { unread };
+  }
+
+  function scheduleUnreadVerdict(key, repo, number, updatedAt, seenAt) {
+    const at = Date.parse(updatedAt) || 0;
+    if (!at || !repo) return;
+    const prior = unreadChecks.get(key);
+    const now = Date.now();
+    if (prior && prior.at === at && now - prior.askedAt < UNREAD_RECHECK_MS) return;
+    unreadChecks.set(key, { at, askedAt: now });
+    void Promise.resolve()
+      .then(() => call('relay_read', { repo, number: String(number) }))
+      .then((detail) => {
+        if (!detail) return;
+        const verdict = unreadVerdictFromDetail(detail, { seenAt, updatedAt, logins: viewerLogins() });
+        if (!verdict) return;
+        const previous = state.unreadVerdicts?.[key];
+        if (previous && previous.at === at && previous.unread === verdict.unread) return;
+        const next = { ...(state.unreadVerdicts || {}), [key]: { at, seenAt, unread: verdict.unread } };
+        state.unreadVerdicts = next;
+        storageWrite(UNREAD_VERDICTS_KEY, next);
+        setState({});
+      })
+      .catch(() => { unreadChecks.delete(key); });
+  }
+
   function isRowUnread(row, repo) {
     if (!row || !row.updatedAt) return false;
-    const seenAt = state.readMap[readKeyFor(repo || state.repo, row.number)];
-    return !seenAt || Date.parse(row.updatedAt) > seenAt;
+    const key = readKeyFor(repo || state.repo, row.number);
+    const seenAt = state.readMap[key];
+    if (!seenAt) return true;
+    const updatedAt = Date.parse(row.updatedAt);
+    if (!(updatedAt > seenAt)) return false;
+    const verdict = state.unreadVerdicts?.[key];
+    if (verdict && verdict.at === updatedAt && typeof verdict.unread === 'boolean') return verdict.unread;
+    scheduleUnreadVerdict(key, repo || state.repo, row.number, row.updatedAt, seenAt);
+    return true;
   }
 
   function markThreadRead(repo, number) {
@@ -1196,6 +1264,43 @@
     return thread ? `${thread.repo || state.repo || ''}#${thread.number}` : '';
   }
 
+  function commentRootIdOf(thread, commentId) {
+    if (!thread || commentId == null) return '';
+    const key = threadKeyOf(thread);
+    const rows = [
+      ...(state.earlier?.key === key ? state.earlier.comments || [] : []),
+      ...(Array.isArray(thread.comments) ? thread.comments : []),
+    ];
+    const byId = new Map(rows.map((comment) => [String(comment?.id), comment]));
+    let current = byId.get(String(commentId));
+    const seen = new Set();
+    while (current && current.replyTo != null && byId.has(String(current.replyTo)) && !seen.has(String(current.id))) {
+      seen.add(String(current.id));
+      current = byId.get(String(current.replyTo));
+    }
+    return current ? String(current.id) : '';
+  }
+
+  function collapsedStateForTarget(thread, commentId) {
+    const rootId = commentRootIdOf(thread, commentId);
+    if (!rootId || rootId === String(commentId) || !state.collapsedThreads?.[rootId]) return null;
+    return { ...state.collapsedThreads, [rootId]: false };
+  }
+
+  function readInitialPageJump() {
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const repo = String(params.get('repo') || '').trim();
+      const number = String(params.get('number') || '').trim();
+      const comment = String(params.get('comment') || '').trim();
+      const view = String(params.get('view') || '').trim();
+      if (!repo || !number) return view ? { view } : null;
+      return { repo, number, comment, view };
+    } catch (_) {
+      return null;
+    }
+  }
+
   function setState(patch) {
     const changingRepo = Object.prototype.hasOwnProperty.call(patch, 'repo');
     const changingThread = Object.prototype.hasOwnProperty.call(patch, 'thread');
@@ -1284,6 +1389,9 @@
         state.searchResults = null;
         state.searching = false;
       }
+    }
+    if (!Object.prototype.hasOwnProperty.call(patch, 'focusComment') && threadKeyOf(state.thread) !== previousThreadKey) {
+      state.focusComment = '';
     }
     if (state.thread) {
       const currentKey = threadKeyOf(state.thread);
@@ -1424,6 +1532,9 @@
   let channelRefreshSeq = 0;
   let channelRefreshTimers = [];
   let spaceChannelsSeq = 0;
+  let initialJumpHandled = false;
+  const unreadChecks = new Map();
+  const UNREAD_RECHECK_MS = 5000;
   let pendingScrollAnchor = null;
   let activeProjectDrag = '';
   let projectDragEndedAt = 0;
@@ -2228,6 +2339,7 @@
   async function openIssue(repo, number, current, options = {}) {
     const target = String(repo || state.repo || '').trim();
     if (!target || number == null) return;
+    const targetComment = String(options.commentId ?? options.comment ?? '').trim();
     if (!sameRepoRef(target, state.repo)) {
       const explicit = options && options.source ? String(options.source) : '';
       const source = explicit === 'team' ? 'team' : repoSourceFor(target, explicit);
@@ -2253,13 +2365,18 @@
     if (cached) {
       const cachedKey = `${cached.repo || target}#${cached.number}`;
       const sameCached = Boolean(state.thread) && threadKeyOf(state.thread) === cachedKey;
+      const collapsedThreads = targetComment
+        ? (collapsedStateForTarget(cached, targetComment) || state.collapsedThreads)
+        : state.collapsedThreads;
       setState({
         view: 'channels',
         thread: cached,
         error: '',
         notice: '',
         flash: '',
-        scrollToBottom: !sameCached || state.nearBottom !== false,
+        scrollToBottom: targetComment ? false : (!sameCached || state.nearBottom !== false),
+        focusComment: targetComment,
+        collapsedThreads,
         newBelow: 0,
       });
       void loadOpenRequests(cached.repo || target, cached.number);
@@ -2274,13 +2391,18 @@
     cacheDetail(canonical, thread.number, thread);
     const nextKey = `${canonical}#${thread.number}`;
     const same = Boolean(state.thread) && threadKeyOf(state.thread) === nextKey;
+    const collapsedThreads = targetComment
+      ? (collapsedStateForTarget(thread, targetComment) || state.collapsedThreads)
+      : state.collapsedThreads;
     setState({
       view: 'channels',
       thread,
       error: '',
       notice: '',
       flash: '',
-      scrollToBottom: !same || state.nearBottom !== false,
+      scrollToBottom: targetComment ? false : (!same || state.nearBottom !== false),
+      focusComment: targetComment,
+      collapsedThreads,
       newBelow: 0,
     });
     void loadProjectContext(canonical, current);
@@ -4531,7 +4653,7 @@
     const mainInner = `<span class="rl-inbox-title">${unseen ? '<span class="rl-inbox-unread-dot" title="未读" aria-label="未读"></span>' : ''}${escapeHtml(title)}</span>
       ${preview ? `<span class="rl-inbox-preview">${escapeHtml(preview)}</span>` : ''}`;
     const main = canOpen
-      ? `<button class="rl-inbox-main rl-inbox-main-button" type="button" data-inbox-open-repo="${escapeHtml(item.repo)}" data-inbox-open-number="${escapeHtml(item.number)}" data-inbox-seq="${escapeHtml(item.seq)}">${mainInner}</button>`
+      ? `<button class="rl-inbox-main rl-inbox-main-button" type="button" data-inbox-open-repo="${escapeHtml(item.repo)}" data-inbox-open-number="${escapeHtml(item.number)}" data-inbox-seq="${escapeHtml(item.seq)}" data-inbox-comment="${escapeHtml(item.triggerId || item.rootCommentId || '')}">${mainInner}</button>`
       : `<div class="rl-inbox-main">${mainInner}</div>`;
     const canHandoff = canSendToConversation();
     const handoffLabel = item.reason === 'answered' ? '送回原会话' : '代回';
@@ -4622,6 +4744,7 @@
 
   function inboxBodyHtml() {
     const items = state.inbox || [];
+    const unseenCount = items.filter((item) => item && !item.seenAt).length;
     const canHandoff = canSendToConversation();
     const inviteCount = inboxInviteCount();
     const attentionFollowups = (state.followups || []).filter((item) => item && (item.attention || item.status === 'approval'));
@@ -4670,6 +4793,7 @@
       <div class="rl-section-head">
         <span class="rl-section-title">需要你处理 · ${total}</span>
         <button class="rl-btn rl-btn-mini" id="relay-poll-inbox" type="button">检查新通知</button>
+        ${unseenCount ? `<button class="rl-btn rl-btn-mini" id="relay-read-inbox" type="button" title="只去掉未读点，事项仍留在「需要你处理」"${state.busy ? ' disabled' : ''}>全部已读</button>` : ''}
       </div>
       ${error}
       ${inviteCount ? `<div class="rl-inbox-list rl-inbox-invitations">${inboxInvitationRowsHtml()}</div>` : ''}
@@ -6007,6 +6131,31 @@
     if (sidebar && saved.sidebarTop) sidebar.scrollTop = saved.sidebarTop;
     const scroller = root.querySelector('.rl-scroll');
     if (!scroller) return;
+    if (state.focusComment) {
+      const targetId = String(state.focusComment);
+      const target = Array.from(root.querySelectorAll('.rl-msg[data-comment-id]'))
+        .find((node) => node.getAttribute('data-comment-id') === targetId);
+      state.focusComment = '';
+      if (target) {
+        const box = typeof scroller.getBoundingClientRect === 'function' ? scroller.getBoundingClientRect() : null;
+        const rect = typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
+        let top = 0;
+        if (box && rect && (box.height || rect.height || rect.top || box.top)) {
+          const height = scroller.clientHeight || box.height || 0;
+          top = (scroller.scrollTop || 0) + (rect.top - box.top) - Math.max(16, (height - rect.height) * 0.35);
+        } else if (typeof target.offsetTop === 'number') {
+          top = target.offsetTop - 24;
+        }
+        scroller.scrollTop = Math.max(0, top);
+        state.scrollToBottom = false;
+        state.newBelow = 0;
+        state.nearBottom = (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 80;
+        target.classList.add('is-jump-target');
+        setTimeout(() => target.classList.remove('is-jump-target'), 2600);
+        return;
+      }
+      state.scrollToBottom = true;
+    }
     if (state.scrollToBottom) {
       scroller.scrollTop = scroller.scrollHeight;
       state.scrollToBottom = false;
@@ -7889,10 +8038,21 @@
     }
     root.querySelector('#relay-page-refresh')?.addEventListener('click', refreshCurrentPage);
     root.querySelector('#relay-poll-inbox')?.addEventListener('click', () => run((current) => loadInbox(true, current), '检查通知…'));
+    root.querySelector('#relay-read-inbox')?.addEventListener('click', () => run(async (current) => {
+      const result = await call('relay_inbox', { action: 'review_all' });
+      if (!current()) return;
+      const seenAt = Number(result && result.seenAt) || Date.now();
+      setState({
+        inbox: (state.inbox || []).map((item) => item && !item.seenAt ? { ...item, seenAt } : item),
+      });
+      const marked = Number(result && result.marked) || 0;
+      if (marked) flashSoon(`已把 ${marked} 条通知标为已读`);
+    }, '标记全部已读…'));
     root.querySelectorAll('[data-inbox-open-repo]').forEach((node) => node.addEventListener('click', () => {
       const repo = node.dataset.inboxOpenRepo;
       const number = node.dataset.inboxOpenNumber;
       const seq = Number(node.dataset.inboxSeq);
+      const commentId = node.dataset.inboxComment || '';
       if (!repo || !number) return;
       run(async (current) => {
         const item = (state.inbox || []).find((entry) => entry.seq === seq);
@@ -7905,7 +8065,7 @@
             }
           } catch (_) { /* keep unseen; opening still works */ }
         }
-        if (current()) await openIssue(repo, String(number), current);
+        if (current()) await openIssue(repo, String(number), current, { commentId });
       }, '读取线程…');
     }));
     root.querySelectorAll('[data-inbox-action]').forEach((node) => node.addEventListener('click', () => {
@@ -8379,7 +8539,7 @@
 
   function snapshotIdentity(payload, previous = {}) {
     const data = {};
-    for (const key of ['login', 'provider', 'repos', 'chatRepo', 'repo', 'spaces', 'hasCredentials', 'credentialProviders']) {
+    for (const key of ['login', 'logins', 'provider', 'repos', 'chatRepo', 'repo', 'spaces', 'hasCredentials', 'credentialProviders']) {
       data[key] = payload[key] !== undefined ? payload[key] : previous[key];
     }
     if (!Array.isArray(data.repos)) data.repos = [];
@@ -8475,6 +8635,19 @@
     }
     startAutoPoll();
     startBackgroundPoll();
+    if (!initialJumpHandled) {
+      initialJumpHandled = true;
+      const jump = readInitialPageJump();
+      if (jump?.view && PANEL_VIEWS.includes(jump.view) && jump.view !== state.view) {
+        setState({ view: jump.view });
+      }
+      if (jump?.repo && jump.number) {
+        setTimeout(() => {
+          if (state.busy) return;
+          void run((current) => openIssue(jump.repo, jump.number, current, { commentId: jump.comment }), '读取线程…');
+        }, 0);
+      }
+    }
   }
 
   function applySnapshot(payload) {

@@ -53,6 +53,9 @@ await t('a new comment mentioning the viewer emits exactly one mention event', a
   assert.equal(events[0].number, 'IL1')
   assert.equal(events[0].repo, 'o/r')
   assert.equal(events[0].title, 'T')
+  assert.equal(events[0].triggerId, '2', 'the event names the comment that woke it')
+  assert.equal(events[0].preview.author, 'alice')
+  assert.match(events[0].preview.body, /ping @me/)
 })
 
 await t('the same comment is never emitted twice', async () => {
@@ -176,6 +179,30 @@ await t('a comment-fetch failure is recorded and other threads continue; a throw
   const res = await w2.pollOnce()
   assert.equal(res.emitted, 1)
   assert.ok(logs.some((m) => /event handler failed/.test(m)), 'the failing handler is logged')
+})
+
+await t('restoreSeen merges snapshots without losing newer local comment ids', async () => {
+  const { gitee, state } = makeGitee()
+  state.threads = [{ number: 'IL1', title: 'T', updatedAt: '2026-12-20T10:00:00Z', url: 'u' }]
+  state.comments.IL1 = [{ id: 1, author: 'a', body: 'x', createdAt: '2026-12-20T10:00:00Z' }]
+  const events = []
+  const w = new GiteeWatcher({ gitee, repos: ['o/r'], viewerLogin: 'me', onEvent: (e) => events.push(e) })
+  await w.pollOnce()
+  state.threads[0].updatedAt = '2026-12-20T11:00:00Z'
+  state.comments.IL1.push({ id: 2, author: 'alice', body: '@me', createdAt: '2026-12-20T11:00:00Z' })
+  await w.pollOnce()
+  assert.equal(events.length, 1)
+  const snap = w.seenSnapshot()
+
+  const restoredEvents = []
+  const restored = new GiteeWatcher({ gitee, repos: ['o/r'], viewerLogin: 'me', onEvent: (e) => restoredEvents.push(e) })
+  restored.restoreSeen({ threads: [['o/r#IL1', { updatedAt: '2026-12-20T09:00:00Z' }]], commentIds: [['o/r#IL1', [1]]] })
+  restored.restoreSeen(snap)
+  state.threads[0].updatedAt = '2026-12-20T12:00:00Z'
+  state.comments.IL1.push({ id: 3, author: 'alice', body: '@me again', createdAt: '2026-12-20T12:00:00Z' })
+  const res = await restored.pollOnce()
+  assert.equal(res.emitted, 1, 'only the new comment is emitted')
+  assert.equal(restoredEvents[0].triggerId, '3')
 })
 
 console.log(`gitee watcher: ${passed} passed${process.exitCode ? ' (with failures)' : ''}`)

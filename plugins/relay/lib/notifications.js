@@ -91,14 +91,17 @@ const clip = (value, max) => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
-export function notificationCommand(notifier, { title = '接力', body = '' } = {}) {
+const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`
+
+export function notificationCommand(notifier, { title = '接力', body = '', clickUrl = '' } = {}) {
   if (!notifier?.supported || !notifier.command) return null
   const safeTitle = clip(title, 60) || '接力'
   const safeBody = clip(body, 240)
   if (notifier.tool === 'terminal-notifier') {
+    const jump = clickUrl ? ['-execute', `/usr/bin/open ${shellQuote(clickUrl)}`] : []
     return {
       command: notifier.command,
-      args: ['-title', safeTitle, '-message', safeBody, '-group', 'relay', '-activate', 'com.openai.codex', '-sound', 'default'],
+      args: ['-title', safeTitle, '-message', safeBody, '-group', 'relay', '-activate', 'com.openai.codex', '-sound', 'default', ...jump],
     }
   }
   if (notifier.tool === 'osascript') {
@@ -160,6 +163,20 @@ export class NotificationStore {
 
   seen() {
     return new Set(this.#seen)
+  }
+
+  /** Re-read what another Codex process wrote before claiming a new alert. */
+  async reload() {
+    try {
+      const parsed = JSON.parse(await readFile(this.#file, 'utf8'))
+      if (!parsed || typeof parsed !== 'object') return
+      this.#prefs = normalizeNotificationPrefs(parsed.prefs || parsed)
+      const merged = new Set(this.#seen)
+      for (const key of Array.isArray(parsed.seen) ? parsed.seen : []) {
+        if (typeof key === 'string' && key) merged.add(key)
+      }
+      this.#seen = new Set([...merged].slice(-800))
+    } catch { /* keep the local state when the shared file is absent or unreadable */ }
   }
 
   async update(patch = {}) {

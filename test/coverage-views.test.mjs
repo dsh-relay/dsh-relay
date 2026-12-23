@@ -1376,7 +1376,7 @@ await t('InboxPanel: load error, dismiss success and failure, accept failure, en
   assert(/现在没有需要你处理的事。/.test(show(tree)), 'empty summary once nothing is pending')
 
   // accept failure
-  entries = [{ seq: 2, repo: 'a/b', number: 12, title: 'T2', reason: 'review_requested' }]
+  entries = [{ seq: 2, repo: 'a/b', number: 12, title: 'T2', reason: 'review_requested', triggerId: '77' }]
   routes['/inbox/dismiss'] = ok({})
   tree = await mount(mod.InboxPanel, props)
   clickText(tree, /代回/)
@@ -1398,6 +1398,33 @@ await t('InboxPanel: load error, dismiss success and failure, accept failure, en
   assert.equal(seenPosts.length, 1, 'a second open does not re-post seen')
   assert(seenPosts[0].body.seq === 2, 'seen posts the seq')
   assert.equal(opened.length, 2, 'each open jumps to the thread')
+  assert.equal(opened[0].commentId, '77', 'the jump carries the comment that triggered the notification')
+})
+
+await t('InboxPanel: 全部已读 marks every unread entry seen but keeps it queued', async () => {
+  let entries = [
+    { seq: 1, repo: 'a/b', number: 11, title: 'T1', reason: 'mention', receivedAt: '2026-12-19T10:00:00Z' },
+    { seq: 2, repo: 'a/b', number: 12, title: 'T2', reason: 'assigned', receivedAt: '2026-12-19T10:01:00Z' },
+  ]
+  routes = {
+    ...inboxRoutes(),
+    '/inbox': () => ok({ entries, followups: [] }),
+    '/inbox/seen-all': () => {
+      entries = entries.map((entry) => entry.seenAt ? entry : { ...entry, seenAt: 500 })
+      return ok({ ok: true, marked: 2, seenAt: 500 })
+    },
+  }
+  const props = { openThread() {}, sessionId: 's1', onOpenView() {}, onBack() {} }
+  let tree = await mount(mod.InboxPanel, props)
+  clickText(tree, /全部已读/)
+  tree = await settle(mod.InboxPanel, props)
+  const post = calls.find((c) => c.method === 'POST' && c.u.includes('/inbox/seen-all'))
+  assert.ok(post, 'posts seen-all')
+  assert.deepEqual(post.body, {}, 'sends a JSON body so the same-origin write guard accepts it')
+  const s = show(tree)
+  assert(/T1/.test(s) && /T2/.test(s), 'both entries remain in the inbox')
+  assert(!/is-unread/.test(s), 'no entry stays unread')
+  assert(!/全部已读/.test(s), 'the action disappears once everything is seen')
 })
 
 await t('InboxPanel: accept that needs a project offers clone-or-ungrouped and retries', async () => {

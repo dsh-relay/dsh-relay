@@ -321,6 +321,24 @@ await t('onEvent: a plain @mention is parked for the human with a preview, not d
   assert.equal(agent.got.length, 0, 'the Agent is not woken for a plain mention')
 })
 
+await t('onEvent: a parked mention keeps its own triggering comment when the thread has newer comments', async () => {
+  mock.state.comments12.push({ id: 504, user: { login: 'xiaoli' }, body: '后来的更新', created_at: '2026-12-19T10:04:00Z', html_url: 'c504' })
+  await gc.onEvent({
+    reason: 'mention',
+    repo: 'acme/pair-mesh',
+    number: 12,
+    title: threadIssue.title,
+    url: threadIssue.html_url,
+    triggerId: '501',
+    preview: { author: 'xiaoli', body: '@tester 你怎么看？' },
+  })
+  const e = gc.inbox.list().at(-1)
+  assert.equal(e.triggerId, '501')
+  assert.equal(e.preview.body, '@tester 你怎么看？')
+  gc.inbox.take(e.seq)
+  mock.state.comments12.pop()
+})
+
 await t('onEvent: an @me /agent mention routes to the Agent but still parks under inbox mode', async () => {
   mock.state.comments12.push({ id: 502, user: { login: 'xiaoli' }, body: '@tester /agent 请看协议', created_at: '2026-12-19T10:05:00Z', html_url: 'c502' })
   await gc.onEvent({ reason: 'mention', repo: 'acme/pair-mesh', number: 12, title: threadIssue.title, url: threadIssue.html_url })

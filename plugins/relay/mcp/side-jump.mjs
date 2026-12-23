@@ -14,6 +14,8 @@ const SIDE_PANEL_TOOLS = new Set([
   'relay_inbox_panel',
   'relay_channel',
   'relay_read',
+  'relay_list',
+  'relay_pull',
   'relay_inbox',
   'relay_followup',
   'relay_task',
@@ -28,6 +30,7 @@ const SIDE_PANEL_SETUP_ACTIONS = new Set([
   'clone_repo',
   'add_repo',
   'remove_repo',
+  'configure',
 ])
 
 let sideServer = null

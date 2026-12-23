@@ -27,7 +27,6 @@ const RELAY_ICONS = ['light', 'dark'].map((theme) => ({
   theme,
 }))
 const runtime = new RelayRuntime()
-void runtime.startBackground().catch(() => {})
 
 const repoProperty = {
   type: 'string',
@@ -371,12 +370,12 @@ const TOOLS = [
   },
   {
     name: 'relay_inbox',
-    description: 'Local Relay inbox for mentions, review requests, assignments and replies. Poll fetches notifications on demand. list and poll include handoffPrompt for each entry; accept consumes one parked entry and returns its fresh thread plus handoffPrompt for delivery into the current Codex conversation through the panel; dismiss discards it.',
+    description: 'Local Relay inbox for mentions, review requests, assignments and replies. Poll fetches notifications on demand. list and poll include handoffPrompt for each entry; review marks one entry seen, review_all marks every unread entry seen without delivering or dismissing it; accept consumes one parked entry and returns its fresh thread plus handoffPrompt for delivery into the current Codex conversation through the panel; dismiss discards it.',
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true, idempotentHint: false },
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'poll', 'review', 'accept', 'dismiss'] },
+        action: { type: 'string', enum: ['list', 'poll', 'review', 'review_all', 'accept', 'dismiss'] },
         seq: { type: 'integer', minimum: 1, description: 'Entry sequence number.' },
       },
       required: ['action'],
@@ -535,14 +534,7 @@ const TOOLS = [
       if (!conversationId) {
         throw new Error('没有可返回的对话：请先在任意对话里打开一次接力，再从左侧栏点击接力收件箱。')
       }
-      const server = await ensureSidePanelServer({
-        html: inboxStandaloneHtml(),
-        callTool: async (name, callArgs, callContext = {}) => {
-          const target = TOOL_MAP.get(name)
-          if (!isSidePanelToolAllowed(name, callArgs) || !target) throw new Error(`工具不可用：${name}`)
-          return target.run(callArgs, callContext)
-        },
-      })
+      const server = await ensureInboxSidePanel()
       const pageUrl = server.pageUrl(conversationId)
       const deepLink = buildSidePanelDeepLink(conversationId, pageUrl)
       const opened = await openExternalUrl(deepLink)
@@ -555,6 +547,39 @@ const TOOLS = [
 ]
 
 const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.name, tool]))
+
+function callSidePanelTool(name, callArgs, callContext = {}) {
+  const target = TOOL_MAP.get(name)
+  if (!isSidePanelToolAllowed(name, callArgs) || !target) throw new Error(`工具不可用：${name}`)
+  return target.run(callArgs, callContext)
+}
+
+function ensureInboxSidePanel() {
+  return ensureSidePanelServer({
+    html: inboxStandaloneHtml(),
+    callTool: callSidePanelTool,
+  })
+}
+
+runtime.notificationJumpResolver = async (jump = {}) => {
+  const conversationId = resolveJumpConversationId()
+  if (!conversationId) return ''
+  try {
+    const server = await ensureInboxSidePanel()
+    const pageUrl = new URL(server.pageUrl(conversationId))
+    if (jump.view) pageUrl.searchParams.set('view', String(jump.view))
+    if (jump.repo && jump.number != null) {
+      pageUrl.searchParams.set('repo', String(jump.repo))
+      pageUrl.searchParams.set('number', String(jump.number))
+      if (jump.commentId) pageUrl.searchParams.set('comment', String(jump.commentId))
+    }
+    return buildSidePanelDeepLink(conversationId, pageUrl.toString())
+  } catch {
+    return ''
+  }
+}
+
+void runtime.startBackground().catch(() => {})
 
 function send(message) {
   process.stdout.write(JSON.stringify(message) + '\n')

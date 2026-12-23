@@ -51,7 +51,7 @@ Relay 的对象和 DSH 版相同：Issue / PR 是线程，带 `channel` 标签�
 
 - `relay_inbox_panel` 打开全局收件箱页面，并现场拉一次通知，返回收件箱、跟进和任务。用户只说“看看有没有新消息”时也用它或 `relay_inbox action=poll`。
 - `relay_inbox action=poll` 现场拉一次通知；`list` 看已停在本地邮箱里的条目。条目里有 `reason`、`preview`（谁说了什么摘要）、`triggerId`（触发评论 ID）；频道通知带 `isChannel`；任务变化以 `reason: "task"` 和 `signal`（`dependency-done` / `assigned-to-me` / `handoff-waiting`）出现；请求答复是 `reason: "answered"`。
-- `review` 只标为已看。`dismiss` 丢弃。`accept` 才把某条交给当前 Codex 对话，并返回线程内容与 `handoffPrompt`。
+- `review` 只把一条标为已看；`review_all` 把全部未读通知标为已看。两者都不交付、不丢弃。`dismiss` 丢弃。`accept` 才把某条交给当前 Codex 对话，并返回线程内容与 `handoffPrompt`。
 - 只有用户点名“放行这条”或“处理第 N 条”才 `accept`。不要把整个收件箱一次性塞进当前对话。
 - 如果用户在面板里对一条普通评论点了「作为请求答复」，插件已在本地把这条评论记为该请求的答复并放进收件箱；接着读线程和答复内容处理原请求，不要重复发评论。
 

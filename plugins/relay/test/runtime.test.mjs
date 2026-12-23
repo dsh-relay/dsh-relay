@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -447,6 +447,23 @@ test('inbox parks polled notifications and accepts one without auto-reading ever
   assert.equal(runtime.inbox.size, 0)
 })
 
+test('inbox review_all marks every unread notification seen without consuming it', async (t) => {
+  const { runtime } = await fixture(t)
+  await runtime.init()
+  const first = runtime.inbox.push({ repo: 'acme/demo', number: '1', title: 'one', reason: 'mention' })
+  runtime.inbox.push({ repo: 'acme/demo', number: '2', title: 'two', reason: 'assigned' })
+  runtime.inbox.markSeen(first.seq, 123)
+  const result = await runtime.inboxAction({ action: 'review_all' })
+  assert.equal(result.marked, 1)
+  assert.equal(result.count, 2)
+  assert.equal(result.items.length, 2)
+  assert.ok(result.items.every((item) => typeof item.seenAt === 'number'))
+  assert.equal(runtime.inbox.size, 2, 'seen entries stay in the queue')
+  const again = await runtime.inboxAction({ action: 'review_all' })
+  assert.equal(again.marked, 0)
+  assert.equal(again.seenAt, null)
+})
+
 test('inbox panel data polls notifications and returns follow-ups and tasks', async (t) => {
   const { runtime, mock } = await fixture(t, true)
   mock.state.notifications.push({
@@ -560,7 +577,225 @@ test('inbox mention keeps the author preview and channel flag, and drops my own 
     subject: { title: '#后端', url: 'https://api.github.com/repos/acme/demo/issues/1', type: 'Issue' },
   })
   const second = await runtime.inboxAction({ action: 'poll' })
-  assert.equal(second.count, 1, 'my own comment is not news for me')
+  assert.equal(second.count, 0, 'my own comment resolves the mention and is not news for me')
+  assert.equal(second.polled.resolved, 1)
+})
+
+test('a pending mention clears after the viewer replies even without a new notification', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  mock.state.notifications.push({
+    id: 'n1',
+    reason: 'mention',
+    updated_at: '2026-12-21T12:00:00Z',
+    repository: { full_name: 'acme/demo' },
+    subject: { title: '#后端', url: 'https://api.github.com/repos/acme/demo/issues/1', type: 'Issue' },
+  })
+  const first = await runtime.inboxAction({ action: 'poll' })
+  assert.equal(first.count, 1)
+  assert.equal(first.polled.resolved, 0)
+  mock.state.comments.get(1).push({
+    id: 91,
+    body: '我来看看。',
+    user: { login: 'alice' },
+    created_at: '2026-12-21T12:05:00Z',
+    updated_at: '2026-12-21T12:05:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-91',
+  })
+  const second = await runtime.inboxAction({ action: 'poll' })
+  assert.equal(second.count, 0, 'replying in the thread handles the mention')
+  assert.equal(second.polled.resolved, 1)
+  assert.deepEqual(second.items, [])
+})
+
+test('a later comment from someone else keeps the pending mention', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  mock.state.notifications.push({
+    id: 'n1',
+    reason: 'mention',
+    updated_at: '2026-12-21T12:00:00Z',
+    repository: { full_name: 'acme/demo' },
+    subject: { title: '#后端', url: 'https://api.github.com/repos/acme/demo/issues/1', type: 'Issue' },
+  })
+  const first = await runtime.inboxAction({ action: 'poll' })
+  assert.equal(first.count, 1)
+  mock.state.comments.get(1).push({
+    id: 91,
+    body: '补充一句。',
+    user: { login: 'carol' },
+    created_at: '2026-12-21T12:05:00Z',
+    updated_at: '2026-12-21T12:05:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-91',
+  })
+  const second = await runtime.inboxAction({ action: 'poll' })
+  assert.equal(second.count, 1)
+  assert.equal(second.polled.resolved, 0)
+})
+
+test('reconcile clears a pending Gitee mention after the viewer replied', async (t) => {
+  const { runtime } = await fixture(t)
+  await runtime.init()
+  runtime.viewers.gitee = { login: 'gitee-user' }
+  runtime.service = {
+    getThread: async () => ({
+      comments: [
+        { id: '53182109', author: 'bob', body: '@gitee-user 看一下', createdAt: '2026-12-23T16:05:35Z' },
+        { id: '53182131', author: 'gitee-user', body: '看了', createdAt: '2026-12-23T16:06:47Z' },
+      ],
+    }),
+  }
+  runtime.inbox.push({
+    repo: 'gitee:acme/demo',
+    number: 'I1',
+    reason: 'mention',
+    title: 'Random',
+    triggerId: '53182109',
+    receivedAt: Date.now(),
+  })
+  const resolved = await runtime.reconcileInboxReplies()
+  assert.equal(resolved.length, 1)
+  assert.equal(runtime.inbox.size, 0)
+})
+
+test('a second runtime sees entries and dismissals written by another process', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-shared-'))
+  await disableNotifications(directory)
+  const config = { configPath: join(directory, 'config.json'), home: directory, env: { CODEX_RELAY_NO_GH: '1' } }
+  const first = new RelayRuntime(config)
+  const second = new RelayRuntime(config)
+  t.after(async () => {
+    await first.close().catch(() => {})
+    await second.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+  await first.init()
+  await second.init()
+  const entry = first.inbox.push({ repo: 'acme/demo', number: 1, reason: 'mention', title: 'one', triggerId: '90' })
+  await first.persistInbox()
+  const listed = await second.inboxAction({ action: 'list' })
+  assert.equal(listed.count, 1, 'the second process sees a notification parked by the first')
+  await first.inboxAction({ action: 'dismiss', seq: entry.seq })
+  const after = await second.inboxAction({ action: 'list' })
+  assert.equal(after.count, 0, 'the second process sees the dismissal written by the first')
+})
+
+test('a stale process cannot resurrect a dismissed entry or drop a newer one', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-merge-'))
+  await disableNotifications(directory)
+  const config = { configPath: join(directory, 'config.json'), home: directory, env: { CODEX_RELAY_NO_GH: '1' } }
+  const first = new RelayRuntime(config)
+  const second = new RelayRuntime(config)
+  t.after(async () => {
+    await first.close().catch(() => {})
+    await second.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+  await first.init()
+  await second.init()
+  const old = first.inbox.push({ repo: 'acme/demo', number: 1, reason: 'mention', title: 'old', triggerId: '90' })
+  await first.persistInbox()
+  assert.equal((await second.inboxAction({ action: 'list' })).count, 1, 'second loads old')
+  await first.inboxAction({ action: 'dismiss', seq: old.seq })
+  assert.equal((await first.inboxAction({ action: 'list' })).count, 0)
+  // `second` still carries `old` in memory. A watcher event persists before
+  // its next reload; that write must not bring `old` back.
+  second.inbox.push({ repo: 'acme/demo', number: 2, reason: 'mention', title: 'new', triggerId: '91' })
+  await second.persistInbox()
+  assert.deepEqual((await first.inboxAction({ action: 'list' })).items.map((item) => item.title), ['new'])
+  // Conversely, a process with an old memory snapshot must not wipe a fresh entry.
+  first.inbox.push({ repo: 'acme/demo', number: 3, reason: 'mention', title: 'fresh', triggerId: '92' })
+  await first.persistInbox()
+  await second.persistInbox()
+  assert.deepEqual((await first.inboxAction({ action: 'list' })).items.map((item) => item.title).sort(), ['fresh', 'new'])
+})
+
+test('concurrent writes keep both notifications with distinct seqs and merge watcher baselines', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-relay-concurrent-'))
+  await disableNotifications(directory)
+  const config = { configPath: join(directory, 'config.json'), home: directory, env: { CODEX_RELAY_NO_GH: '1' } }
+  const first = new RelayRuntime(config)
+  const second = new RelayRuntime(config)
+  t.after(async () => {
+    await first.close().catch(() => {})
+    await second.close().catch(() => {})
+    await rm(directory, { recursive: true, force: true })
+  })
+  await first.init()
+  await second.init()
+  first.watcherSeen = ['n-1']
+  second.watcherSeen = ['n-2']
+  first.giteeSeen = { threads: [['o/r#IL1', { updatedAt: '2026-12-20T10:00:00Z' }]], commentIds: [['o/r#IL1', ['1']]] }
+  second.giteeSeen = { threads: [['o/r#IL1', { updatedAt: '2026-12-20T11:00:00Z' }]], commentIds: [['o/r#IL1', ['2']]] }
+  first.inbox.push({ repo: 'acme/demo', number: 1, reason: 'mention', title: 'P', triggerId: '1' })
+  second.inbox.push({ repo: 'acme/demo', number: 2, reason: 'mention', title: 'Q', triggerId: '2' })
+  await Promise.all([first.persistInbox(), second.persistInbox()])
+  const disk = JSON.parse(await readFile(join(directory, 'inbox.json'), 'utf8'))
+  assert.deepEqual(disk.entries.map((entry) => entry.title).sort(), ['P', 'Q'])
+  assert.equal(new Set(disk.entries.map((entry) => entry.seq)).size, 2, 'both entries keep distinct sequence numbers')
+  assert.deepEqual([...disk.watcherSeen].sort(), ['n-1', 'n-2'])
+  assert.equal(disk.giteeSeen.threads[0][1].updatedAt, '2026-12-20T11:00:00Z')
+  assert.deepEqual([...disk.giteeSeen.commentIds[0][1]].sort(), ['1', '2'])
+  // Both processes pushing the same notification identity still leave one row.
+  first.inbox.push({ repo: 'acme/demo', number: 9, reason: 'mention', title: 'same', triggerId: '909' })
+  second.inbox.push({ repo: 'acme/demo', number: 9, reason: 'mention', title: 'same', triggerId: '909' })
+  await Promise.all([first.persistInbox(), second.persistInbox()])
+  const deduped = JSON.parse(await readFile(join(directory, 'inbox.json'), 'utf8'))
+  assert.equal(deduped.entries.filter((entry) => entry.triggerId === '909').length, 1)
+})
+
+test('reconcile clears only the mention the viewer replied to, not a newer one in the same thread', async (t) => {
+  const { runtime } = await fixture(t)
+  await runtime.init()
+  runtime.viewers.gitee = { login: 'gitee-user' }
+  runtime.service = {
+    getThread: async () => ({
+      comments: [
+        { id: '1', author: 'bob', body: '@gitee-user first', createdAt: '2026-12-23T16:00:00Z' },
+        { id: '2', author: 'gitee-user', body: 're', createdAt: '2026-12-23T16:01:00Z' },
+        { id: '3', author: 'bob', body: '@gitee-user second', createdAt: '2026-12-23T16:02:00Z' },
+      ],
+    }),
+  }
+  runtime.inbox.push({ repo: 'gitee:acme/demo', number: 'I1', reason: 'mention', triggerId: '1', receivedAt: Date.now() })
+  const newer = runtime.inbox.push({ repo: 'gitee:acme/demo', number: 'I1', reason: 'mention', triggerId: '3', receivedAt: Date.now() })
+  const resolved = await runtime.reconcileInboxReplies()
+  assert.equal(resolved.length, 1)
+  assert.equal(resolved[0].triggerId, '1')
+  assert.deepEqual(runtime.inbox.list().map((entry) => entry.triggerId), ['3'])
+  assert.equal(runtime.inbox.list()[0].seq, newer.seq)
+})
+
+test('an inbox mention keeps its triggering comment when the thread has newer comments', async (t) => {
+  const { runtime, mock } = await fixture(t, true)
+  const comments = mock.state.comments.get(1)
+  comments.push({
+    id: 601,
+    body: '第一条提到 @alice',
+    user: { login: 'bob' },
+    created_at: '2026-12-21T12:07:00Z',
+    updated_at: '2026-12-21T12:07:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-601',
+  })
+  comments.push({
+    id: 602,
+    body: '后来又说了一句',
+    user: { login: 'carol' },
+    created_at: '2026-12-21T12:08:00Z',
+    updated_at: '2026-12-21T12:08:00Z',
+    html_url: 'https://github.com/acme/demo/issues/1#issuecomment-602',
+  })
+  const parked = await runtime.handleInboxEvent({
+    reason: 'mention',
+    repo: 'acme/demo',
+    number: 1,
+    title: '#后端',
+    triggerId: '601',
+    preview: { author: 'bob', body: '第一条提到 @alice' },
+  })
+  assert.equal(parked, true)
+  const entry = runtime.inbox.list().at(-1)
+  assert.equal(entry.triggerId, '601')
+  assert.equal(entry.preview.author, 'bob')
+  assert.equal(entry.preview.body, '第一条提到 @alice')
 })
 
 test('other inbox events keep the latest comment preview and skip self activity', async (t) => {

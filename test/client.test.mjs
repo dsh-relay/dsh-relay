@@ -965,6 +965,32 @@ await t('teamUnreadCount: counts unread team channels by their repo-scoped key',
   assert.equal(mod.teamUnreadCount([], 'acme/chat', {}), 0)
 })
 
+await t('isChannelUnread: a verdict settles a row bumped by the viewer\'s own comment; a newer bump falls back to unread', () => {
+  const upd = '2026-12-24T00:36:20+08:00'
+  const at = Date.parse(upd)
+  const read = { 'github:acme/chat#1': at - 60000 }
+  assert.equal(mod.isChannelUnread({ number: 1, updatedAt: upd }, 'github:acme/chat#1', read, { 'github:acme/chat#1': { at, unread: false } }), false, 'own comment after the read → read')
+  assert.equal(mod.isChannelUnread({ number: 1, updatedAt: upd }, 'github:acme/chat#1', read, { 'github:acme/chat#1': { at, unread: true } }), true, 'someone else wrote → unread')
+  assert.equal(mod.isChannelUnread({ number: 1, updatedAt: upd }, 'github:acme/chat#1', read, { 'github:acme/chat#1': { at: at - 1000, unread: false } }), true, 'a verdict for an older updatedAt does not settle a newer bump')
+  assert.equal(mod.isChannelUnread({ number: 1, updatedAt: upd }, 'github:acme/chat#1', {}, { 'github:acme/chat#1': { at, unread: false } }), true, 'never read stays unread')
+})
+
+await t('unreadVerdictFromDetail: only another person\'s comment after seenAt makes a read thread unread', () => {
+  const seenAt = Date.parse('2026-12-24T00:35:00+08:00')
+  const updatedAt = '2026-12-24T00:36:20+08:00'
+  const own = { author: 'whbpt', createdAt: '2026-12-24T00:36:20+08:00' }
+  const other = { author: 'yintingchen', createdAt: '2026-12-24T00:33:07+08:00' }
+  // `/thread` answers { thread, comments }; `relay_read` in the Codex panel is flat.
+  assert.deepEqual(mod.unreadVerdictFromDetail({ thread: { updatedAt }, comments: [other, own] }, { seenAt, updatedAt, logins: ['whbpt'] }), { unread: false }, 'the only newer comment is the viewer\'s own (agent reply) → read')
+  const newer = { author: 'yintingchen', createdAt: '2026-12-24T00:38:00+08:00' }
+  assert.deepEqual(mod.unreadVerdictFromDetail({ thread: { updatedAt: newer.createdAt }, comments: [other, own, newer] }, { seenAt, updatedAt: newer.createdAt, logins: ['whbpt'] }), { unread: true }, 'someone else commented after the read')
+  assert.deepEqual(mod.unreadVerdictFromDetail({ thread: { updatedAt: '2026-12-24T00:40:00+08:00' }, comments: [other, own] }, { seenAt, updatedAt: '2026-12-24T00:40:00+08:00', logins: ['whbpt'] }), { unread: false }, 'an edit or label bump with no newer comment is not unread')
+  assert.deepEqual(mod.unreadVerdictFromDetail({ thread: { updatedAt }, comments: [{ author: 'WHBPT', createdAt: own.createdAt }] }, { seenAt, updatedAt, logins: ['whbpt', 'another-account'] }), { unread: false }, 'login match ignores case and accepts any of the viewer\'s accounts')
+  assert.deepEqual(mod.unreadVerdictFromDetail({ updatedAt, comments: [own] }, { seenAt, updatedAt, logins: ['whbpt'] }), { unread: false }, 'a flat thread read (relay_read shape) reads the same')
+  assert.equal(mod.unreadVerdictFromDetail({ thread: { updatedAt: '2026-12-24T00:33:07+08:00' }, comments: [other] }, { seenAt, updatedAt, logins: ['whbpt'] }), null, 'a thread read older than the row cannot answer yet')
+  assert.equal(mod.unreadVerdictFromDetail({ thread: { updatedAt }, comments: [own] }, { seenAt, updatedAt, logins: [] }), null, 'no login → cannot tell own from others')
+})
+
 await t('shouldGroup: roots need the same author within 5 minutes; replies in one thread group by author regardless of time', () => {
   const a = { author: 'me', createdAt: '2026-12-20T10:00:00Z' }
   assert.equal(mod.shouldGroup(a, { author: 'me', createdAt: '2026-12-20T10:04:00Z' }, { depth: 0 }), true)
