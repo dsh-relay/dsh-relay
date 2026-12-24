@@ -10,39 +10,17 @@ Create/reply/verify through the API and report the returned issue number + URL a
 
 ## Token
 
-Look in this order (first non-empty wins):
-
-1. `process.env.GITEE_TOKEN`
-2. `giteeToken` in `~/.codex/relay/config.json` (or the file named by `CODEX_RELAY_CONFIG`)
-
-Read the token only when calling the API; never print it. `scripts/gitee-issue.mjs` (at the Relay plugin root) applies the same order and does not print the token. When invoking raw `curl`, resolve the token from either source first:
-
-Quick sanity check (prints only the login):
-
-```sh
-CFG="${CODEX_RELAY_CONFIG:-$HOME/.codex/relay/config.json}"
-TOKEN="${GITEE_TOKEN:-$(node -e "try{console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).giteeToken||'')}catch{}" "$CFG")}"
-curl -s "https://gitee.com/api/v5/user?access_token=$TOKEN" | head -c 200
-```
+Use `relay_setup action=status` to check the signed-in account. Never print a token or copy it from another host. The helper uses `GITEE_TOKEN` before the current host's Relay config. In a Copilot shell without plugin variables, require `GITEE_TOKEN` instead of falling back to Codex configuration. Before posting, confirm the repository, issue and exact text with the user.
 
 No token → say so and stop. A permission error means the token lacks the `projects` / `issues` scope:
 fix the token (https://gitee.com/profile/personal_access_tokens). **Do not fall back to the browser.**
 
 ## Create an issue
 
-Helper (in the Relay plugin root, `scripts/gitee-issue.mjs` — also copy it into any project):
+Helper (run it from the installed plugin, alongside its `src/` directory):
 
 ```sh
 node <relay-plugin-root>/scripts/gitee-issue.mjs create --repo owner/repo --title "标题" --body "正文" [--labels bug]
-```
-
-Or raw curl — Gitee takes the repo name in the form field `repo`:
-
-```sh
-curl -s -X POST "https://gitee.com/api/v5/repos/$OWNER/issues" \
-  -d "access_token=$TOKEN" -d "repo=$NAME" \
-  -d "title=$TITLE" --data-urlencode "body=$BODY"
-# → { "number": "I9ABCD", "html_url": "https://gitee.com/owner/repo/issues/I9ABCD", ... }
 ```
 
 Success = a returned `number` (e.g. `I9ABCD`); give the `html_url` to the user.
@@ -62,4 +40,4 @@ node <relay-plugin-root>/scripts/gitee-issue.mjs check --repo owner/repo --numbe
 ```
 
 Failures to report instead of "done": no token, 401/403 (scope), 404 (wrong repo/number), network error.
-Write the actual API error text in your reply.
+Report the API error without credentials or token-bearing URLs.

@@ -5,26 +5,20 @@
 //   node scripts/gitee-issue.mjs comment --repo owner/repo --number I9ABCD --body "回复"
 //   node scripts/gitee-issue.mjs check   --repo owner/repo --number I9ABCD
 //
-// Token: $GITEE_TOKEN or `giteeToken` in ~/.codex/relay/config.json
-// (or the file named by $CODEX_RELAY_CONFIG).
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { defaultConfigPath } from '../src/host.js'
 
 const API = 'https://gitee.com/api/v5'
 
-function configPath() {
-  return String(process.env.CODEX_RELAY_CONFIG || '').trim() || join(homedir(), '.codex', 'relay', 'config.json')
-}
-
-export function token() {
-  const env = String(process.env.GITEE_TOKEN || '').trim()
-  if (env) return env
+export function token(env = process.env) {
+  const explicit = String(env.GITEE_TOKEN || '').trim()
+  if (explicit) return explicit
   try {
-    const p = configPath()
-    if (existsSync(p)) {
-      const config = JSON.parse(readFileSync(p, 'utf8'))
+    const configPath = defaultConfigPath(env)
+    if (existsSync(configPath)) {
+      const config = JSON.parse(readFileSync(configPath, 'utf8'))
       const value = String(config?.giteeToken || '').trim()
       if (value) return value
     }
@@ -60,7 +54,7 @@ export function need(opts, name) {
 
 export async function call(method, path, form) {
   const tk = token()
-  if (!tk) throw new Error('no Gitee token: set GITEE_TOKEN or giteeToken in ~/.codex/relay/config.json')
+  if (!tk) throw new Error(`no Gitee token: set GITEE_TOKEN or giteeToken in ${defaultConfigPath()}`)
   const params = new URLSearchParams(form || {})
   params.set('access_token', tk)
   let url = API + path

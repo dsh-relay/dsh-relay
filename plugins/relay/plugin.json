@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "relay",
   "version": "0.2.10",
-  "description": "Relay (接力) for Codex: several people and their own AI agents pick up the same work from one GitHub / Gitee repository. Issues and PRs become channels and threads; agents summarize, remind, draft and follow up, and people confirm public actions. Brings channels, shared tasks, Agent Requests, follow-ups, local memory and project context into Codex.",
+  "description": "Relay (接力) tracks handoffs in GitHub and Gitee issues and pull requests. Ask a teammate for a failing test, close your session, and later link their ordinary comment to the original request in Copilot CLI or Codex. Your teammate needs no plugin.",
   "author": {
     "name": "dsh-relay contributors",
     "url": "https://github.com/dsh-relay"
@@ -31,7 +31,7 @@
     "agent-collaboration",
     "human-in-the-loop",
     "async-collaboration",
-    "open-source",
+    "copilot-cli",
     "handoff",
     "team-collaboration",
     "dsh",

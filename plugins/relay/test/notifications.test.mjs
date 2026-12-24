@@ -77,6 +77,22 @@ test('terminal-notifier opens the jump link when the notification is clicked', (
   assert.equal(notificationCommand(notifier, { title: '接力', body: '新消息' }).args.includes('-execute'), false, 'no link: plain notification')
 })
 
+test('Copilot CLI polls on demand and does not start desktop notifications', async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), 'copilot-relay-notify-'))
+  const runtime = new RelayRuntime({
+    home: directory,
+    env: { COPILOT_PLUGIN_ROOT: directory, CODEX_RELAY_NO_GH: '1' },
+    notify: async () => assert.fail('CLI should not send desktop notifications'),
+  })
+  context.after(async () => {
+    await runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  })
+  assert.equal(await runtime.startBackground(), false)
+  assert.equal(runtime.notificationsInfo().prefs.enabled, false)
+  assert.equal(runtime.connectionPromise, null)
+})
+
 test('a single notification carries its inbox target and resolves a click URL', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'codex-relay-notify-jump-'))
   const delivered = []

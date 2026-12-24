@@ -287,9 +287,10 @@ async function inspectMcp(pluginDir, version) {
     prefs: { enabled: false, quiet: false, start: '22:00', end: '08:00' },
     seen: [],
   }))
-  const env = { ...process.env, CODEX_RELAY_CONFIG: join(temporary, 'config.json'), CODEX_RELAY_NO_GH: '1' }
-  delete env.GITHUB_TOKEN
-  delete env.GITEE_TOKEN
+  const env = {
+    PATH: process.env.PATH, HOME: temporary, DSH_HOME: join(temporary, '.dsh'),
+    CODEX_RELAY_CONFIG: join(temporary, 'config.json'), CODEX_RELAY_NO_GH: '1',
+  }
   const child = spawn(process.execPath, [join(pluginDir, 'mcp', 'server.mjs')], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   let stderr = ''
   child.stderr.on('data', (chunk) => { stderr += chunk })
@@ -434,6 +435,10 @@ async function main() {
   if (!market) return
   check(typeof market.name === 'string' && market.name.trim(), 'marketplace name is required')
   check(Array.isArray(market.plugins) && market.plugins.length > 0, 'marketplace plugins must be a non-empty array')
+  const copilot = readJSON(join(root, '.github', 'plugin', 'marketplace.json'), 'Copilot marketplace')
+  check(copilot?.name === market.name, 'Copilot marketplace name must match the install instructions')
+  const copilotRelay = copilot?.plugins?.find((entry) => entry.name === 'relay')
+  check(Boolean(copilotRelay), 'Copilot marketplace must list relay')
   for (const entry of market.plugins || []) {
     check(typeof entry.name === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(entry.name), `marketplace entry name is invalid: ${entry.name}`)
     check(entry.source?.source === 'local', `${entry.name}: marketplace entry must use a local source`)
@@ -447,6 +452,12 @@ async function main() {
     if (!existsSync(pluginDir)) continue
     checkPlugin(entry.name, pluginDir)
     const manifest = existsSync(join(pluginDir, 'plugin.json')) ? readJSON(join(pluginDir, 'plugin.json'), `${entry.name}/plugin.json`) : null
+    if (entry.name === 'relay' && copilotRelay && manifest) {
+      check(copilotRelay.source === entry.source.path, 'Copilot and Codex must use the same plugin directory')
+      for (const field of ['version', 'repository', 'license', 'description']) {
+        check(copilotRelay[field] === manifest[field], `Copilot marketplace ${field} differs from plugin.json`)
+      }
+    }
     if (manifest) await inspectMcp(pluginDir, manifest.version)
   }
   // The plugin ships copies of the shared modules; they must match lib/.

@@ -1,0 +1,33 @@
+{
+  "name": "dsh-relay",
+  "owner": {
+    "name": "dsh-relay contributors",
+    "url": "https://github.com/dsh-relay"
+  },
+  "metadata": {
+    "description": "Relay (接力) for GitHub Copilot CLI.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "relay",
+      "description": "Relay (接力) tracks handoffs in GitHub and Gitee issues and pull requests. Ask a teammate for a failing test, close your session, and later link their ordinary comment to the original request in Copilot CLI or Codex. Your teammate needs no plugin.",
+      "version": "0.2.10",
+      "license": "LicenseRef-MPL-2.0-NO-CLAUDE",
+      "repository": "https://github.com/dsh-relay/relay",
+      "keywords": [
+        "relay",
+        "github",
+        "issues",
+        "pull-requests",
+        "gitee",
+        "collaboration",
+        "multi-agent",
+        "inbox",
+        "tasks",
+        "handoff"
+      ],
+      "source": "./plugins/relay"
+    }
+  ]
+}

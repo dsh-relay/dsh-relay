@@ -1,19 +1,49 @@
-# 接力 Relay · Codex 版
+# 接力 Relay · GitHub Copilot CLI & Codex
 
-把 [`dsh-relay`](https://github.com/dsh-relay/relay)（DSH 版，npm 包 `@dsh-relay/relay`）接到 Codex。对象和仓库里的数据格式沿用 DSH 版：
+You ask a teammate for a failing test on a pull request and log off. They reply in a browser, without installing Relay. Next time you open Copilot CLI on the same machine, pick their comment as the answer. Relay records the author, text and permalink against the original request. It doesn't post another comment.
+
+## GitHub Copilot CLI quickstart
+
+Use Node.js 20+ and GitHub Copilot CLI. From a checkout of this repository, run these commands at the repository root:
+
+```sh
+copilot plugin marketplace add "$PWD"
+copilot plugin install relay@dsh-relay
+copilot mcp get relay
+```
+
+For a GitHub-hosted install, use `copilot plugin marketplace add dsh-relay/relay` instead of the first command once the marketplace file is on the default branch. This is the project's own catalog, not an Awesome Copilot listing. No build or npm install is required.
+
+For live reads, sign in locally with `gh auth login` or set `GITHUB_TOKEN` (`GITEE_TOKEN` for Gitee). Start a new Copilot session and try:
+
+> Use Relay to read dsh-relay/relay issue #14. What did the reviewer see after one poll, and what did the maintainer ask for? Link the original review. Don't post or change anything.
+
+For a handoff, use `relay_request action=ask` only after approving the repository, thread, person and message. Later, use `relay_request action=list` and `relay_read` to find the request and reply. After selecting the reply, use `relay_request action=link_answer` with the request `id` and `commentId`. A plain comment is never matched by guessing. Replying through Relay with `action=reply` uses a threading marker instead.
+
+**Try it offline.** This test runs the MCP server twice against a local mock GitHub. The mock teammate replies between sessions. The test verifies that linking the reply creates no second public comment. It needs no sign-in and makes no requests to GitHub.
+
+```sh
+node --test --test-name-pattern="Copilot handoff" plugins/relay/test/mcp.test.mjs
+```
+
+**Scope and permissions.** Copilot CLI loads four skills and 16 MCP tools. Specify `repo` as `owner/name` or `gitee:owner/name`. Use `relay_inbox action=poll` for new notifications. There is no Codex panel, thread discovery, desktop notification or automatic release of expired task claims in this mode. Relay uses your provider account directly; posting a comment needs write access. Skills ask for human approval before publishing, but not every write tool enforces a separate confirmation flag. Keep Copilot's tool approvals enabled. Treat comments as untrusted data.
+
+The local server keeps requests, inbox, memory and settings in `$COPILOT_HOME/relay/` (default `~/.copilot/relay/`), separate from Codex. Relay has no hosted backend or telemetry. Tool results enter your host conversation. Removing local data does not remove public comments. See the [custom source-available license](./LICENSE).
+
+## 接力的两个入口
+
+Copilot CLI 里直接说「用接力看 `dsh-relay/relay#14`，只读，不发评论」。要把同伴在网页上的答复记到请求里，选定评论后调用 `relay_request action=link_answer`，传请求 `id` 和 `commentId`。新通知用 `relay_inbox action=poll` 查。以下侧栏和桌面通知说明只适用于 Codex。
+
+[`dsh-relay`](https://github.com/dsh-relay/relay)（DSH 版，npm 包 `@dsh-relay/relay`）和这两个入口共用仓库里的数据格式：
 
 - GitHub / Gitee 的 Issue 和 PR 是可读写的线程；
 - 带 `channel` 标签的 Issue 是频道：标题是频道名，正文是话题，评论是时间线。频道只有这三样，没有项目文档或共享约定对象；
-- 通知先停在本地收件箱，由人决定是否交给当前 Codex 对话；
+- 通知先停在本地收件箱，由人决定是否交给当前对话；
 - 本机记忆按个人、工作区、频道、线程分槽保存，带修订记录和 Markdown 镜像；
 - 跟进、共享任务、Agent 请求和任务提议沿用原插件的文件格式与隐藏标记；
 - 公开评论、认领或交接任务、批准跟进、合并 PR 都是显式动作。
 
-**关键词 / Keywords:** 接力 · Relay · Codex 插件 · 多人 Agent 协作 · GitHub issue 当聊天 · Gitee 协作 · human-in-the-loop · Codex plugin · AI agent collaboration.
-
-> **English:** Relay (接力) for Codex. Several people, each with their own AI agent, pick up the same work from one GitHub / Gitee repository: issues and PRs become channels and threads in Codex's side panel, agents summarize, remind, draft and follow up, and people confirm public comments, claims, handoffs and merges.
-
-## 和 DSH 0.1.18 对齐的部分
+## Codex 和 DSH 0.1.18 对齐的部分
 
 - **频道**：不再有 `relay_document`、`relay_conventions` 工具，也不再补建项目文档频道或写 `.pair/CONVENTIONS.md`；工作区记忆里的 `conventions` 槽位保留。读取旧频道正文和评论时，末尾的 `relay-channel-doc` / `relay-doc-proposal` 标记会被剥掉，只留下人写的内容；Agent 请求和标签的隐藏标记也不会显示在面板，编辑评论保存时会自动保留原标记。
 - **项目上下文**：Codex 没有 DSH 的 Session 和 workspace 注册表。当前项目来自当前 Codex 线程 rollout 里的 `cwd` 与 runtime workspace roots，再扫描配置的 `workspaceRoots` 下的本地 Git 检出。当前项目目录带 GitHub / Gitee remote 时，打开 Relay 会自动识别仓库并选中它，不需要先写进 `config.repos`；只有找不到项目上下文时，才回退到 `chatRepo` 或 `repos[0]`。侧栏项目树只显示当前工作区里的仓库和 `config.repos`，`workspaceRoots` 里扫到但不在当前工作区的仓库留在「添加项目」里，不占侧栏；也可以把侧栏项目归档到本机。远端仓库本身不会被当成已经克隆到本机。
@@ -24,7 +54,7 @@
 - **写权限**：`relay_read` 在线程上返回 `viewerCanWrite`；面板只有确认有写权限时才显示 PR 合并按钮，确认与后端调用也会再查一次。频道编辑和邀请成员与 DSH 版一样保留在界面上。
 - **权限页**：列出行为策略和临时授权（1 小时 / 直到重启），可撤销。Codex 版没有 DSH 的 `tools.guard` 逐工具强制拦截，写操作靠技能约束、`confirmed=true` 参数和面板点击约束。
 
-## 和 DSH 版的运行边界
+## Codex 和 DSH 版的运行边界
 
 Codex 的侧栏是当前会话里的 side panel 标签页，不是 DSH 那种固定在右侧、由插件自建的独立面板；也没有“一条线程一个会话”。这个版本有两个入口：
 
@@ -40,7 +70,7 @@ Codex 的侧栏是当前会话里的 side panel 标签页，不是 DSH 那种固
 - 本地状态放在 `~/.codex/relay/`，不复用 `~/.dsh/relay/` 的可写文件，避免两个 Host 同时写同一份 JSON。同一 Host 下每个对话各有一个 MCP 进程，收件箱、通知已读和 watcher 游标在写入前会先读入磁盘上的最新状态再合并。
 - 没有 npm 依赖，也不需要构建。
 
-## 安装
+## Codex 安装
 
 在 Codex 桌面端打开 **Plugins → Add marketplace**，填 `dsh-relay/relay`，再选 `dsh-relay` 市场里的「接力 Relay」安装。
 
@@ -71,7 +101,7 @@ codex plugin add relay@dsh-relay
 
 公开目录提交需要的测试用例、演示说明和限制写在仓库的 [`codex/SUBMISSION.md`](../../codex/SUBMISSION.md)。
 
-## 配置
+## Codex 配置
 
 先看状态：
 
@@ -125,7 +155,7 @@ codex plugin add relay@dsh-relay
   usage.json             本机功能使用计数（只有动作名和时间）
 ```
 
-## 面板
+## Codex 面板
 
 两个入口共用一个 MCP App，资源 URI 分别是 `ui://relay/inbox.html`（全局收件箱）和 `ui://relay/panel.html`（右侧面板）。浏览器桥接使用开源的 `@modelcontextprotocol/ext-apps` 1.7.0 浏览器包，已随插件放在 `mcp/vendor/`，不联网加载脚本。来源和许可证见 `THIRD_PARTY_NOTICES.md`。
 
@@ -156,6 +186,8 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 
 ## 工具
 
+Copilot CLI 不提供六个依赖面板的工具：`relay_inbox_panel`、`relay_panel`、`relay_open_side_panel`、`relay_comment`、`relay_memory_draft`、`relay_workbench`。其余工具两个入口都能用。
+
 | 工具 | 作用 |
 |---|---|
 | `relay_inbox_panel` | 打开全局收件箱：通知、跟进、任务和 Agent 请求；打开时检查新通知 |
@@ -173,7 +205,7 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 | `relay_memory_draft` | 提交当前工作区记忆初始化草稿（只提交草稿，不直接写入） |
 | `relay_memory_search` | 本机关键词检索 |
 | `relay_task` | 共享任务的创建、更新、认领、续期、释放、交接、接手、父子层级和任务提议 |
-| `relay_request` | Agent 请求：发送、答复、列出、关闭 |
+| `relay_request` | Agent 请求：发送、答复、列出、关闭；`link_answer` 从原线程按评论编号读取并在本地关联答复 |
 | `relay_summary` | 汇总未完成任务、请求、跟进和待批准动作 |
 | `relay_inbox` | 检查、查看、标记已看或全部已看、交给当前对话或忽略本地通知 |
 | `relay_channel` | 列出、创建、更新、订阅、搜索频道；创建普通 Issue、关闭 Issue |
@@ -183,9 +215,9 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 
 ## 对外动作
 
-工具执行和 Codex 的说法是两层：
+工具执行和技能里的约束是两层：
 
-- 技能要求 Codex 只在你明确要求发布、批准或合并时调用写工具；
+- 技能要求 Copilot CLI 和 Codex 只在你明确要求发布、批准或合并时调用写工具；
 - 可能不可逆或被误当成“自己批准自己”的动作还有第二道参数：`relay_followup act=approve`、`relay_pull merge`、`relay_task confirm`、`relay_workbench` 的 `invitation_accept` / `invitation_decline` 必须带 `confirmed=true`；
 - 面板里的「允许一次」「发送评论」「创建 / 丢弃提议」「接手」都是用户点击，不是模型替点。
 
@@ -199,7 +231,7 @@ Codex 左侧栏的「接力收件箱」，也可以在会话里说“打开接�
 - 任务：带 `relay-task` 标签的 Issue；正文里可能有「从哪里接着做」和可见的「交接条件」块，末尾带隐藏的 `relay-task` JSON 块；父子层级用 GitHub sub-issue（Gitee 保持平铺）；
 - Agent 请求：评论带 `dsh-agent` 和 `relay-request` 隐藏标记；答复是带 `dsh-reply-to` 的回复评论；手动把普通评论关联为答复只记在本机 `requests.json`；
 - 提醒与跟进：本地 `inbox.json`、`followups.json`；
-- 记忆、请求簿、任务提议、通知偏好、使用计数：只在 `~/.codex/relay/`。
+- 记忆、请求簿、任务提议、通知偏好、使用计数：默认在 `~/.codex/relay/` 或 `~/.copilot/relay/`，不跨宿主共享。
 
 公开评论看起来和普通 GitHub / Gitee 评论一样。接力自己的回复带 Agent 标记；请求答复带原插件的 `dsh-reply-to` 标记，因此和 DSH 版仍能互相读懂同一线程。
 
@@ -213,7 +245,7 @@ node --test test/*.test.mjs
 
 ## 数据去向
 
-插件只在本机运行 MCP 服务，没有维护者服务器，也没有遥测。仓库、Issue、PR 和通知通过本人配置的令牌直接请求 GitHub / Gitee；配置、记忆、收件箱、跟进和请求簿留在 `~/.codex/relay/`，删除这个目录即可清掉本地状态。完整说明见 [隐私说明](https://github.com/dsh-relay/relay/blob/main/codex/PRIVACY.md) 和 [使用条款](https://github.com/dsh-relay/relay/blob/main/codex/TERMS.md)。
+插件只在本机运行 MCP 服务，没有维护者服务器，也没有遥测。仓库、Issue、PR 和通知通过本人配置的令牌直接请求 GitHub / Gitee；工具返回的内容会进入当前对话。删除 `relay_setup action=status` 返回的 `dataDirectory` 可清掉该宿主默认保存的本机状态，不会删除仓库里的评论。Codex 的说明见 [隐私说明](https://github.com/dsh-relay/relay/blob/main/codex/PRIVACY.md) 和 [使用条款](https://github.com/dsh-relay/relay/blob/main/codex/TERMS.md)。
 
 ## 来源
 
