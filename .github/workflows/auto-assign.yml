@@ -1,0 +1,39 @@
+# New issues get an owner before anyone opens the issue list. The logins come
+# from the AUTO_ASSIGN repository variable (comma-separated, set under
+# Settings > Secrets and variables > Actions > Variables), so the roster lives
+# in the repo settings rather than in a public workflow file. With the
+# variable unset the workflow runs and leaves the issue alone.
+name: Auto-assign new issues
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    name: Assign the issue
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          ASSIGNEES: ${{ vars.AUTO_ASSIGN }}
+        with:
+          script: |
+            const logins = (process.env.ASSIGNEES || '')
+              .split(',')
+              .map((login) => login.trim())
+              .filter(Boolean);
+            if (logins.length === 0) {
+              core.info('AUTO_ASSIGN is not set; leaving the issue unassigned.');
+              return;
+            }
+            const { owner, repo, number } = context.issue;
+            await github.rest.issues.addAssignees({
+              owner,
+              repo,
+              issue_number: number,
+              assignees: logins,
+            });
